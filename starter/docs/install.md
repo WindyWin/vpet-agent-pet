@@ -82,7 +82,7 @@ unavailable. *Recover pet position and input* also shows a hidden pet.
 
 With autostart on, a connected agent's `SessionStart` hook launches the pet when
 none is running, and the new pet shows that session right away. Turn it on in
-**Settings → Startup**, in the installer, or without a display:
+**Settings → General → Startup**, in the installer, or without a display:
 
 ```bash
 agent-pet autostart enable --when-idle hide   # or keep (default) / quit
@@ -105,7 +105,7 @@ after the pet has seen a session.
 ### Start at login
 
 Separately, the pet can start whenever you log in to your desktop, before any
-agent session. It is off by default. Turn it on with **Settings → Startup →
+agent session. It is off by default. Turn it on with **Settings → General → Startup →
 Start Agent Pet at login** or:
 
 ```bash
@@ -135,7 +135,7 @@ new definitions in `/hooks`. The pet reacts to sessions from that point on.
 
 ## Connect OpenCode or Antigravity (experimental)
 
-Use the matching **Settings → Startup and agents** row, or
+Use the matching **Settings → Agents** row, or
 `agent-pet integration enable --provider opencode` / `--provider antigravity`.
 Restart the client. OpenCode installs a managed JavaScript plugin; Antigravity
 adds native hook definitions. See [paths, preview/removal and coverage](integrations.md#opencode-and-antigravity-experimental).
@@ -179,7 +179,7 @@ it.
 
 ## Update notifications and automatic updates
 
-Open **Settings → Updates** or **Updates…** from the pet/tray menu.
+Open **Settings → General → Updates** or **Updates…** from the pet/tray menu.
 Checks run 15 seconds after launch and at most once per day, using published
 stable releases from `WindyWin/vpet-agent-pet` on GitHub. **Check now** checks
 immediately. Turn off **Check automatically once a day** to use manual checks.
@@ -262,7 +262,7 @@ account and HTTPS metadata, without a separate publisher signing key.
 ### Repair an existing installation
 
 For an installation that has accumulated missing, damaged, or inconsistent package
-files, choose **Settings → Updates → Repair installation**. Agent Pet downloads a
+files, choose **Settings → General → Updates → Repair installation**. Agent Pet downloads a
 fresh full package for the running version and verifies its SHA-256 digest. Choose
 **Restart and repair** when ready; settings, integrations, startup preferences and
 saved sessions are preserved. Automatic update preferences never trigger a repair
@@ -358,7 +358,7 @@ macOS 11 or newer, with Qt and the artwork inside
    - Or remove the quarantine flag yourself:
      `xattr -dr com.apple.quarantine "/Applications/Agent Pet.app"`.
 3. The pet appears with an icon in the menu bar and no Dock icon. Right-click the
-   pet → **Settings → Startup and agents** to connect Claude Code or Codex, then
+   pet → **Settings → Agents** to connect Claude Code or Codex, then
    restart the client.
 
 The command-line interface is the same as on Linux, from inside the bundle:
@@ -430,7 +430,7 @@ classic console window), otherwise the editor or terminal found by process ances
 and herdr are not used on Windows.
 
 **Automatic updates:** release builds installed through Setup support all four update
-modes in **Settings → Updates**, including automatic download and installation.
+modes in **Settings → General → Updates**, including automatic download and installation.
 The app downloads the setup executable from the matching GitHub release and verifies
 its SHA-256 digest again before running it. The helper runs from a private copy outside
 the installation so its own files can be replaced. It waits for the pet to exit, runs

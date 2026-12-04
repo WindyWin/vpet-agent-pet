@@ -18,7 +18,6 @@
 #include <QListWidget>
 #include <QSignalSpy>
 #include <QStandardPaths>
-#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <algorithm>
@@ -1017,16 +1016,30 @@ private slots:
             QCOMPARE(window.plugins(), QStringList{"party"});
             window.setOnTop(false); // Any later save keeps the choice.
             window.showSettings();
-            auto *tabs = window.findChild<QTabWidget *>();
-            QVERIFY(tabs);
-            QStringList titles;
-            for (int tab = 0; tab < tabs->count(); ++tab) titles.append(tabs->tabText(tab));
-            QVERIFY2(titles.contains("Plugins"), qPrintable(titles.join(", ")));
+            auto *navigation = window.findChild<QListWidget *>("settingsNavigation");
+            QVERIFY(navigation);
+            QCOMPARE(navigation->findItems("Plugins", Qt::MatchExactly).size(), 1);
             QVERIFY(window.findChild<pet::PluginList *>());
         }
         QCOMPARE(pet::PreferencesStore(path).load().plugins, QStringList{"party"});
         pet::PetWindow again(nullptr, path);
         QCOMPARE(again.plugins(), QStringList{"party"});
+    }
+    void pluginListRestoresThePreviousChoiceOnSaveFailure() {
+        const pet::PluginPack pack{"fresh", "Fresh pack", {}, {}, {}, {}, "vpet", {}, {}, pet::PluginPack::Off, {}};
+        bool writable = false;
+        pet::PluginList list({pack}, {}, "vpet", "/p", nullptr, [&writable](const QStringList &) { return writable; });
+        auto *item = list.findChild<QListWidget *>()->item(0);
+        QSignalSpy changed(&list, &pet::PluginList::changed);
+        item->setCheckState(Qt::Checked);
+        QCOMPARE(item->checkState(), Qt::Unchecked);
+        QVERIFY(list.enabled().isEmpty());
+        QCOMPARE(changed.size(), 0);
+        writable = true;
+        item->setCheckState(Qt::Checked);
+        QCOMPARE(item->checkState(), Qt::Checked);
+        QCOMPARE(list.enabled(), QStringList{"fresh"});
+        QCOMPARE(changed.size(), 1);
     }
 };
 QTEST_MAIN(PluginTests)

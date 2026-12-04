@@ -25,7 +25,7 @@
 #include <QRandomGenerator>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QTabWidget>
+#include <QListWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolTip>
@@ -853,7 +853,11 @@ private slots:
             QVERIFY(menuHas("Settings…"));
             window.showSettings();
             auto *dialog = dialogTitled("Agent Pet settings"); QVERIFY(dialog);
-            dialog->findChild<QTabWidget *>()->setCurrentIndex(1);
+            auto *navigation = dialog->findChild<QListWidget *>("settingsNavigation");
+            QVERIFY(navigation);
+            QCOMPARE(navigation->count(), 5);
+            QCOMPARE(navigation->currentItem()->text(), QString("Pet"));
+            navigation->setCurrentRow(4);
             QComboBox *combo = nullptr;
             for (auto *box : dialog->findChildren<QComboBox *>()) if (box->accessibleName() == "Language") combo = box;
             QVERIFY(combo); QCOMPARE(combo->count(), 3); QCOMPARE(combo->itemText(2), "Tiếng Việt");
@@ -868,9 +872,12 @@ private slots:
             QTRY_VERIFY(menuHas("Cài đặt…"));
             QCOMPARE(window.statusText(), "Agent Pet — 1 phiên · 1 phiên cần bạn chú ý");
             monitor.update(now); QCOMPARE(monitor.bubble().title(), "Cần phê duyệt");
-            // Settings come back in Vietnamese, on the tab that was open.
+            // Settings come back in Vietnamese, on the page that was open.
             QTRY_VERIFY(dialogTitled("Cài đặt Agent Pet"));
-            QCOMPARE(dialogTitled("Cài đặt Agent Pet")->findChild<QTabWidget *>()->currentIndex(), 1);
+            navigation = dialogTitled("Cài đặt Agent Pet")->findChild<QListWidget *>("settingsNavigation");
+            QVERIFY(navigation);
+            QCOMPARE(navigation->currentRow(), 4);
+            QCOMPARE(navigation->currentItem()->text(), QString("Chung"));
             auto *birthday = dialogTitled("Cài đặt Agent Pet")->findChild<QDateEdit *>();
             QVERIFY(birthday); QCOMPARE(birthday->text(), "1 tháng 1"); // Month names follow the pet, not the system.
             QVERIFY(dialogTitled("Xem trước hoạt ảnh")); QVERIFY(dialogTitled("Giới thiệu Agent Pet — hình ảnh và điều khoản sử dụng"));
@@ -2899,8 +2906,8 @@ private slots:
             auto *monday = dialog->findChild<QTimeEdit*>("mondayTime");
             auto *lunch = dialog->findChild<QTimeEdit*>("lunchTime");
             QVERIFY(lunch);
-            auto *reminders = dialog->findChild<QGroupBox*>("reminders");
-            QVERIFY(reminders && reminders->isAncestorOf(lunch));
+            auto *schedule = dialog->findChild<QGroupBox *>("dailySchedule");
+            QVERIFY(schedule && schedule->isAncestorOf(lunch));
             QCOMPARE(lunch->time(), QTime(12, 0)); lunch->setTime(QTime(12, 30));
             auto *leave = dialog->findChild<QTimeEdit*>("leaveWorkTime");
             auto *sleep = dialog->findChild<QTimeEdit*>("sleepTime");
@@ -3726,7 +3733,7 @@ private slots:
         auto *dialog = window.findChild<QDialog*>(); QVERIFY(dialog);
         auto *integrations = dialog->findChild<QGroupBox*>("integrations"); QVERIFY(integrations); // Setup and coverage.
         int notEnabled = 0;
-        for (auto *label : integrations->findChildren<QLabel*>()) notEnabled += label->text().startsWith("Not enabled\n");
+        for (auto *label : integrations->findChildren<QLabel *>()) notEnabled += label->text() == "Not enabled";
         QCOMPARE(notEnabled, 4);
         auto boxes = dialog->findChildren<QCheckBox*>(); QVERIFY(boxes.size() >= 3);
         QVERIFY(!dialog->findChildren<QComboBox*>().isEmpty()); // Bubble level.

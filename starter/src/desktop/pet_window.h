@@ -222,6 +222,7 @@ private:
     void refreshStartup();
     bool writePreferences(const std::function<void(Preferences &)> &change);
     void updateTrayIcon();
+    void refreshSnoozeMenu();
     void retranslate(); // Every label set once rather than built on demand.
     void showAbout();
     void watchScreen(QScreen *screen);
