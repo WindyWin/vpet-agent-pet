@@ -373,7 +373,7 @@ void PetWindow::constrainPosition() {
     if (ready_) saveTimer_.start();
 }
 void PetWindow::setPetSize(int pixels) {
-    petSize_ = qBound(160, pixels, 320);
+    petSize_ = qBound(Preferences::minSize, pixels, Preferences::maxSize);
     applySize();
 }
 void PetWindow::applySize() {
@@ -734,14 +734,14 @@ void PetWindow::paintEvent(QPaintEvent *) {
     painter.drawPixmap(QRect(QPoint((width() - size.width()) / 2, (height() - size.height()) / 2), size), player_.pixmap());
     if (attention_ > 0) {
         // Persistent attention badge: stays until the observed request resolves.
-        const int diameter = qMax(26, width() / 8);
+        const int diameter = qMax(16, width() / 8);
         const QRect badge(width() * 3 / 4 - diameter / 2, height() / 8, diameter, diameter);
         drawBadge(painter, badge, QColor("#d9480f"), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
     }
     if (snoozeShown_) {
         // A small "z" beside the attention badge, or in its place.
-        const int diameter = qMax(22, width() / 10);
-        const int x = width() * 3 / 4 - diameter / 2 - (attention_ > 0 ? qMax(26, width() / 8) + 2 : 0);
+        const int diameter = qMax(14, width() / 10);
+        const int x = width() * 3 / 4 - diameter / 2 - (attention_ > 0 ? qMax(16, width() / 8) + 2 : 0);
         drawBadge(painter, QRect(x, height() / 8, diameter, diameter), QColor("#5c7cfa"), "z");
     }
 }

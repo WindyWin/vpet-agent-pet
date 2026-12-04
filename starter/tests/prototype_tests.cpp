@@ -512,7 +512,7 @@ private slots:
         }
         pet::PetWindow restored(nullptr, path); QCOMPARE(restored.width(), 300); QCOMPARE(restored.pos(), saved);
         QVERIFY(!restored.windowFlags().testFlag(Qt::WindowStaysOnTopHint)); QVERIFY(!restored.clickThrough());
-        restored.setPetSize(1); QCOMPARE(restored.width(), 160);
+        restored.setPetSize(1); QCOMPARE(restored.width(), pet::Preferences::minSize);
     }
     void notificationPreferences() {
         QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
@@ -1903,7 +1903,7 @@ private slots:
     void touchRegionsAndHolds() {
         pet::Player player; player.setPaused(true);
         // Hit boxes are in the artwork's 500-unit space and follow the pet's size.
-        for (const int side : {160, 240, 320}) {
+        for (const int side : {80, 160, 240, 320}) {
             auto at = [&](double x, double y) { return player.touchAt(QPointF(x * side / 500, y * side / 500), side); };
             QCOMPARE(at(250, 80), QString("touch_head"));
             QCOMPARE(at(170, 150), QString("pinch")); // The cheek sits inside the head and wins.

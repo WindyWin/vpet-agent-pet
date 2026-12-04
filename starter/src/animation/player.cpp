@@ -494,7 +494,7 @@ void Player::fail(const QString &message) {
     } else emit changed();
 }
 void Player::setRenderSize(int pixels) {
-    pixels = qBound(160, pixels, 640);
+    pixels = qBound(64, pixels, 640);
     if (renderSize_ == pixels) return;
     renderSize_ = pixels; pixmap_ = {}; cache_.clear();
     if (!stopped_ && catalog_.sequences.contains(sequence_)) display();

@@ -20,6 +20,7 @@ struct ReminderSchedule {
 };
 struct Preferences {
     static constexpr int defaultSize = 160;
+    static constexpr int minSize = 80, maxSize = 320; // Window side in pixels; the settings step is 20.
     static constexpr int recoveryMs = 15000;
     int size = defaultSize;
     QPoint position;

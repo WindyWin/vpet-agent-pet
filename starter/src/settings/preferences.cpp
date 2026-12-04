@@ -68,11 +68,12 @@ Preferences PreferencesStore::load() {
         const auto time = QTime::fromString(value.toString(), "HH:mm");
         return value.isString() && time.isValid() && time.toString("HH:mm") == value.toString();
     };
+    const auto clockInDay = QDate::fromString(object["clock_in_handled_on"].toString(), Qt::ISODate);
     // A file created by `agent-pet autostart` before the pet ever ran has no position yet.
     const bool position = object.contains("x") || object.contains("y");
     IdlePolicy whenIdle = IdlePolicy::Keep;
     if (parse.error != QJsonParseError::NoError || object["version"].toInt() != 1
-        || !integer(object["size"], 160, 320) || !object["on_top"].isBool()
+        || !integer(object["size"], Preferences::minSize, Preferences::maxSize) || !object["on_top"].isBool()
         || (position && (!integer(object["x"], -1000000, 1000000) || !integer(object["y"], -1000000, 1000000)))
         // Notification keys were added in M5 and startup keys later; earlier files omit them.
         || (object.contains("muted") && !object["muted"].isBool()) || (object.contains("sound") && !object["sound"].isBool())
