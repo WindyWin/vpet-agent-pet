@@ -1,9 +1,11 @@
 name: Build and package
 
+# Pull requests build and test; packaging and the install checks run on main, on manual runs and on pull requests
+# that touch what they check. Every main push keeps its packages as artifacts, and a v* tag publishes the ones of
+# its commit (publish.yml) without building again.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     # Docs-only PRs need no build; docs-prefixed main pushes skip jobs below.
     # Later patterns win: the notices and licenses compiled into the app still build.
@@ -14,27 +16,48 @@ on:
 permissions:
   contents: read
 
-# One version for SDK installation and the corresponding source archives.
+# One version for SDK installation and, read by publish.yml, the corresponding source archives in a release.
 env:
   QT_VERSION: "6.5.3"
 
-# Superseded branch/PR runs are cancelled; tag runs always finish.
-# A skipped docs push must not cancel the preceding main build.
+# A superseded pull request run is cancelled. Each main commit builds in its own group and always finishes: a release
+# publishes the packages of the commit it tags.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'docs') && '-docs' || '' }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    # Whether to package: always outside pull requests; in one, when it touches packaging, install or update code.
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      package: ${{ steps.decide.outputs.package }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          package=true
+          if [ -n "$PR" ]; then
+            files=$(gh pr diff "$PR" -R "$GITHUB_REPOSITORY" --name-only)
+            printf '%s\n' "$files"
+            pattern='^(\.github/workflows/|starter/(packaging/|scripts/|cmake/|licenses/|CMakeLists\.txt|THIRD_PARTY_NOTICES\.md|src/main\.cpp|src/updates/|src/providers/|src/ipc/|src/platform/))'
+            grep -Eq "$pattern" <<<"$files" || package=false
+          fi
+          echo "package=$package" | tee -a "$GITHUB_OUTPUT"
+
   linux:
-    # Skip PRs from release/* branches (version bumps already built on the feature branches), and their
-    # merge into main: the release tag on that same commit builds it. head_ref is empty for push/tag/dispatch
-    # runs, and only the main branch push checks the merge message.
-    # Docs-prefixed main pushes skip all platforms; tags and manual builds still run.
+    # Release PRs (release/*, a version bump) skip through `changes`; their merge into main builds the packages the
+    # release tag publishes. Docs-prefixed main pushes skip all platforms; manual runs still build.
+    needs: changes
     if: >-
       ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main'
-      && startsWith(github.event.head_commit.message, 'docs'))
-      && !startsWith(github.head_ref, 'release/') && !(github.ref == 'refs/heads/main'
-      && startsWith(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, format('from {0}/release/', github.repository_owner))) }}
+      && startsWith(github.event.head_commit.message, 'docs')) }}
     # Ubuntu 22.04 sets the glibc 2.35 baseline for the released binary.
     runs-on: ubuntu-22.04
     defaults:
@@ -93,25 +116,27 @@ jobs:
           python3 scripts/check_translations.py
 
       - name: Package
+        if: needs.changes.outputs.package == 'true'
         run: |
           QMAKE="$QT_ROOT_DIR/bin/qmake" python3 scripts/package.py
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            test -d "dist/agent-pet-${GITHUB_REF_NAME#v}-linux-x86_64" || { echo "Tag does not match project() version"; exit 1; }
-          fi
           ls -l dist
 
       - name: Check isolated package
+        if: needs.changes.outputs.package == 'true'
         run: python3 scripts/check_isolated.py dist/agent-pet-*-linux-x86_64
 
       - name: Check install, upgrade and uninstall
+        if: needs.changes.outputs.package == 'true'
         run: python3 scripts/check_install.py dist/agent-pet-*-linux-x86_64.tar.gz
 
       - name: Check upgrades from the previous two releases
+        if: needs.changes.outputs.package == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check_previous_releases.py dist/agent-pet-*-linux-x86_64.tar.gz
 
-      - uses: actions/upload-artifact@v4
+      - if: needs.changes.outputs.package == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: agent-pet-linux-x86_64
           path: |
@@ -119,18 +144,18 @@ jobs:
             starter/dist/*-components.json
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - if: needs.changes.outputs.package == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: release-component-blobs
           path: starter/dist/blobs/
           if-no-files-found: error
 
   macos:
+    needs: changes
     if: >-
       ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main'
-      && startsWith(github.event.head_commit.message, 'docs'))
-      && !startsWith(github.head_ref, 'release/') && !(github.ref == 'refs/heads/main'
-      && startsWith(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, format('from {0}/release/', github.repository_owner))) }}
+      && startsWith(github.event.head_commit.message, 'docs')) }}
     # One universal (arm64 + x86_64) bundle for macOS 11 and newer.
     runs-on: macos-15
     timeout-minutes: 20
@@ -197,14 +222,13 @@ jobs:
           if-no-files-found: ignore
 
       - name: Package
+        if: needs.changes.outputs.package == 'true'
         run: |
           QMAKE="$QT_ROOT_DIR/bin/qmake" python3 scripts/package_macos.py --universal
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            test -f "dist/agent-pet-${GITHUB_REF_NAME#v}-macos-universal.zip" || { echo "Tag does not match project() version"; exit 1; }
-          fi
           ls -l dist
 
-      - uses: actions/upload-artifact@v4
+      - if: needs.changes.outputs.package == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: agent-pet-macos-universal
           path: |
@@ -212,11 +236,10 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: changes
     if: >-
       ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main'
-      && startsWith(github.event.head_commit.message, 'docs'))
-      && !startsWith(github.head_ref, 'release/') && !(github.ref == 'refs/heads/main'
-      && startsWith(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, format('from {0}/release/', github.repository_owner))) }}
+      && startsWith(github.event.head_commit.message, 'docs')) }}
     # x64 with MSVC, for Windows 10 1809 and newer.
     runs-on: windows-2022
     defaults:
@@ -269,108 +292,27 @@ jobs:
         run: ctest --test-dir build --output-on-failure -j $env:NUMBER_OF_PROCESSORS
 
       - name: Package
+        if: needs.changes.outputs.package == 'true'
         run: |
           $env:QMAKE = "$env:QT_ROOT_DIR\bin\qmake.exe"
           python scripts/package_windows.py --smoke-test
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            $version = $env:GITHUB_REF_NAME.Substring(1)
-            if (-not (Test-Path "dist/agent-pet-$version-windows-x86_64-setup.exe")) { throw "Tag does not match project() version" }
-          }
           Get-ChildItem dist
 
       - name: Build older setup fixture
+        if: needs.changes.outputs.package == 'true'
         run: |
           $env:QMAKE = "$env:QT_ROOT_DIR\bin\qmake.exe"
           python scripts/build_windows_update_fixture.py --output dist-update-fixture --vcpkg-triplet x64-windows-static-md
 
       - name: Check install, upgrade and uninstall
+        if: needs.changes.outputs.package == 'true'
         run: python scripts/check_install_windows.py (Get-Item dist/agent-pet-*-windows-x86_64-setup.exe).FullName --previous-setup (Get-Item dist-update-fixture/agent-pet-*-windows-x86_64-setup.exe).FullName
 
-      - uses: actions/upload-artifact@v4
+      - if: needs.changes.outputs.package == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: agent-pet-windows-x86_64
           path: |
             starter/dist/*-setup.exe
           if-no-files-found: error
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, macos, windows]
-    concurrency:
-      group: release-blob-store
-      cancel-in-progress: false
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: agent-pet-*
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-component-blobs
-          path: blobs
-      - name: Publish shared release components
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 starter/scripts/release_blobs.py publish .
-      # Source for the Arch AUR package: only starter/, without the repository's 749 MB artwork bundle.
-      - name: Source tarball
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          git archive --prefix="agent-pet-$version/" -o "agent-pet-$version-source.tar.gz" "$GITHUB_SHA:starter"
-      # Download failure or a checksum mismatch prevents publishing binaries without Qt source.
-      - name: Collect corresponding Qt source
-        run: python3 starter/scripts/qt_licenses.py --download-sources "$QT_VERSION" --output .
-      - name: Generate download table
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          package="agent-pet-$version"
-          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          docs="https://github.com/$GITHUB_REPOSITORY/blob/main"
-          # Every download link must point to a nonempty asset in this release.
-          for suffix in windows-x86_64-setup.exe macos-universal.zip linux-x86_64.tar.gz source.tar.gz; do
-            test -s "$package-$suffix" || { echo "Missing download: $package-$suffix"; exit 1; }
-          done
-          cat > release-notes.md <<EOF
-          ## Download / Tải xuống
-
-          Choose your operating system below. Each package includes the app, runtime and pet artwork.
-          Chọn hệ điều hành bên dưới. Mỗi gói đã bao gồm ứng dụng, thư viện và hình ảnh thú cưng.
-
-          | Operating system / Hệ điều hành | Download / Tải xuống | Install / Cài đặt |
-          | --- | --- | --- |
-          | Windows 10 (1809+) / 11 · x64 | [**Download Windows**]($download/$package-windows-x86_64-setup.exe) | Run the installer / Chạy bộ cài |
-          | macOS 11+ · Apple silicon & Intel | [**Download macOS**]($download/$package-macos-universal.zip) | Extract and move Agent Pet into Applications / Giải nén và chuyển Agent Pet vào Applications |
-          | Linux · x86_64 | [**Download Linux**]($download/$package-linux-x86_64.tar.gz) | Extract and run ./install.sh / Giải nén và chạy ./install.sh |
-
-          [Installation guide]($docs/starter/docs/install.md) · [Hướng dẫn tiếng Việt]($docs/README.vi.md#bắt-đầu)
-
-          <details>
-          <summary>Source / Mã nguồn</summary>
-
-          - [Source archive (starter/)]($download/$package-source.tar.gz)
-          - Qt $QT_VERSION source: [QtBase]($download/qtbase-everywhere-src-$QT_VERSION.tar.xz), [QtSvg]($download/qtsvg-everywhere-src-$QT_VERSION.tar.xz), [QtImageFormats]($download/qtimageformats-everywhere-src-$QT_VERSION.tar.xz) · [SHA-256 checksums]($download/qt-source-SHA256SUMS.txt)
-
-          </details>
-
-          The app uses \`components.json\` to download changed components automatically when updating. For installation, use the links above.
-          Ứng dụng dùng \`components.json\` để tự tải các thành phần đã thay đổi khi cập nhật. Để cài đặt, dùng các liên kết phía trên.
-          EOF
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          body_path: release-notes.md
-          generate_release_notes: true
-          files: |
-            *.tar.gz
-            *.tar.xz
-            qt-source-SHA256SUMS.txt
-            *-components.json
-            *.zip
-            *-setup.exe

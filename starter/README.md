@@ -618,11 +618,14 @@ configurations, runs each registered hook the way its agent does, upgrades and
 uninstalls. Optional `--portable-zip` also builds a portable ZIP for local use.
 
 CI ([.github/workflows/release.yml](../.github/workflows/release.yml)) runs all of
-the above from a clean checkout on Ubuntu 22.04, macOS 14 and Windows Server 2022 with
-Qt 6.5.3. Version releases contain the Linux full tarball, app component and manifest,
+the above from a clean checkout on Ubuntu 22.04, macOS 15 and Windows Server 2022 with
+Qt 6.5.3. Pull requests build and test, and package only when they touch packaging,
+install or update code; every push to `main` packages and keeps the packages as
+artifacts. A `v*` tag ([publish.yml](../.github/workflows/publish.yml)) publishes the
+packages of its commit without building again. Version releases contain the Linux full tarball, app component and manifest,
 macOS ZIP, Windows Setup, and source archives. The ZIP and Setup are the assets
 existing macOS and Windows clients expect. Redundant DMG and Windows ZIP uploads
-are omitted. CI attaches these files to a draft GitHub release for `v*` tags, with
+are omitted. The tag attaches these files to a draft GitHub release, with
 an English/Vietnamese download table and verified nonempty download links.
 
 Linux format 3 manifests pin runtime and artwork component archives by SHA-256

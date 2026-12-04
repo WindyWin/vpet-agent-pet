@@ -32,8 +32,8 @@ point users to the sources. When distributing binaries elsewhere, preserve these
 directions and provide equivalent access to the matching sources.
 
 When changing the SDK version, update `QT_VERSION` in
-`.github/workflows/release.yml`; all three SDK installations, the source download
-step and release source links use that value.
+`.github/workflows/release.yml`; all three SDK installations use it, and
+`publish.yml` reads it from there for the source download step and release source links.
 When adding a Qt runtime module or deployed plugin, check its license and update
 `MODULES` in `scripts/qt_licenses.py` to include its corresponding source. Build
 tools such as LinguistTools are not shipped as application libraries.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Release Agent Pet: bump version PR -> merge -> tag -> wait for release workflow -> publish draft.
+# Release Agent Pet: bump version PR -> merge -> wait for main's build of the merge -> tag -> wait for the publish
+# workflow, which drafts the release from that build's packages -> publish the draft.
 # Usage: publish.sh [X.Y.Z] [--no-publish]   (default version: current + patch bump)
 set -euo pipefail
 
@@ -29,18 +30,19 @@ newest=$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -1)
 { [ "$newest" = "$version" ] && [ "$current" != "$version" ]; } || { echo "New version $version must be greater than $current" >&2; exit 1; }
 echo "Releasing $tag (main is at $current)"
 
-# The release PR's own checks are skipped (CI ignores release/* PRs), so main's CI is the gate.
+# Do not open a release PR on a broken main. The release PR's own checks are skipped (CI ignores release/* PRs);
+# main's build of its merge is the gate before tagging.
 sha=$(git rev-parse origin/main)
 ci=$(gh run list --branch main --commit "$sha" --event push --limit 1 --json databaseId,status,conclusion \
   --jq '.[0] // empty | "\(.databaseId) \(.status) \(.conclusion)"')
+if git describe --exact-match --tags "$sha" >/dev/null 2>&1; then echo "Nothing new on main since $(git describe --exact-match --tags "$sha")" >&2; exit 1; fi
 [ -n "$ci" ] || { echo "No CI run found for main at ${sha:0:7}" >&2; exit 1; }
 read -r ci_run ci_status ci_conclusion <<<"$ci"
 if [ "$ci_status" != completed ]; then
   echo "Waiting for main's CI run $ci_run"
   gh run watch "$ci_run" --interval 20 --exit-status >/dev/null || { echo "main's CI failed: run $ci_run" >&2; exit 1; }
 elif [ "$ci_conclusion" = skipped ]; then
-  # CI skips the merge of a release PR (its tag builds it), so main's tip is the last release.
-  echo "Nothing new on main since the last release (${sha:0:7})" >&2; exit 1
+  echo "main's tip ${sha:0:7} is a docs-only push; its merge build below is the gate"
 elif [ "$ci_conclusion" != success ]; then
   echo "main's CI at ${sha:0:7} is $ci_conclusion (run $ci_run); fix main before releasing" >&2; exit 1
 fi
@@ -57,7 +59,7 @@ git push -q -u origin "$branch"
 pr=$(gh pr create --base main --head "$branch" --title "Bump version to $version" \
   --body "Prepare Agent Pet $version.
 
-The \`$tag\` tag runs the release workflow: it validates the version/tag match, builds the install archive and update components, and creates a draft GitHub release.")
+Its merge into main builds and checks the packages; the \`$tag\` tag then publishes them unchanged (publish.yml) as a draft GitHub release.")
 echo "Opened $pr"
 sleep 10  # let checks register
 gh pr checks "$pr" --watch --interval 20 --fail-fast
@@ -67,17 +69,31 @@ git fetch -q origin
 git checkout -q main
 git merge -q --ff-only origin/main
 grep -q "^project(AgentPet VERSION $version " "$cmake" || { echo "main does not carry $version after merge" >&2; exit 1; }
+
+# The tag publishes the packages main builds for this commit, so wait for that build before tagging.
+merged=$(git rev-parse HEAD)
+build=""
+for _ in $(seq 1 30); do
+  build=$(gh run list --workflow release.yml --branch main --event push --commit "$merged" --limit 1 \
+    --json databaseId --jq '.[0].databaseId // empty')
+  [ -n "$build" ] && break
+  sleep 5
+done
+[ -n "$build" ] || { echo "main's build did not start for ${merged:0:7}" >&2; exit 1; }
+echo "Waiting for main's build $build of ${merged:0:7}"
+gh run watch "$build" --interval 20 --exit-status >/dev/null \
+  || { echo "main's build of $version failed (run $build); no tag was pushed. Fix main, then release the next version." >&2; exit 1; }
 git tag "$tag"
 git push -q origin "$tag"
 echo "Pushed $tag"
 
 run=""
 for _ in $(seq 1 30); do
-  run=$(gh run list --branch "$tag" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  run=$(gh run list --workflow publish.yml --branch "$tag" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
   [ -n "$run" ] && break
   sleep 5
 done
-[ -n "$run" ] || { echo "Release workflow did not start for $tag" >&2; exit 1; }
+[ -n "$run" ] || { echo "Publish workflow did not start for $tag" >&2; exit 1; }
 gh run watch "$run" --interval 20 --exit-status
 
 if [ "$publish" = 1 ]; then
