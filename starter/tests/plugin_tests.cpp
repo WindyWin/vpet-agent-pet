@@ -987,9 +987,9 @@ private slots:
         view->item(0)->setCheckState(Qt::Unchecked);
         QCOMPARE(changed.size(), 1);
         QCOMPARE(changed.last().first().toStringList(), (QStringList{"rejected", "invalid"})); // An unusable pack's choice stays.
-        QCOMPARE(line(0), QString("Loaded pack 1.0\nby Ann · license: CC-BY-4.0\nUnloads the next time Agent Pet starts"));
+        QCOMPARE(line(0), QString("Loaded pack 1.0\nby Ann · license: CC-BY-4.0\nUnloads after a restart"));
         view->item(2)->setCheckState(Qt::Checked);
-        QCOMPARE(line(2), QString("Fresh pack 0.1\nby Cy · license: CC0-1.0\nLoads the next time Agent Pet starts"));
+        QCOMPARE(line(2), QString("Fresh pack 0.1\nby Cy · license: CC0-1.0\nLoads after a restart"));
         view->item(3)->setCheckState(Qt::Checked);
         QCOMPARE(line(3), QString("Other pack 1.0\nby Di · license: CC0-1.0\nFor the pet mini: loads when it runs"));
         QCOMPARE(list.enabled(), (QStringList{"rejected", "invalid", "fresh", "other"}));

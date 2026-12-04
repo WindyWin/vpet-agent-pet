@@ -12,17 +12,16 @@
 
 namespace pet {
 PluginList::PluginList(const QVector<PluginPack> &packs, const QStringList &enabled, const QString &running, const QString &folder,
-                       QWidget *parent)
+                       QWidget *parent, std::function<bool(const QStringList &)> save)
     : QWidget(parent), packs_(packs), enabled_(enabled), running_(running), list_(new QListWidget(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto *intro = new QLabel(tr("Plugin packs add animations to a pet and new ways to play its reactions. Put each pack in "
-                                "its own folder in %1. Changes apply the next time Agent Pet starts.")
-                                 .arg(QDir::toNativeSeparators(folder)), this);
+    auto *intro = new QLabel(tr("Choose which packs to load when Agent Pet restarts."), this);
     intro->setWordWrap(true);
     intro->setTextFormat(Qt::PlainText);
     intro->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(intro);
+    if (!packs_.isEmpty()) layout->addWidget(intro);
+    else intro->hide();
     list_->setAccessibleName(tr("Plugin packs"));
     list_->setWordWrap(true);
     list_->setAlternatingRowColors(true);
@@ -45,7 +44,11 @@ PluginList::PluginList(const QVector<PluginPack> &packs, const QStringList &enab
     layout->addWidget(empty);
     list_->setVisible(!packs_.isEmpty());
     empty->setVisible(packs_.isEmpty());
-    connect(list_, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
+    auto *error = new QLabel(this);
+    error->setWordWrap(true);
+    error->hide();
+    layout->addWidget(error);
+    connect(list_, &QListWidget::itemChanged, this, [this, error, save = std::move(save)](QListWidgetItem *item) {
         const auto &pack = packs_[item->data(Qt::UserRole).toInt()];
         const bool checked = item->checkState() == Qt::Checked;
         if (checked == enabled_.contains(pack.id)) return; // Only the label changed.
@@ -53,15 +56,28 @@ PluginList::PluginList(const QVector<PluginPack> &packs, const QStringList &enab
         if (checked && enabled_.size() >= Preferences::maxPlugins) {
             const QSignalBlocker blocker(list_);
             item->setCheckState(Qt::Unchecked);
+            error->setText(tr("You can enable up to %1 plugins. Turn one off to enable another.").arg(Preferences::maxPlugins));
+            error->show();
             return;
         }
-        if (checked) enabled_.append(pack.id);
-        else enabled_.removeAll(pack.id);
+        auto enabled = enabled_;
+        if (checked) enabled.append(pack.id);
+        else enabled.removeAll(pack.id);
+        if (save && !save(enabled)) {
+            const QSignalBlocker blocker(list_);
+            item->setCheckState(checked ? Qt::Unchecked : Qt::Checked);
+            error->setText(tr("Could not save the plugin choice. Check the settings file and try again."));
+            error->show();
+            return;
+        }
+        error->hide();
+        enabled_ = enabled;
         label(item);
         emit changed(enabled_);
     });
     auto *buttons = new QHBoxLayout;
     auto *open = new QPushButton(tr("Open plugins &folder"), this);
+    open->setToolTip(QDir::toNativeSeparators(folder));
     connect(open, &QPushButton::clicked, this, [folder] {
         QDir().mkpath(folder);
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
@@ -72,14 +88,14 @@ PluginList::PluginList(const QVector<PluginPack> &packs, const QStringList &enab
 }
 QString PluginList::status(const PluginPack &pack, bool checked) const {
     if (pack.status == PluginPack::Invalid) return tr("Cannot be used: %1").arg(pack.error);
-    if (!checked) return pack.status == PluginPack::Applied ? tr("Unloads the next time Agent Pet starts") : tr("Off");
+    if (!checked) return pack.status == PluginPack::Applied ? tr("Unloads after a restart") : tr("Off");
     switch (pack.status) {
     case PluginPack::Applied: return tr("Loaded");
     case PluginPack::Rejected: return tr("Not loaded: %1").arg(pack.error);
     default: break;
     }
     if (pack.pet != running_) return tr("For the pet %1: loads when it runs").arg(pack.pet);
-    return tr("Loads the next time Agent Pet starts");
+    return tr("Loads after a restart");
 }
 void PluginList::label(QListWidgetItem *item) {
     const auto &pack = packs_[item->data(Qt::UserRole).toInt()];

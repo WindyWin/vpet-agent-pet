@@ -1,6 +1,6 @@
 # 0057. Automatic restart for startup-only changes, and reliable preference saves
 
-- Status: Accepted
+- Status: Accepted; the automatic restart is superseded by [0060](0060-restart-on-request-and-use-imported-packs.md)
 - Date: 2026-11-04
 
 ## Context

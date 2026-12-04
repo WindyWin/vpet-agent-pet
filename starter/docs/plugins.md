@@ -20,9 +20,11 @@ that reacts to download starts, completions and interruptions.
 Use **Settings → Plugins → Import…**, drop the file onto the pet or Settings, or run
 `agent-pet import example.agentpet`. Accept the displayed author, version, licence
 and terms. Install the target pet first so the importer can validate the fragment
-against its catalog. Restart, then enable the plugin in Settings; it loads on the
-following start. Replacements and removals also take effect at restart.
-**Remove installed pack…** or `agent-pet remove plugin example` removes a plugin.
+against its catalog. After installing, Agent Pet offers to turn the plugin on; for the
+running pet that restarts once to load it. **Later** leaves it off: enable it in
+Settings → Plugins and choose **Restart now**. Replacements and removals also take
+effect at restart.
+**Pack maintenance → Remove installed pack…** or `agent-pet remove plugin example` removes a plugin.
 Its saved selection is cleared only when removal commits. If removal fails
 before commit, the installed plugin and its selection are retained. A cleanup
 failure after commit can report an error after removing the plugin and clearing

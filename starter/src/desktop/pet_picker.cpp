@@ -1,20 +1,32 @@
 #include "pet_picker.h"
-#include "desktop/restart.h"
+#include "pack_preview.h"
 #include <QButtonGroup>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 
 namespace pet {
-PetPicker::PetPicker(const QVector<PetInfo> &pets, const QString &saved, const QString &running, QWidget *parent)
+PetPicker::PetPicker(const QVector<PetInfo> &pets, const QString &saved, const QString &running, QWidget *parent,
+                     std::function<bool(const QString &)> save)
     : QWidget(parent), pets_(pets), running_(running), group_(new QButtonGroup(this)), note_(new QLabel(this)) {
     setAccessibleName(tr("Pet character"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto *tiles = new QHBoxLayout;
-    layout->addLayout(tiles);
+    auto *scroll = new QScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setFocusPolicy(Qt::NoFocus);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidgetResizable(true);
+    auto *strip = new QWidget;
+    strip->setBackgroundRole(QPalette::Window);
+    auto *tiles = new QHBoxLayout(strip);
+    tiles->setContentsMargins(2, 2, 2, 2);
+    scroll->setWidget(strip);
+    layout->addWidget(scroll);
     // A saved choice this build does not know (from a newer version) shows the pet that runs instead.
     const bool known = std::any_of(pets.begin(), pets.end(), [&](const PetInfo &pet) { return pet.id == saved && pet.error.isEmpty(); });
     selected_ = known ? saved : running;
@@ -25,13 +37,14 @@ PetPicker::PetPicker(const QVector<PetInfo> &pets, const QString &saved, const Q
     }
     int index = 0;
     for (const auto &pet : pets) {
-        auto *tile = new QToolButton(this);
+        auto *tile = new QToolButton(strip);
         tile->setCheckable(true);
         tile->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         // A missing preview leaves a tile with just the name.
-        if (const QPixmap preview(pet.error.isEmpty() ? pet.preview : QString()); !preview.isNull())
-            tile->setIcon(QIcon(preview.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-        tile->setIconSize({96, 96});
+        if (const auto preview = pet.error.isEmpty() ? packPreview(pet.preview) : QPixmap(); !preview.isNull())
+            tile->setIcon(QIcon(preview));
+        tile->setIconSize({72, 72});
+        tile->setMinimumHeight(96);
         tile->setAccessibleName(pet.name);
         tile->setProperty("pet", pet.id);
         tile->setProperty("petIndex", index++);
@@ -45,12 +58,27 @@ PetPicker::PetPicker(const QVector<PetInfo> &pets, const QString &saved, const Q
         tiles->addWidget(tile);
     }
     tiles->addStretch();
+    scroll->setFixedHeight(strip->sizeHint().height() + scroll->horizontalScrollBar()->sizeHint().height());
     note_->setTextFormat(Qt::PlainText); // The pet's name is shown as written.
     note_->setWordWrap(true);
     layout->addWidget(note_);
-    connect(group_, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *tile) {
-        const auto id = tile->property("pet").toString();
-        if (id == selected_) return;
+    connect(group_, &QButtonGroup::buttonClicked, this, [this, save = std::move(save)](QAbstractButton *button) {
+        const auto id = button->property("pet").toString();
+        if (id == selected_) {
+            showNote();
+            return;
+        }
+        if (save && !save(id)) {
+            if (auto *previous = tile(selected_)) previous->setChecked(true);
+            else {
+                group_->setExclusive(false);
+                button->setChecked(false);
+                group_->setExclusive(true);
+            }
+            note_->setText(tr("Could not save the pet choice. Check the settings file and try again."));
+            note_->show();
+            return;
+        }
         selected_ = id;
         unavailable_.clear();
         showNote();
@@ -64,9 +92,8 @@ void PetPicker::showNote() {
     const auto *pet = find(selected_);
     note_->setVisible(selected_ != running_ && pet);
     if (!pet) return;
-    // With a handler installed, the pet relaunches itself a moment after the last choice.
-    note_->setText(restart::available() ? tr("Restarting Agent Pet to show %1…").arg(pet->name)
-                                        : tr("%1 will appear the next time Agent Pet starts.").arg(pet->name));
+    // Settings shows a Restart now button below while the choice waits (restart.h).
+    note_->setText(tr("%1 appears after Agent Pet restarts.").arg(pet->name));
 }
 const PetInfo *PetPicker::find(const QString &id) const {
     const auto pet = std::find_if(pets_.begin(), pets_.end(), [&](const PetInfo &pet) { return pet.id == id; });

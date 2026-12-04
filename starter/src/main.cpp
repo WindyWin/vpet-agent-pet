@@ -114,6 +114,8 @@ int main(int argc, char **argv) {
     parser.addOption({"autostarted", "Launched by an agent hook: exit silently if a pet is already running"});
     parser.addOption({"launch-event", "Normalized event to apply once listening", "json"});
     parser.addOption({"update-health", "Internal update startup acknowledgement", "token"});
+    parser.addOption({"settings-tab", "Internal: open settings on this tab after a restart", "index"});
+    parser.addOption({"restarted", "Internal: the changes a restart applied", "reasons"});
     parser.process(app);
     const bool autostarted = parser.isSet("autostarted");
     // The launch event is validated like any datagram; an invalid one is dropped.
@@ -121,6 +123,7 @@ int main(int argc, char **argv) {
     pet::Event launchEvent; QString launchError;
     int exitCode = 0;
     bool relaunch = false; // Set when a change that applies only at startup asked for a restart (desktop/restart.h).
+    QStringList relaunchArguments;
     const bool hasLaunchEvent = parser.isSet("launch-event") && pet::Event::parse(launchData, launchEvent, launchError);
     try {
         // Take the single-instance lock before any window or tray icon appears.
@@ -239,16 +242,17 @@ int main(int argc, char **argv) {
             QObject::connect(updates.get(), &pet::updates::Controller::changed, packUpdates.get(), &pet::packs::Updater::policyChanged);
             packUpdates->start();
         }
-        // A chosen pet, an installed pack or a plugin change is read only at startup: relaunch by ourselves a moment
-        // after the last change instead of asking the user to. Sessions are saved first and restored by the new run.
-        QTimer restartTimer;
-        restartTimer.setSingleShot(true);
+        // A chosen pet, an installed pack or a plugin change is read only at startup: when the user asks for it,
+        // relaunch by ourselves. Sessions are saved first and restored by the new run.
         const auto clearRestart = qScopeGuard([] { pet::restart::setHandler({}); });
         if (updates) {
-            QObject::connect(&restartTimer, &QTimer::timeout, &window, [&] { monitor.checkpointSessions(); window.requestRestart(); });
-            pet::restart::setHandler([&restartTimer](int delayMs) {
-                if (delayMs < 0) restartTimer.stop(); else restartTimer.start(delayMs);
+            pet::restart::setHandler([&] {
+                if (window.quitting()) return;
+                monitor.checkpointSessions(); window.requestRestart();
+                relaunchArguments = window.relaunchArguments();
             });
+            // A background pack update is staged for the next start, like one installed by hand.
+            QObject::connect(packUpdates.get(), &pet::packs::Updater::staged, &window, [] { pet::restart::need(pet::restart::Packs); });
         }
         window.show();
         const QString health = parser.value("update-health");
@@ -262,6 +266,15 @@ int main(int argc, char **argv) {
         if (hasLaunchEvent) monitor.apply(launchEvent, QDateTime::currentMSecsSinceEpoch());
         if (parser.isSet("preview")) window.showPreview();
         if (parser.isSet("settings")) window.showSettings();
+        else if (bool ok = false; parser.isSet("settings-tab")) {
+            const int tab = parser.value("settings-tab").toInt(&ok);
+            if (ok && tab >= 0) window.showSettingsTab(tab);
+        }
+        // Says what a restart the user asked for applied, once the pet has arrived.
+        if (bool ok = false; parser.isSet("restarted")) {
+            const auto note = window.restartedNote(parser.value("restarted").toInt(&ok));
+            if (ok && !note.isEmpty()) QTimer::singleShot(1500, &window, [&monitor, note] { monitor.remark(note); });
+        }
         if (parser.isSet("smoke-test")) {
             std::printf("Platform: %s; Qt: %s\n", qPrintable(app.platformName()), qVersion());
             std::fflush(stdout);
@@ -286,7 +299,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     // After the block above, so the single-instance receiver and the pack lock are released: the new run can take them.
-    if (relaunch && !pet::launchDetached(QCoreApplication::applicationFilePath(), {}))
+    if (relaunch && !pet::launchDetached(QCoreApplication::applicationFilePath(), relaunchArguments))
         qWarning() << "Could not restart Agent Pet; start it again by hand.";
     return exitCode;
 }

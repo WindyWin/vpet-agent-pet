@@ -11,8 +11,9 @@ larger preview. Importing a local archive also shows its preview before acceptin
 **Install…** or **Update…** downloads the selected version. The app checks its exact
 byte count and SHA-256, validates the archive using the local import pipeline, and
 checks its identity and metadata against the catalog. Review the complete terms
-and choose **Accept terms and install**. Agent Pet then restarts itself to apply the queued
-change. An installed version is preserved if download, validation or consent fails.
+and choose **Accept terms and install**. Agent Pet then offers to use a new pet or turn on a
+new plugin (restarting once to show it), or to restart for an update of a pack in use; the
+change otherwise applies at the next start. An installed version is preserved if download, validation or consent fails.
 **Cancel download** or closing the browser discards the temporary download.
 
 **Remove pack…** queues removal for the next start. Removing the selected pet
@@ -39,7 +40,7 @@ its packs. The built-in official source cannot be removed. Background checks onl
 contact sources of installed packs when automatic checks are enabled (see below). Selecting a pack fetches its PNG preview. Browsing a cached catalog
 works offline; previews may be unavailable. A failed refresh retains the last
 valid catalog. Packs missing from a newer catalog remain installed and can still be
-removed with Settings' existing **Remove installed pack…** control.
+removed in Settings under **Pack maintenance → Remove installed pack…**.
 
 Configuration and catalog caches live under `<data>/sources/`, in the same per-user
 application data location as local packs. A read-only or package-managed application

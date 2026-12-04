@@ -57,7 +57,8 @@ public:
     // Whether the screen is locked; while it is, nothing counts as activity and no reminder shows. Unset: never.
     std::function<bool()> locked;
     static QString bedtimeNote(); // Shown once a night when a turn finishes late.
-    // The wellness reminder whose note is showing, until it is answered or another note replaces it.
+    void remark(const QString &text) { say(text); } // A note in the pet's voice, such as what a restart applied.
+    // The reminder whose note is showing, until it is answered or another note replaces it.
     QString reminder() const { return reminder_; }
     Nudges &nudges() { return nudges_; } // Which reminders were asked, and when they ask again.
     int restLeft() const { return restLeft_; } // Seconds left of an eye or movement break; 0 for none.

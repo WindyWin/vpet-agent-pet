@@ -1,5 +1,5 @@
 #include "source_browser.h"
-#include "desktop/restart.h"
+#include "pack_controls.h"
 #include "pack_preview.h"
 #include "packs/installer.h"
 #include "packs/updater.h"
@@ -31,14 +31,6 @@
 
 namespace pet {
 namespace {
-// Packs are applied while starting, so a change restarts the pet by itself when it can.
-QString queuedMessage() {
-    if (restart::available()) {
-        restart::request(2500);
-        return SourceBrowser::tr("Pack change queued. Agent Pet will restart to apply it.");
-    }
-    return SourceBrowser::tr("Pack change queued. Restart Agent Pet to apply it.");
-}
 QJsonObject installed(const packs::Entry &e) {
     const auto kind = e.metadata["kind"].toString(), id = e.metadata["id"].toString();
     QFile file(packs::dataFolder() + (kind == "pet" ? "/packs/pets/" : "/plugins/") + id + "/pack.json");
@@ -65,7 +57,7 @@ SourceBrowser::SourceBrowser(QWidget *parent, const QString &sourceFolder) : QDi
     add_ = new QPushButton(tr("Add source…"), this); row->addWidget(add_);
     removeSource_ = new QPushButton(tr("Remove source"), this); row->addWidget(removeSource_);
     refresh_ = new QPushButton(tr("Refresh"), this); row->addWidget(refresh_); layout->addLayout(row);
-    notice_ = label(this); notice_->setText(tr("Catalogs are cached for offline browsing. Refresh contacts the selected source; selecting a pack loads its preview. Third-party sources are unverified. Installing a plugin does not enable it or connect an external integration.")); layout->addWidget(notice_);
+    notice_ = label(this); notice_->setText(tr("Catalogs are cached for offline browsing. Refresh contacts the selected source; selecting a pack loads its preview. Third-party sources are unverified. After installing a plugin you can turn it on; installing never connects an external integration.")); layout->addWidget(notice_);
     automatic_ = new QCheckBox(tr("Automatically update installed packs from this source"), this); layout->addWidget(automatic_);
     automatic_->setToolTip(tr("Off by default. Verified updates with unchanged terms are staged for the next start. Automatic checks must also be enabled in Updates settings."));
     background_ = label(this); layout->addWidget(background_);
@@ -113,11 +105,12 @@ SourceBrowser::SourceBrowser(QWidget *parent, const QString &sourceFolder) : QDi
     connect(remove_, &QPushButton::clicked, this, [this] {
         const auto i = list_->currentRow(); if (i < 0 || i >= entries_.size()) return;
         const auto e = entries_[i];
-        if (!confirm(tr("Remove pack"), tr("Remove %1 on the next start? Removing the selected pet switches to VPet.").arg(e.metadata["name"].toString()), tr("Remove pack"))) return;
+        if (!confirm(tr("Remove pack"), tr("Remove %1? It is removed when Agent Pet restarts. Removing the selected pet switches to VPet.").arg(e.metadata["name"].toString()), tr("Remove pack"))) return;
         QString error;
         if (!packs::remove(e.metadata["kind"].toString(), e.metadata["id"].toString(), error)) status_->setText(error);
         else { emit packRemoved(e.metadata["kind"].toString(), e.metadata["id"].toString());
-            loadCatalog(); status_->setText(queuedMessage()); }
+            loadCatalog(); status_->setText(packQueuedText());
+            packChanged(this, {e.metadata["kind"].toString(), e.metadata["id"].toString(), e.metadata["name"].toString(), {}, false, true}); }
     });
     connect(&transfer_, &packs::Download::completed, this, &SourceBrowser::received);
     connect(&transfer_, &packs::Download::failed, this, [this](const QString &error) { busy(false); status_->setText(error + '\n' + tr("Cached catalogs and installed packs are unchanged.")); });
@@ -180,7 +173,7 @@ void SourceBrowser::changeEvent(QEvent *event) {
     details_->setAccessibleName(tr("Pack details")); remove_->setText(tr("Remove pack…"));
     preview_->setAccessibleName(tr("Pack preview"));
     direct_->setText(tr("Install from URL…")); cancel_->setText(tr("Cancel download")); close_->setText(tr("Close"));
-    notice_->setText(tr("Catalogs are cached for offline browsing. Refresh contacts the selected source; selecting a pack loads its preview. Third-party sources are unverified. Installing a plugin does not enable it or connect an external integration."));
+    notice_->setText(tr("Catalogs are cached for offline browsing. Refresh contacts the selected source; selecting a pack loads its preview. Third-party sources are unverified. After installing a plugin you can turn it on; installing never connects an external integration."));
     for (int i = 0; i < sources_->count(); ++i) {
         const auto url = sources_->itemData(i).toString();
         sources_->setItemText(i, url == packs::officialSource() ? tr("Official gallery") : tr("Third-party: %1").arg(url));
@@ -341,7 +334,13 @@ void SourceBrowser::received(const QString &path) {
             if (!store_.urls(sourceError).contains(source_) || !sourceError.isEmpty() || revision_ != packs::sourceRevision(source_)) { busy(false); status_->setText(tr("Source is unavailable.")); return; }
             candidate->origin = packs::installationOrigin(*candidate, source_, downloading_.digest);
         }
-        if (packs::install(*candidate, error)) error = queuedMessage();
+        if (packs::install(*candidate, error)) {
+            const auto &m = candidate->metadata;
+            busy(false); loadCatalog(); status_->setText(packQueuedText());
+            packChanged(this, {m["kind"].toString(), m["id"].toString(), m["name"].toString(), m["pet"].toString(),
+                               !candidate->oldVersion.isEmpty(), false});
+            return;
+        }
     } else error = tr("Installation cancelled. Installed packs are unchanged.");
     busy(false); loadCatalog(); status_->setText(error);
 }

@@ -110,7 +110,8 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     autostart_ = preferences.autostart; presence_.setPolicy(preferences.whenIdle);
     language_ = preferences.language;
     pet_ = preferences.pet;
-    plugins_ = preferences.plugins;
+    plugins_ = preferences.plugins; startPlugins_ = plugins_;
+    setPackChangeHandler(this, [this](QWidget *parent, const PackChange &change) { offerPack(parent, change); });
     connect(&player_, &Player::changed, this, qOverload<>(&PetWindow::update));
     connect(&player_, &Player::looped, this, [this](const QString &state) {
         if (tapTouch_.isEmpty() || state != tapTouch_) return;
@@ -674,27 +675,142 @@ bool PetWindow::setPet(const QString &id) {
     pet_ = before; // Not saved, so a restart would show the old pet: do not pretend otherwise.
     return false;
 }
-void PetWindow::choosePet(const QString &id) {
-    if (!setPet(id)) {
-        warn(this, tr("Cannot save the pet choice"),
-             tr("Agent Pet could not write its settings file, so the pet was not changed. Check that the file is not locked "
-                "or read-only, then try again."));
-        return;
-    }
-    // Choosing the pet that already runs cancels a restart a moment ago asked for.
-    if (id == PetLibrary::shared().active()) restart::cancel();
-    else restart::request();
+bool PetWindow::choosePet(const QString &id) {
+    if (!setPet(id)) return false;
+    // Choosing the pet that already runs leaves nothing to restart for.
+    restart::need(restart::Pet, id != PetLibrary::shared().active());
+    return true;
 }
 void PetWindow::requestRestart() {
     if (quitting_) return;
+    // A restart started while Settings is open (Restart now, or using a pack imported from it) reopens it there.
+    const auto *navigation = settingsDialog_ && settingsDialog_->isVisible()
+        ? settingsDialog_->findChild<QListWidget *>("settingsNavigation") : nullptr;
+    settingsTab_ = navigation ? navigation->currentRow() : -1;
     restarting_ = true;
     requestQuit();
 }
-void PetWindow::setPlugins(const QStringList &ids) {
-    plugins_.clear();
+QStringList PetWindow::relaunchArguments() const {
+    QStringList arguments;
+    if (settingsTab_ >= 0) arguments << "--settings-tab" << QString::number(settingsTab_);
+    if (const int reasons = restart::pending()) arguments << "--restarted" << QString::number(reasons);
+    return arguments;
+}
+QString PetWindow::restartedNote(int reasons) const {
+    const auto &library = PetLibrary::shared();
+    // A chosen pet that could not be shown is explained in Settings' picker, not claimed here.
+    if ((reasons & restart::Pet) && pet_ == library.active())
+        for (const auto &info : library.pets())
+            if (info.id == pet_) return tr("Now showing %1.").arg(info.name);
+    if (reasons & restart::Plugins) return tr("Plugin changes applied.");
+    if (reasons & restart::Packs) return tr("Pack changes applied.");
+    return {};
+}
+QString PetWindow::pendingRestartText(int reasons) const {
+    QStringList parts;
+    if (reasons & restart::Pet) {
+        QString name = pet_;
+        for (const auto &info : PetLibrary::shared().pets()) if (info.id == pet_) name = info.name;
+        parts << tr("the chosen pet (%1)").arg(name);
+    }
+    if (reasons & restart::Plugins) parts << tr("plugin changes");
+    if (reasons & restart::Packs) parts << tr("installed, updated or removed packs");
+    if (parts.isEmpty()) return {};
+    //: %1 = a comma-separated list such as "plugin changes, installed, updated or removed packs".
+    return restart::available() ? tr("Waiting for a restart: %1.").arg(parts.join(", "))
+                                : tr("Restart Agent Pet to apply: %1.").arg(parts.join(", "));
+}
+void PetWindow::pluginsChosen() {
+    auto chosen = plugins_, loaded = startPlugins_;
+    chosen.sort(); loaded.sort();
+    restart::need(restart::Plugins, chosen != loaded);
+}
+void PetWindow::promptRestart() {
+    const int reasons = restart::pending();
+    if (quitting_ || !restart::available() || !(reasons & ~declinedRestart_)) return;
+    auto *box = new QMessageBox(QMessageBox::Question, tr("Restart Agent Pet?"), pendingRestartText(reasons), QMessageBox::NoButton, this);
+    box->setAttribute(Qt::WA_DeleteOnClose); box->setTextFormat(Qt::PlainText);
+    box->setInformativeText(tr("Restart now to apply these changes, or later: they apply the next time Agent Pet starts."));
+    auto *now = box->addButton(tr("Restart now"), QMessageBox::AcceptRole);
+    box->addButton(tr("Later"), QMessageBox::RejectRole);
+    box->setDefaultButton(now);
+    connect(box, &QMessageBox::finished, this, [this, box, now, reasons] {
+        if (box->clickedButton() == now) restart::now();
+        else declinedRestart_ |= reasons;
+    });
+    box->open();
+}
+void PetWindow::offerPack(QWidget *parent, const PackChange &change) {
+    auto &library = PetLibrary::shared();
+    const bool available = restart::available();
+    const auto name = change.name.isEmpty() ? change.id : change.name;
+    auto *box = new QMessageBox(parent ? parent : this);
+    box->setAttribute(Qt::WA_DeleteOnClose); box->setTextFormat(Qt::PlainText); box->setIcon(QMessageBox::Question);
+    std::function<void()> accept;
+    QString acceptText;
+    const bool newPack = !change.update && !change.removed;
+    if (newPack && change.kind == "pet") {
+        box->setWindowTitle(tr("Pet installed"));
+        box->setText(tr("%1 is installed.").arg(name));
+        box->setInformativeText(available ? tr("Use it now? Agent Pet restarts to show it.") : tr("Use it from the next start?"));
+        acceptText = available ? tr("Use %1 now").arg(name) : tr("Use %1").arg(name);
+        accept = [this, id = change.id] {
+            if (!choosePet(id)) {
+                warn(this, tr("Cannot save the pet choice"),
+                     tr("Agent Pet could not write its settings file, so the pet was not changed. Check that the file is not locked "
+                        "or read-only, then try again."));
+                return;
+            }
+            restart::now();
+        };
+    } else if (newPack && change.kind == "plugin") {
+        const bool forRunning = change.pet.isEmpty() || change.pet == library.active();
+        box->setWindowTitle(tr("Plugin installed"));
+        box->setText(tr("%1 is installed.").arg(name));
+        if (!plugins_.contains(change.id) && plugins_.size() >= Preferences::maxPlugins) {
+            box->setIcon(QMessageBox::Information);
+            box->setInformativeText(tr("%1 plugins are already on. Turn one off in Settings › Plugins to use this one.").arg(Preferences::maxPlugins));
+        } else {
+            box->setInformativeText(!forRunning ? tr("It is for the pet %1 and loads while that pet runs. Turn it on?").arg(change.pet)
+                                    : available ? tr("Turn it on now? Agent Pet restarts to load it.")
+                                                : tr("Turn it on from the next start?"));
+            acceptText = forRunning && available ? tr("Turn on now") : tr("Turn on");
+            accept = [this, id = change.id, forRunning] {
+                if (!plugins_.contains(id) && !setPlugins(plugins_ + QStringList{id})) {
+                    warn(this, tr("Plugin installed"), tr("Could not save the plugin choice. Check the settings file and try again."));
+                    return;
+                }
+                pluginsChosen();
+                if (forRunning) restart::now(); // A plugin for another pet shows nothing new until that pet runs.
+            };
+        }
+    } else {
+        // An update or a removal matters now only for the pet or a plugin this run shows.
+        const bool inUse = change.kind == "pet" ? change.id == library.active() || change.id == pet_ : startPlugins_.contains(change.id);
+        box->setWindowTitle(change.removed ? tr("Pack removed") : tr("Pack updated"));
+        box->setText(change.removed ? tr("%1 is removed when Agent Pet restarts.").arg(name)
+                                    : tr("%1 is updated when Agent Pet restarts.").arg(name));
+        if (inUse && available) {
+            box->setInformativeText(tr("Restart now to apply it?"));
+            acceptText = tr("Restart now");
+            accept = [] { restart::now(); };
+        } else box->setIcon(QMessageBox::Information);
+    }
+    if (accept) {
+        auto *yes = box->addButton(acceptText, QMessageBox::AcceptRole);
+        box->addButton(tr("Later"), QMessageBox::RejectRole);
+        box->setDefaultButton(yes);
+        connect(box, &QMessageBox::finished, this, [box, yes, accept] { if (box->clickedButton() == yes) accept(); });
+    } else box->addButton(tr("OK"), QMessageBox::AcceptRole);
+    box->open();
+}
+bool PetWindow::setPlugins(const QStringList &ids) {
+    QStringList choice;
     for (const auto &id : ids)
-        if (Preferences::validPet(id) && !plugins_.contains(id) && plugins_.size() < Preferences::maxPlugins) plugins_.append(id);
-    writePreferences([this](Preferences &preferences) { preferences.plugins = plugins_; });
+        if (Preferences::validPet(id) && !choice.contains(id) && choice.size() < Preferences::maxPlugins) choice.append(id);
+    if (!writePreferences([&choice](Preferences &preferences) { preferences.plugins = choice; })) return false;
+    plugins_ = choice;
+    return true;
 }
 void PetWindow::packRemoved(const QString &, const QString &) {
     // Removal is only queued. Keep the running and saved selections unchanged;

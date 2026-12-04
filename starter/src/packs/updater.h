@@ -26,6 +26,7 @@ public:
 signals:
     void changed();
     void progress(qint64 bytes, qint64 total);
+    void staged(); // A pack update waits for the next start.
 private:
     QString data_, source_, revision_, message_;
     SourceStore store_;

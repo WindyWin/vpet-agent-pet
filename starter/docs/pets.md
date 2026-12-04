@@ -3,7 +3,7 @@
 A pet is a folder under `assets/` with its own frames, catalog, preview and art terms. A rebuild picks up
 every folder that has a `pet.json`; no C++ or CMake changes are needed. Once two or more pets are
 known, Settings → Pet shows a **Character** row with a tile per pet, and the chosen pet appears after
-Agent Pet restarts itself, a moment after the choice. VPet ships with the app; additional pets are imported
+a restart: Settings shows **Restart now** while the choice waits, and asks once more when it closes. VPet ships with the app; additional pets are imported
 from `.agentpet` archives in the [gallery](https://github.com/WindyWin/agent-pet-gallery/releases).
 `agent-pet --pet <id>` runs an installed pet once without saving the choice.
 Only the running pet's artwork is loaded.
@@ -19,9 +19,10 @@ Choose **Settings → Pet → Import…**, or drop one `.agentpet` file onto the
 Settings. Review its name, author, version, licence, source label and full terms,
 then choose **Accept terms and install**. Local content is unverified. A replacement
 shows the installed version and provenance, including equal versions and downgrades.
-Changes are queued until restart so a running pet keeps its frames. After restarting,
-select the installed character in Settings. **Remove installed pack…** queues removal;
-removing the selected pet switches to VPet.
+Changes are queued until restart so a running pet keeps its frames. After a new pet
+installs, Agent Pet asks **Use it now?**: yes selects it and restarts once to show it;
+**Later** leaves it for the next start, when it appears under **Pet → Appearance**.
+**Pack maintenance → Remove installed pack…** queues removal. Removing the selected pet switches to VPet.
 
 The headless commands show plain English output and require typing `yes`:
 
@@ -344,7 +345,7 @@ left available to older app versions; new versions no longer publish to it.
 
 ## Convert a VPet workshop mod
 
-In **Settings → Pet (Character) → Import VPet mod…**, choose a mod folder,
+In **Settings → Pet → Pack maintenance → Import VPet mod…**, choose a mod folder,
 ZIP, or `pet/<name>.lps`. The installed Steam workshop list finds local items
 for VPet-Simulator (app **1920960**) across Steam libraries. Discovery is
 read-only: it does not subscribe, download, or load workshop code. A workshop

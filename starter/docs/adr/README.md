@@ -66,6 +66,7 @@ the order the decisions were made. For a map of the code, start with the
 | [0057](0057-automatic-restart-and-preference-saves.md) | Restart automatically for startup-only changes; reliable preference saves | 2026-11-04 |
 | [0058](0058-smaller-pet-sizes.md) | Allow the pet to be as small as 80 px | 2026-11-18 |
 | [0059](0059-daily-clock-in-reminder.md) | Daily clock-in reminder at desktop sign-in | 2026-12-01 |
+| [0060](0060-restart-on-request-and-use-imported-packs.md) | Restart on request; offer to use an imported pet or plugin | 2026-12-04 |
 
 ## Writing a record
 
