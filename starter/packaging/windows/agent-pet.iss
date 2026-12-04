@@ -32,6 +32,7 @@ UninstallDisplayName=Agent Pet
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupLogging=yes
 ; A running pet holds its files open: close it to upgrade or remove it.
 CloseApplications=force
 RestartApplications=no
@@ -41,10 +42,10 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "claude"; Description: "Connect Claude Code (adds Agent Pet's hooks; Claude Code 2.1.139 or newer)"; GroupDescription: "Agents (restart them afterwards):"; Flags: unchecked
-Name: "codex"; Description: "Connect Codex (adds Agent Pet's hooks; trust them in Codex /hooks)"; GroupDescription: "Agents (restart them afterwards):"; Flags: unchecked
-Name: "login"; Description: "Start Agent Pet when I sign in"; GroupDescription: "Startup:"; Flags: unchecked
-Name: "autostart"; Description: "Start the pet when an agent session starts"; GroupDescription: "Startup:"; Flags: unchecked
+Name: "claude"; Description: "Connect Claude Code (version 2.1.139 or newer)"; GroupDescription: "Agents"; Flags: unchecked
+Name: "codex"; Description: "Connect Codex"; GroupDescription: "Agents"; Flags: unchecked
+Name: "login"; Description: "Start Agent Pet when I sign in"; GroupDescription: "Startup"; Flags: unchecked
+Name: "autostart"; Description: "Start the pet when an agent session starts"; GroupDescription: "Startup"; Flags: unchecked
 
 [Files]
 ; Artwork packs are named by content. Packs an upgrade no longer lists stay until uninstall (the pet loads
@@ -67,36 +68,97 @@ Filename: "{app}\agent-pet-cli.exe"; Parameters: "integration disable --provider
 Filename: "{app}\agent-pet-cli.exe"; Parameters: "integration disable --provider antigravity"; Flags: runhidden; RunOnceId: "DisableAntigravity"
 
 [Code]
-// Runs one setup command for a selected task and reports a failure instead of hiding it.
-procedure Configure(const Task, Parameters, Failure: String);
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8441EED6-7EE4-4267-AADE-8840188C4202}_is1';
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  NewLine = #13#10;
+
 var
+  Repairing: Boolean;
+  TaskOutput: String;
+
+procedure CaptureTaskOutput(const Line: String; const Error, FirstLine: Boolean);
+begin
+  if not Error and (TaskOutput = '') and (Trim(Line) <> '') then
+    TaskOutput := Copy(Trim(Line), 1, 500);
+end;
+
+// The CLI reports an error as text and successful commands as JSON. Show only error output.
+procedure Configure(const Task, Parameters, Success, Failure: String;
+                    var Summary: String; var Failed: Boolean);
+var
+  Message, Details: String;
   ResultCode: Integer;
 begin
   if not WizardIsTaskSelected(Task) then Exit;
-  if not Exec(ExpandConstant('{app}\agent-pet-cli.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
-     or (ResultCode <> 0) then
-    SuppressibleMsgBox(Failure + #13#10#13#10 + 'You can retry from the pet: right-click it > Settings > Startup and agents.',
-                       mbError, MB_OK, IDOK);
+  TaskOutput := '';
+  Details := '';
+  try
+    if not ExecAndLogOutput(ExpandConstant('{app}\agent-pet-cli.exe'), Parameters, '', SW_SHOWNORMAL,
+                            ewWaitUntilTerminated, ResultCode, @CaptureTaskOutput) then
+      Details := 'Unable to start the setup command. ' + SysErrorMessage(ResultCode)
+    else if ResultCode <> 0 then begin
+      Details := TaskOutput;
+      if Details = '' then Details := 'Exit code ' + IntToStr(ResultCode) + '.';
+    end;
+  except
+    Details := GetExceptionMessage;
+  end;
+
+  Message := Success;
+  if Details <> '' then begin
+    Message := Failure + ' ' + Details;
+    Failed := True;
+  end;
+  Log('Agent Pet setup task ' + Task + ': ' + Message);
+  if Summary <> '' then Summary := Summary + NewLine + NewLine;
+  Summary := Summary + Message;
 end;
 
-const
-  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8441EED6-7EE4-4267-AADE-8840188C4202}_is1';
+// A stale registry entry can point to a folder reused by another Inno Setup application.
+// Require its registered uninstaller and an Agent Pet executable that survived the damage.
+function OwnsInstallFolder(const Folder: String): Boolean;
+var
+  Previous, UninstallCommand, Base: String;
+begin
+  Base := AddBackslash(Folder);
+  Result := RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Previous)
+    and (CompareText(RemoveBackslashUnlessRoot(Previous), RemoveBackslashUnlessRoot(Folder)) = 0)
+    and RegQueryStringValue(HKCU, UninstallKey, 'UninstallString', UninstallCommand)
+    and (CompareText(UninstallCommand, '"' + Base + 'unins000.exe"') = 0)
+    and FileExists(Base + 'unins000.exe') and FileExists(Base + 'unins000.dat')
+    and (FileExists(Base + 'agent-pet.exe') or FileExists(Base + 'agent-pet-cli.exe')
+         or FileExists(Base + 'agent-pet-updater.exe'));
+end;
 
-// Installs into a new or empty folder, or over this program's own earlier installation: its uninstall
-// entry names the folder, which still holds the program and its uninstall log (a stale entry for a folder
-// since deleted and reused does not count). Never into another program's folder, whose files could be replaced.
+function IsRepair(const Folder: String): Boolean;
+var
+  Version: String;
+begin
+  Result := not FileExists(AddBackslash(Folder) + 'agent-pet.exe') or
+    (RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Version) and (Version = '{#AppVersion}'));
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectTasks) and OwnsInstallFolder(WizardDirValue) and IsRepair(WizardDirValue);
+end;
+
+// Install only into a new/empty folder or a registered Agent Pet installation.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Folder, Previous: String;
+  Folder: String;
   Found: TFindRec;
   Empty: Boolean;
 begin
   Result := '';
+  Repairing := False;
   Folder := ExpandConstant('{app}');
   if not DirExists(Folder) then Exit;
-  if RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Previous)
-     and (CompareText(RemoveBackslashUnlessRoot(Previous), RemoveBackslashUnlessRoot(Folder)) = 0)
-     and FileExists(AddBackslash(Folder) + 'agent-pet.exe') and FileExists(AddBackslash(Folder) + 'unins000.dat') then Exit;
+  if OwnsInstallFolder(Folder) then begin
+    Repairing := IsRepair(Folder);
+    Exit;
+  end;
   Empty := True;
   if FindFirst(AddBackslash(Folder) + '*', Found) then
     try
@@ -109,9 +171,6 @@ begin
   if not Empty then
     Result := 'The folder ' + Folder + ' already contains other files. Choose a new or empty folder for Agent Pet.';
 end;
-
-const
-  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
 // Stops pets started from this installation only; a portable copy elsewhere keeps running.
 procedure StopInstalledPet();
@@ -146,12 +205,28 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Summary: String;
+  Failed: Boolean;
 begin
   if CurStep <> ssPostInstall then Exit;
-  // Automatic upgrades preserve the user's integrations and startup preferences.
-  if ExpandConstant('{param:AGENTPETUPDATE|0}') = '1' then Exit;
-  Configure('claude', 'integration enable --provider claude', 'Agent Pet could not connect Claude Code.');
-  Configure('codex', 'integration enable --provider codex', 'Agent Pet could not connect Codex.');
-  Configure('login', 'autostart login enable', 'Agent Pet could not register itself to start at sign-in.');
-  Configure('autostart', 'autostart enable', 'Agent Pet could not turn on starting with agent sessions.');
+  // Repair and automatic updates restore package files without replaying saved setup tasks.
+  if Repairing or (ExpandConstant('{param:AGENTPETUPDATE|0}') = '1') then Exit;
+  Summary := '';
+  Failed := False;
+  Configure('claude', 'integration enable --provider claude',
+            'Claude Code hooks configured. Restart Claude Code.', 'Could not configure Claude Code hooks.', Summary, Failed);
+  Configure('codex', 'integration enable --provider codex',
+            'Codex hooks configured. Restart Codex, then review and trust the hooks in /hooks.',
+            'Could not configure Codex hooks.', Summary, Failed);
+  Configure('login', 'autostart login enable', 'Start at sign-in enabled.',
+            'Could not enable start at sign-in.', Summary, Failed);
+  Configure('autostart', 'autostart enable', 'Start with agent sessions enabled.',
+            'Could not enable start with agent sessions.', Summary, Failed);
+  if (Summary = '') or WizardSilent then Exit;
+  if Failed then begin
+    Summary := Summary + NewLine + NewLine + 'To retry, open Agent Pet Settings. Use Agents for hooks or General > Startup for startup options.';
+    SuppressibleMsgBox(Summary, mbError, MB_OK, IDOK);
+  end else
+    SuppressibleMsgBox(Summary, mbInformation, MB_OK, IDOK);
 end;

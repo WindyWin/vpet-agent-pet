@@ -398,9 +398,11 @@ by running Setup; remove their old folder after reconnecting integrations.
 **Install or upgrade:** run the setup program. It installs for the current user without
 administrator rights into `%LOCALAPPDATA%\Programs\AgentPet` and adds **Agent Pet** to
 the Start menu. Its optional tasks connect Claude Code and Codex, start the pet when you
-sign in, and start it when an agent session starts; a step that fails is reported, and
-can be retried from the pet's **Settings → Startup and agents**. Running a newer setup
-program upgrades in place, closing a running pet; settings and enabled hooks are kept.
+sign in, and start it when an agent session starts. Setup reports each selected task's
+result and records it in its log (`%TEMP%` by default, or the path passed to `/LOG`).
+Retry a failed hook setup in **Settings → Agents** or a failed startup task in
+**Settings → General → Startup**. Running a newer setup program upgrades in place,
+closing a running pet. Settings and enabled hooks are kept.
 The programs are not code-signed yet, so SmartScreen may warn on first run: choose
 **More info → Run anyway**.
 
@@ -442,7 +444,10 @@ Windows updates use the full setup program; component downloads and Linux's star
 rollback are unavailable. A failed installation consumes the pending attempt to prevent
 a restart loop and records details in `%APPDATA%\agent-pet\updates\setup.log` and
 `result.txt`. The pet stays stopped if Setup fails or the installed version check fails.
-Run the setup program manually to repair a failed or interrupted upgrade.
+Rerun the matching setup program in the same folder to restore missing or damaged
+package files, even if the main executable is missing. Setup uses the registered
+uninstaller and a remaining Agent Pet executable to identify the installation.
+Repair keeps your existing integrations and startup preferences.
 Temporary helper copies are reclaimed during later updates when no longer running.
 
 **Uninstall:** **Settings → Apps → Installed apps → Agent Pet → Uninstall**. It stops the

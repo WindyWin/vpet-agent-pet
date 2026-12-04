@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Install, upgrade and uninstall the Windows setup program silently, into a folder with spaces and with
-throwaway Claude Code and Codex configurations, and check that hooks run the way each agent starts them."""
+"""Exercise silent Windows install, upgrade, repair and uninstall with disposable agent configurations."""
 import argparse
 import hashlib
 import json
@@ -41,17 +40,22 @@ def login_value():
 
 
 def uninstall_value(name):
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
-        return winreg.QueryValueEx(key, name)[0]
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
+            return winreg.QueryValueEx(key, name)[0]
+    except FileNotFoundError:
+        return None
 
 
-if login_value() is not None:
-    raise SystemExit("An Agent Pet login entry already exists for this user; this check would remove it")
+if login_value() is not None or uninstall_value("Inno Setup: App Path") is not None:
+    raise SystemExit("Agent Pet is already registered; run this check under a disposable Windows user")
 
-updates = Path(os.environ["APPDATA"]) / "agent-pet" / "updates"
+data = Path(os.environ["APPDATA"]) / "agent-pet"
+updates = data / "updates"
 result_file = updates / "result.txt"
-if result_file.exists() or (updates / "pending.json").exists() or (updates / "state.json").exists():
-    raise SystemExit("Existing update state found; run this check under a disposable Windows user")
+preferences = data / "preferences.json"
+if any(path.exists() for path in (preferences, result_file, updates / "pending.json", updates / "state.json")):
+    raise SystemExit("Existing Agent Pet data found; run this check under a disposable Windows user")
 
 with tempfile.TemporaryDirectory(prefix="agent pet check ") as temporary:
     root = Path(temporary)
@@ -61,18 +65,31 @@ with tempfile.TemporaryDirectory(prefix="agent pet check ") as temporary:
     prefix = root / "My Apps" / "AgentPet"
     cli = prefix / "agent-pet-cli.exe"
 
-    def run(*command, **kwargs):
+    def run(*command, check=True, **kwargs):
         result = subprocess.run(command, env=env, text=True, capture_output=True, timeout=300, **kwargs)
-        if result.returncode:
+        if check and result.returncode:
             raise SystemExit(f"{command} failed ({result.returncode}):\n{result.stdout}{result.stderr}")
         return result
 
-    def install(tasks, log):
-        command = [str(args.previous_setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={prefix}",
+    def install(setup, folder, log, tasks=None, *, check=True):
+        command = [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={folder}",
                    f"/LOG={root / log}"]
         if tasks is not None:
             command.append(f"/TASKS={tasks}")
-        run(*command)
+        return run(*command, check=check)
+
+    def setup_log(name):
+        return (root / name).read_text(encoding="utf-8-sig", errors="replace")
+
+    def uninstall(folder):
+        uninstaller = folder / "unins000.exe"
+        run(str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+        # The uninstaller continues from a temporary copy.
+        deadline = time.monotonic() + 120
+        while (folder / "agent-pet.exe").exists() or uninstaller.exists() or uninstall_value("UninstallString"):
+            if time.monotonic() > deadline:
+                raise SystemExit(f"Uninstall did not remove the application and registration for {folder}")
+            time.sleep(1)
 
     claude = root / "claude/settings.json"
     claude.parent.mkdir()
@@ -84,12 +101,35 @@ with tempfile.TemporaryDirectory(prefix="agent pet check ") as temporary:
     foreign = root / "Other App"
     foreign.mkdir()
     (foreign / "notes.txt").write_text("not ours")
-    refused = subprocess.run([str(args.setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={foreign}",
-                              f"/LOG={root / 'foreign.log'}"], env=env, text=True, capture_output=True, timeout=300)
+    refused = install(args.setup, foreign, "foreign.log", check=False)
     if refused.returncode == 0 or (foreign / "agent-pet.exe").exists() or (foreign / "notes.txt").read_text() != "not ours":
         raise SystemExit(f"Setup wrote into a foreign folder (exit {refused.returncode})")
 
-    install("desktopicon,claude,codex,login", "install.log")
+    fresh = root / "Fresh"
+    fresh_cli = fresh / "agent-pet-cli.exe"
+    initial_claude = claude.read_bytes()
+    install(args.setup, fresh, "fresh.log")
+    run(str(fresh_cli), "--version")
+    if (claude.read_bytes() != initial_claude or codex.exists() or login_value() is not None or preferences.exists()
+            or "Agent Pet setup task" in setup_log("fresh.log")):
+        raise SystemExit("Fresh setup applied optional tasks without being asked")
+    uninstall(fresh)
+
+    bad_config = b"{malformed"
+    claude.write_bytes(bad_config)
+    install(args.setup, fresh, "optional.log", "claude,login")
+    run(str(fresh_cli), "--version")
+    optional_log = setup_log("optional.log")
+    if "Could not configure Claude Code hooks. Malformed JSON configuration" not in optional_log:
+        raise SystemExit(f"Setup did not log the Claude Code configuration error:\n{optional_log}")
+    if "Start at sign-in enabled." not in optional_log or login_value() != f'"{fresh / "agent-pet.exe"}"':
+        raise SystemExit("Setup did not complete or log the other selected task")
+    if claude.read_bytes() != bad_config:
+        raise SystemExit("Setup changed the malformed Claude Code configuration")
+    claude.write_bytes(initial_claude)
+    uninstall(fresh)
+
+    install(args.previous_setup, prefix, "install.log", "desktopicon,claude,codex,login,autostart")
     for name in ("agent-pet.exe", "agent-pet-cli.exe", "agent-pet-updater.exe", "artwork.rcc", "INSTALL.txt", "LICENSE", "unins000.exe"):
         if not (prefix / name).is_file():
             raise SystemExit(f"Missing installed file {name}")
@@ -114,8 +154,8 @@ with tempfile.TemporaryDirectory(prefix="agent pet check ") as temporary:
     if login_value() != f'"{prefix / "agent-pet.exe"}"':
         raise SystemExit(f"Unexpected login entry: {login_value()!r}")
 
-    # Upgrading in place keeps one set of hooks and the login entry.
-    install(None, "upgrade.log")
+    # Rerunning the old installer keeps one set of hooks and the login entry.
+    install(args.previous_setup, prefix, "reinstall.log")
     if owned(json.loads(claude.read_text())) != claude_hooks or login_value() is None:
         raise SystemExit("Upgrade changed the hooks or the login entry")
 
@@ -166,18 +206,48 @@ with tempfile.TemporaryDirectory(prefix="agent pet check ") as temporary:
     result_file.unlink()
     time.sleep(2)
 
-    run(str(prefix / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
-    # The uninstaller continues from a temporary copy; wait for it to finish removing files.
-    deadline = time.monotonic() + 120
-    while (prefix / "agent-pet.exe").exists() or (prefix / "unins000.exe").exists():
-        if time.monotonic() > deadline:
-            raise SystemExit("Uninstall did not remove the installed files")
-        time.sleep(1)
-    time.sleep(2)
+    # A stale registry entry plus generic Inno filenames must not take ownership of a reused folder.
+    saved = root / "Saved installation"
+    prefix.rename(saved)
+    prefix.mkdir()
+    foreign_files = (prefix / "unins000.exe", prefix / "unins000.dat")
+    for file in foreign_files:
+        file.write_bytes(b"other application")
+    refused = install(args.setup, prefix, "stale.log", check=False)
+    if (refused.returncode == 0 or (prefix / "agent-pet.exe").exists()
+            or any(file.read_bytes() != b"other application" for file in foreign_files)):
+        raise SystemExit(f"Setup accepted a stale registration for a reused folder (exit {refused.returncode})")
+    for file in foreign_files:
+        file.unlink()
+    prefix.rmdir()
+    saved.rename(prefix)
+
+    # Repair must work when the pet cannot launch, and must not replay stale startup or agent choices.
+    run(str(cli), "autostart", "disable", "--when-idle", "hide")
+    login_before = login_value()
+    prefs_before, claude_before, codex_before = (path.read_bytes() for path in (preferences, claude, codex))
+    executable = prefix / "agent-pet.exe"
+    artwork = prefix / "artwork.rcc"
+    executable_before, artwork_before = executable.read_bytes(), artwork.read_bytes()
+    executable.unlink()
+    artwork.unlink()
+    install(args.setup, prefix, "repair.log")
+    if executable.read_bytes() != executable_before or artwork.read_bytes() != artwork_before:
+        raise SystemExit("Repair did not restore the missing files")
+    if ((preferences.read_bytes(), claude.read_bytes(), codex.read_bytes(), login_value())
+            != (prefs_before, claude_before, codex_before, login_before)
+            or uninstall_value("Inno Setup: Selected Tasks") != selected_tasks
+            or "Agent Pet setup task" in setup_log("repair.log")):
+        raise SystemExit("Repair changed settings, hooks, startup registration or saved task choices")
+
+    uninstall(prefix)
     if json.loads(claude.read_text()) != seeded:
         raise SystemExit(f"Uninstall did not restore Claude Code settings: {claude.read_text()}")
     if owned(json.loads(codex.read_text())):
         raise SystemExit(f"Uninstall left Codex hooks: {codex.read_text()}")
     if login_value() is not None:
         raise SystemExit("Uninstall left the login entry")
-    print(f"{args.setup.name}: install, hooks, upgrade, automatic update and uninstall passed")
+    if preferences.read_bytes() != prefs_before:
+        raise SystemExit("Uninstall changed user preferences")
+    preferences.unlink()
+    print(f"{args.setup.name}: install, hooks, automatic update, repair and uninstall passed")
