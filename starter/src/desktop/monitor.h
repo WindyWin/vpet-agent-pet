@@ -57,7 +57,8 @@ public:
     // Whether the screen is locked; while it is, nothing counts as activity and no reminder shows. Unset: never.
     std::function<bool()> locked;
     static QString bedtimeNote(); // Shown once a night when a turn finishes late.
-    // The wellness reminder whose note is showing, until it is answered or another note replaces it.
+    void remark(const QString &text) { say(text); } // A note in the pet's voice, such as what a restart applied.
+    // The reminder whose note is showing, until it is answered or another note replaces it.
     QString reminder() const { return reminder_; }
     Nudges &nudges() { return nudges_; } // Which reminders were asked, and when they ask again.
     int restLeft() const { return restLeft_; } // Seconds left of an eye or movement break; 0 for none.
@@ -68,6 +69,7 @@ private:
     void refreshAlerts();
     void withdrawReminders(qint64 now);
     void remind();
+    void remindClockIn();
     void remindWellness(qint64 now);
     void syncBehavior(qint64 now); // What the monitor knows that decides when a reminder may show.
     void outcome(const behavior::Intent &intent, behavior::Outcome outcome);
@@ -100,12 +102,14 @@ private:
     QTimer timer_, rest_, recapTimer_;
     Nudges nudges_;
     QString reminder_, sessionPath_;
+    QDate clockInDay_;
     QString restKind_; // "eyes" or "movement" while counting down.
     QPoint lastPointer_;
     int restLeft_ = 0;
     qint64 lastTurnMs_ = 0; // How long the latest finished turn ran, for a long-turn celebration.
     qint64 now_ = 0; // The time of the latest event or update, for what the runtime's outcomes change.
     quint64 heard_ = 0;
+    bool clockInAtStartup_ = true; // On later days, wait for activity if the pet was left running.
     bool observed_ = false, active_ = true;
 };
 }

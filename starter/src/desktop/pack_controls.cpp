@@ -1,6 +1,7 @@
 #include "pack_controls.h"
 #include "desktop/restart.h"
 #include "pack_preview.h"
+#include "settings_layout.h"
 #include "vpet_import.h"
 #include <QJsonDocument>
 #include <QPointer>
@@ -24,12 +25,20 @@
 #include <QTimer>
 
 namespace pet {
-// Packs are applied while starting, so a change restarts the pet by itself when it can.
-static QString queuedMessage() {
-    if (restart::available()) {
-        restart::request(2500);
-        return QCoreApplication::translate("PackControls", "Pack change queued. Agent Pet will restart to apply it.");
-    }
+namespace {
+struct Handler {
+    QPointer<QObject> owner;
+    std::function<void(QWidget *, const PackChange &)> offer;
+};
+Handler &handler() {
+    static Handler value;
+    return value;
+}
+}
+void setPackChangeHandler(QObject *owner, std::function<void(QWidget *, const PackChange &)> offer) {
+    handler() = {owner, std::move(offer)};
+}
+QString packQueuedText() {
     return QCoreApplication::translate("PackControls", "Pack change queued. Restart Agent Pet to apply it.");
 }
 namespace {
@@ -37,6 +46,17 @@ void message(QWidget *parent, const QString &text) {
     auto *box = new QMessageBox(QMessageBox::Information, QCoreApplication::translate("PackControls", "Pack installation"), text, QMessageBox::Ok, parent);
     box->setAttribute(Qt::WA_DeleteOnClose); box->setTextFormat(Qt::PlainText); box->open();
 }
+}
+// Packs are applied while starting, so every staged change waits for a restart.
+void packChanged(QWidget *parent, const PackChange &change) {
+    restart::need(restart::Packs);
+    if (auto &h = handler(); h.owner && h.offer) h.offer(parent, change);
+    else if (parent) message(parent, packQueuedText());
+}
+static PackChange installedChange(const packs::Candidate &candidate) {
+    const auto &m = candidate.metadata;
+    return {m.value("kind").toString(), m.value("id").toString(), m.value("name").toString(), m.value("pet").toString(),
+            !candidate.oldVersion.isEmpty(), false};
 }
 void importPack(QWidget *parent, const QString &path) {
     QString error; auto candidate = packs::inspect(path, error);
@@ -72,12 +92,13 @@ void reviewPack(QWidget *parent, const QString &path, std::unique_ptr<packs::Can
     QObject::connect(dialog, &QDialog::accepted, dialog, [shared, owner = QPointer<QWidget>(parent)] {
         QString error;
         if (!packs::install(*shared, error)) { if (owner) message(owner, error); }
-        else if (owner) message(owner, queuedMessage());
+        else packChanged(owner, installedChange(*shared));
     });
     dialog->open();
 }
 QWidget *packControls(QWidget *parent, const QString &kind, std::function<void(const QString &, const QString &)> removed) {
     auto *widget = new QWidget(parent); auto *layout = new QVBoxLayout(widget);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto *browse = new QPushButton(QCoreApplication::translate("PackControls", "Browse pack sources…"), widget); layout->addWidget(browse);
     QObject::connect(browse, &QPushButton::clicked, widget, [widget, removed] {
         // The pet owns this separate window so rebuilding Settings cannot cancel it.
@@ -95,15 +116,22 @@ QWidget *packControls(QWidget *parent, const QString &kind, std::function<void(c
         const auto path = QFileDialog::getOpenFileName(widget, QCoreApplication::translate("PackControls", "Import pack"), {}, QCoreApplication::translate("PackControls", "Agent Pet packs (*.agentpet)"));
         if (!path.isEmpty()) importPack(widget, path);
     });
+    auto *maintenance = new QWidget(widget);
+    auto *maintenanceLayout = new QVBoxLayout(maintenance);
+    maintenanceLayout->setContentsMargins(16, 0, 0, 0);
     if (kind == "pet") {
-        auto *mod = new QPushButton(QCoreApplication::translate("PackControls", "Import VPet mod…"), widget); layout->addWidget(mod);
+        auto *mod = new QPushButton(QCoreApplication::translate("PackControls", "Import VPet mod…"), maintenance);
+        maintenanceLayout->addWidget(mod);
         QObject::connect(mod, &QPushButton::clicked, widget, [widget] {
             auto *settings = widget->window();
             showVPetImport(settings->parentWidget() ? settings->parentWidget() : settings);
         });
     }
-    auto *choices = new QComboBox(widget); choices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    choices->setMinimumContentsLength(24); layout->addWidget(choices);
+    auto *choices = new QComboBox(maintenance);
+    choices->setAccessibleName(QCoreApplication::translate("PackControls", "Installed pack"));
+    choices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    choices->setMinimumContentsLength(16);
+    maintenanceLayout->addWidget(choices);
     auto &library = PetLibrary::shared();
     const auto sourceLabel = [&](const QString &id) {
         const auto origin = packs::packOrigin(kind, id);
@@ -112,16 +140,25 @@ QWidget *packControls(QWidget *parent, const QString &kind, std::function<void(c
     };
     if (kind == "pet") { for (const auto &p : library.pets()) if (!p.folder.isEmpty()) choices->addItem(QIcon(packPreview(p.preview)), p.name + " (" + p.id + ')' + sourceLabel(p.id), p.id); }
     else { for (const auto &p : library.plugins()) choices->addItem(p.name + " (" + p.id + ')' + sourceLabel(p.id), p.id); }
-    auto *remove = new QPushButton(QCoreApplication::translate("PackControls", "Remove installed pack…"), widget); remove->setEnabled(choices->count()); layout->addWidget(remove);
+    choices->setVisible(choices->count() > 0);
+    auto *remove = new QPushButton(QCoreApplication::translate("PackControls", "Remove installed pack…"), maintenance);
+    remove->setVisible(choices->count() > 0);
+    maintenanceLayout->addWidget(remove);
     QObject::connect(remove, &QPushButton::clicked, widget, [widget, choices, remove, kind, removed] {
         const auto id = choices->currentData().toString();
-        QMessageBox confirm(QMessageBox::Question, QCoreApplication::translate("PackControls", "Remove pack"), QCoreApplication::translate("PackControls", "Remove %1 on the next start? Removing the selected pet switches to VPet.").arg(id), QMessageBox::Yes | QMessageBox::Cancel, widget);
+        QMessageBox confirm(QMessageBox::Question, QCoreApplication::translate("PackControls", "Remove pack"), QCoreApplication::translate("PackControls", "Remove %1? It is removed when Agent Pet restarts. Removing the selected pet switches to VPet.").arg(id), QMessageBox::Yes | QMessageBox::Cancel, widget);
         confirm.setTextFormat(Qt::PlainText); confirm.setDefaultButton(QMessageBox::Cancel);
         if (confirm.exec() != QMessageBox::Yes) return;
         QString error; if (!packs::remove(kind, id, error)) { message(widget, error); return; }
-        removed(kind, id); choices->removeItem(choices->currentIndex()); remove->setEnabled(choices->count());
-        message(widget, queuedMessage());
+        removed(kind, id);
+        choices->removeItem(choices->currentIndex());
+        choices->setVisible(choices->count() > 0);
+        remove->setVisible(choices->count() > 0);
+        packChanged(widget, {kind, id, id, {}, false, true});
     });
+    if (kind == "pet" || choices->count() > 0)
+        layout->addWidget(settingsDisclosure(QCoreApplication::translate("PackControls", "Pack maintenance"), maintenance, widget));
+    else maintenance->hide();
     return widget;
 }
 bool packDrop(QWidget *parent, QEvent *event) {

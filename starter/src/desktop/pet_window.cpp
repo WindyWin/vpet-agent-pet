@@ -2,6 +2,8 @@
 #include "updates/controller.h"
 #include "pet_window.h"
 #include "pack_controls.h"
+#include "pack_preview.h"
+#include "settings_layout.h"
 #include "animation/pet_library.h"
 #include "desktop/pet_picker.h"
 #include "desktop/restart.h"
@@ -27,6 +29,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QJsonObject>
 #include <QKeyEvent>
@@ -41,7 +44,7 @@
 #include <QShortcut>
 #include <QSpinBox>
 #include <QStandardItemModel>
-#include <QTabWidget>
+#include <QScrollBar>
 #include <QTextBrowser>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -96,6 +99,7 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     mood_.setSetting(MoodSetting(qBound(0, preferences.mood, 2))); mood_.setTurns(preferences.turns);
     connect(&mood_, &Mood::counted, this, [this] { if (ready_) saveTimer_.start(); });
     touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; recapEnabled_ = preferences.recap;
+    clockInReminder_ = preferences.clockInReminder; clockInHandledOn_ = preferences.clockInHandledOn;
     agentConversations_ = preferences.agentConversations; hideMessagePreviews_ = preferences.hideMessagePreviews;
     ambient_.setMoveGate([this](const Move &move) { return canWander(move); });
     eggs_.setReminderSchedule(preferences.reminderSchedule);
@@ -109,7 +113,8 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     autostart_ = preferences.autostart; presence_.setPolicy(preferences.whenIdle);
     language_ = preferences.language;
     pet_ = preferences.pet;
-    plugins_ = preferences.plugins;
+    plugins_ = preferences.plugins; startPlugins_ = plugins_;
+    setPackChangeHandler(this, [this](QWidget *parent, const PackChange &change) { offerPack(parent, change); });
     connect(&player_, &Player::changed, this, qOverload<>(&PetWindow::update));
     connect(&player_, &Player::looped, this, [this](const QString &state) {
         if (tapTouch_.isEmpty() || state != tapTouch_) return;
@@ -151,7 +156,7 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     snoozeMenu_->addSeparator();
     resumeAction_ = snoozeMenu_->addAction(QString(), this, &PetWindow::resumeSnooze);
     // The remaining time is worded when the menu opens, and Resume only shows while there is something to resume.
-    connect(snoozeMenu_, &QMenu::aboutToShow, this, &PetWindow::retranslate);
+    connect(snoozeMenu_, &QMenu::aboutToShow, this, &PetWindow::refreshSnoozeMenu);
     onTopAction_ = menu_.addAction(QString());
     onTopAction_->setCheckable(true); onTopAction_->setChecked(preferences.onTop);
     connect(onTopAction_, &QAction::toggled, this, &PetWindow::setOnTop);
@@ -253,6 +258,19 @@ void PetWindow::changeEvent(QEvent *event) {
     if (event->type() == QEvent::LanguageChange) retranslate();
     QWidget::changeEvent(event);
 }
+void PetWindow::refreshSnoozeMenu() {
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    const bool snoozed = snooze_.activeAt(now);
+    snoozeMenu_->setTitle(snoozed ? tr("Snoozed") : tr("Snooze"));
+    for (auto *action : snoozeActions_)
+        action->setText(action->data().toInt() == 60 ? tr("For 1 hour") : tr("For %1 minutes").arg(action->data().toInt()));
+    turnSnoozeAction_->setText(tr("Until this turn finishes"));
+    tomorrowSnoozeAction_->setText(tr("Until tomorrow"));
+    resumeAction_->setVisible(snoozed);
+    const auto left = int((snooze_.remaining(now) + 59999) / 60000);
+    //: %1 = minutes left of a snooze
+    resumeAction_->setText(left > 0 ? tr("Resume now (%1 min left)").arg(left) : tr("Resume now"));
+}
 void PetWindow::retranslate() {
     movementBreakAction_->setText(tr("Take a movement break"));
     setToolTip(tr("Click for running sessions · Hold still to pet · Drag to move, or throw · Push past a screen edge to hide\n"
@@ -263,19 +281,7 @@ void PetWindow::retranslate() {
     conversationsAction_->setText(tr("Agent conversations (Beta)…"));
     recapAction_->setText(tr("Today's recap"));
     muteAction_->setText(tr("Mute alerts"));
-    {
-        const auto now = QDateTime::currentMSecsSinceEpoch();
-        const bool snoozed = snooze_.activeAt(now);
-        snoozeMenu_->setTitle(snoozed ? tr("Snoozed") : tr("Snooze"));
-        for (auto *action : snoozeActions_)
-            action->setText(action->data().toInt() == 60 ? tr("For 1 hour") : tr("For %1 minutes").arg(action->data().toInt()));
-        turnSnoozeAction_->setText(tr("Until this turn finishes"));
-        tomorrowSnoozeAction_->setText(tr("Until tomorrow"));
-        resumeAction_->setVisible(snoozed);
-        const auto left = int((snooze_.remaining(now) + 59999) / 60000);
-        //: %1 = minutes left of a snooze
-        resumeAction_->setText(left > 0 ? tr("Resume now (%1 min left)").arg(left) : tr("Resume now"));
-    }
+    refreshSnoozeMenu();
     onTopAction_->setText(tr("Always on top"));
     settingsAction_->setText(tr("Settings…"));
     moreMenu_->setTitle(tr("More"));
@@ -290,15 +296,27 @@ void PetWindow::retranslate() {
     setAccessibleDescription(attention_ == 1 ? tr("1 session waiting for you")
                              : attention_ > 1 ? tr("%1 sessions waiting for you").arg(attention_) : QString());
     setStatus(statusSessions_, statusAttention_, statusErrors_);
-    // Settings come back on the same tab.
-    const auto *tabs = settingsDialog_ ? settingsDialog_->findChild<QTabWidget *>() : nullptr;
-    const int tab = tabs ? tabs->currentIndex() : 0;
-    rebuild(settingsDialog_, this, [this, tab]() -> QDialog * {
-        if (quitting_) return nullptr;
-        showSettings();
-        if (auto *tabs = settingsDialog_->findChild<QTabWidget *>()) tabs->setCurrentIndex(tab);
-        return settingsDialog_;
-    });
+    if (settingsDialog_) {
+        const auto *navigation = settingsDialog_->findChild<QListWidget *>("settingsNavigation");
+        const int page = navigation->currentRow();
+        const auto dialogSize = settingsDialog_->size();
+        const auto *focused = settingsDialog_->focusWidget();
+        const auto focusName = focused ? focused->objectName() : QString();
+        int scrollPosition = 0;
+        for (auto *scroll : settingsDialog_->findChildren<QScrollArea *>("settingsPageScroll"))
+            if (scroll->isVisible()) scrollPosition = scroll->verticalScrollBar()->value();
+        rebuild(settingsDialog_, this, [this, page, dialogSize, focusName, scrollPosition]() -> QDialog * {
+            if (quitting_) return nullptr;
+            showSettingsTab(page);
+            settingsDialog_->resize(dialogSize);
+            if (!focusName.isEmpty())
+                if (auto *widget = settingsDialog_->findChild<QWidget *>(focusName); widget && widget->isVisible())
+                    widget->setFocus();
+            for (auto *scroll : settingsDialog_->findChildren<QScrollArea *>("settingsPageScroll"))
+                if (scroll->isVisible()) scroll->verticalScrollBar()->setValue(scrollPosition);
+            return settingsDialog_;
+        });
+    }
     rebuild(previewDialog_, this, [this]() -> QDialog * { if (quitting_) return nullptr; showPreview(); return previewDialog_; });
     rebuild(aboutDialog_, this, [this]() -> QDialog * { if (quitting_) return nullptr; showAbout(); return aboutDialog_; });
     if (updates_) updates_->retranslate(this);
@@ -373,7 +391,7 @@ void PetWindow::constrainPosition() {
     if (ready_) saveTimer_.start();
 }
 void PetWindow::setPetSize(int pixels) {
-    petSize_ = qBound(160, pixels, 320);
+    petSize_ = qBound(Preferences::minSize, pixels, Preferences::maxSize);
     applySize();
 }
 void PetWindow::applySize() {
@@ -436,18 +454,18 @@ void PetWindow::setMuted(bool muted) {
 }
 void PetWindow::snoozeFor(int minutes) {
     snooze_.start(QDateTime::currentMSecsSinceEpoch(), minutes * 60000LL);
-    retranslate(); emit notificationsChanged();
+    refreshSnoozeMenu(); emit notificationsChanged();
 }
-void PetWindow::snoozeUntilTurnEnds() { snooze_.startUntilTurnEnds(); retranslate(); emit notificationsChanged(); }
+void PetWindow::snoozeUntilTurnEnds() { snooze_.startUntilTurnEnds(); refreshSnoozeMenu(); emit notificationsChanged(); }
 void PetWindow::snoozeUntilTomorrow() {
     snooze_.start(QDateTime::currentMSecsSinceEpoch(), Snooze::tomorrowMs(eggs_.now()));
-    retranslate(); emit notificationsChanged();
+    refreshSnoozeMenu(); emit notificationsChanged();
 }
-void PetWindow::resumeSnooze() { snooze_.resume(); retranslate(); emit notificationsChanged(); }
+void PetWindow::resumeSnooze() { snooze_.resume(); refreshSnoozeMenu(); emit notificationsChanged(); }
 void PetWindow::setSnoozeShown(bool snoozed) {
     if (snoozed == snoozeShown_) return;
     snoozeShown_ = snoozed;
-    retranslate(); update(); updateTrayIcon();
+    refreshSnoozeMenu(); update(); updateTrayIcon();
     setStatus(statusSessions_, statusAttention_, statusErrors_); // The tooltip says it.
 }
 void PetWindow::setSound(bool enabled) {
@@ -514,6 +532,10 @@ void PetWindow::setHideMessagePreviews(bool hide) {
     emit hideMessagePreviewsChanged(hide);
 }
 QString PetWindow::recapPath() const { return persist_ ? QFileInfo(store_.path()).absolutePath() + "/recap.json" : QString(); }
+void PetWindow::finishClockInReminder(QDate day) {
+    clockInHandledOn_ = day;
+    savePreferences();
+}
 void PetWindow::showTrayMessage(const QString &title, const QString &text) {
     if (tray_.isVisible()) tray_.showMessage(title, text, QSystemTrayIcon::NoIcon);
 }
@@ -669,27 +691,145 @@ bool PetWindow::setPet(const QString &id) {
     pet_ = before; // Not saved, so a restart would show the old pet: do not pretend otherwise.
     return false;
 }
-void PetWindow::choosePet(const QString &id) {
-    if (!setPet(id)) {
-        warn(this, tr("Cannot save the pet choice"),
-             tr("Agent Pet could not write its settings file, so the pet was not changed. Check that the file is not locked "
-                "or read-only, then try again."));
-        return;
-    }
-    // Choosing the pet that already runs cancels a restart a moment ago asked for.
-    if (id == PetLibrary::shared().active()) restart::cancel();
-    else restart::request();
+bool PetWindow::choosePet(const QString &id) {
+    if (!setPet(id)) return false;
+    // Choosing the pet that already runs leaves nothing to restart for.
+    restart::need(restart::Pet, id != PetLibrary::shared().active());
+    return true;
 }
 void PetWindow::requestRestart() {
     if (quitting_) return;
+    // A restart started while Settings is open (Restart now, or using a pack imported from it) reopens it there.
+    const auto *navigation = settingsDialog_ && settingsDialog_->isVisible()
+        ? settingsDialog_->findChild<QListWidget *>("settingsNavigation") : nullptr;
+    settingsTab_ = navigation ? navigation->currentRow() : -1;
     restarting_ = true;
     requestQuit();
 }
-void PetWindow::setPlugins(const QStringList &ids) {
-    plugins_.clear();
+QStringList PetWindow::relaunchArguments() const {
+    QStringList arguments;
+    if (settingsTab_ >= 0) arguments << "--settings-tab" << QString::number(settingsTab_);
+    if (const int reasons = restart::pending()) arguments << "--restarted" << QString::number(reasons);
+    return arguments;
+}
+QString PetWindow::restartedNote(int reasons) const {
+    const auto &library = PetLibrary::shared();
+    // A chosen pet that could not be shown is explained in Settings' picker, not claimed here.
+    if ((reasons & restart::Pet) && pet_ == library.active())
+        for (const auto &info : library.pets())
+            if (info.id == pet_) return tr("Now showing %1.").arg(info.name);
+    if (reasons & restart::Plugins) return tr("Plugin changes applied.");
+    if (reasons & restart::Packs) return tr("Pack changes applied.");
+    return {};
+}
+QString PetWindow::pendingRestartText(int reasons) const {
+    QStringList parts;
+    if (reasons & restart::Pet) {
+        QString name = pet_;
+        for (const auto &info : PetLibrary::shared().pets()) if (info.id == pet_) name = info.name;
+        parts << tr("the chosen pet (%1)").arg(name);
+    }
+    if (reasons & restart::Plugins) parts << tr("plugin changes");
+    if (reasons & restart::Packs) parts << tr("installed, updated or removed packs");
+    if (parts.isEmpty()) return {};
+    //: %1 = a comma-separated list such as "plugin changes, installed, updated or removed packs".
+    return restart::available() ? tr("Waiting for a restart: %1.").arg(parts.join(", "))
+                                : tr("Restart Agent Pet to apply: %1.").arg(parts.join(", "));
+}
+void PetWindow::pluginsChosen() {
+    auto chosen = plugins_, loaded = startPlugins_;
+    chosen.sort(); loaded.sort();
+    restart::need(restart::Plugins, chosen != loaded);
+}
+void PetWindow::promptRestart() {
+    const int reasons = restart::pending();
+    if (quitting_ || !restart::available() || !(reasons & ~declinedRestart_)) return;
+    auto *box = new QMessageBox(QMessageBox::Question, tr("Restart Agent Pet?"), pendingRestartText(reasons), QMessageBox::NoButton, this);
+    // macOS ignores a message box's title, so the text says everything and tests find it by name.
+    box->setObjectName("restartPrompt");
+    box->setAttribute(Qt::WA_DeleteOnClose); box->setTextFormat(Qt::PlainText);
+    box->setInformativeText(tr("Restart now to apply these changes, or later: they apply the next time Agent Pet starts."));
+    auto *now = box->addButton(tr("Restart now"), QMessageBox::AcceptRole);
+    box->addButton(tr("Later"), QMessageBox::RejectRole);
+    box->setDefaultButton(now);
+    connect(box, &QMessageBox::finished, this, [this, box, now, reasons] {
+        if (box->clickedButton() == now) restart::now();
+        else declinedRestart_ |= reasons;
+    });
+    box->open();
+}
+void PetWindow::offerPack(QWidget *parent, const PackChange &change) {
+    auto &library = PetLibrary::shared();
+    const bool available = restart::available();
+    const auto name = change.name.isEmpty() ? change.id : change.name;
+    auto *box = new QMessageBox(parent ? parent : this);
+    box->setObjectName("packOffer"); // macOS ignores the title set below.
+    box->setAttribute(Qt::WA_DeleteOnClose); box->setTextFormat(Qt::PlainText); box->setIcon(QMessageBox::Question);
+    std::function<void()> accept;
+    QString acceptText;
+    const bool newPack = !change.update && !change.removed;
+    if (newPack && change.kind == "pet") {
+        box->setWindowTitle(tr("Pet installed"));
+        box->setText(tr("%1 is installed.").arg(name));
+        box->setInformativeText(available ? tr("Use it now? Agent Pet restarts to show it.") : tr("Use it from the next start?"));
+        acceptText = available ? tr("Use %1 now").arg(name) : tr("Use %1").arg(name);
+        accept = [this, id = change.id] {
+            if (!choosePet(id)) {
+                warn(this, tr("Cannot save the pet choice"),
+                     tr("Agent Pet could not write its settings file, so the pet was not changed. Check that the file is not locked "
+                        "or read-only, then try again."));
+                return;
+            }
+            restart::now();
+        };
+    } else if (newPack && change.kind == "plugin") {
+        const bool forRunning = change.pet.isEmpty() || change.pet == library.active();
+        box->setWindowTitle(tr("Plugin installed"));
+        box->setText(tr("%1 is installed.").arg(name));
+        if (!plugins_.contains(change.id) && plugins_.size() >= Preferences::maxPlugins) {
+            box->setIcon(QMessageBox::Information);
+            box->setInformativeText(tr("%1 plugins are already on. Turn one off in Settings › Plugins to use this one.").arg(Preferences::maxPlugins));
+        } else {
+            box->setInformativeText(!forRunning ? tr("It is for the pet %1 and loads while that pet runs. Turn it on?").arg(change.pet)
+                                    : available ? tr("Turn it on now? Agent Pet restarts to load it.")
+                                                : tr("Turn it on from the next start?"));
+            acceptText = forRunning && available ? tr("Turn on now") : tr("Turn on");
+            accept = [this, id = change.id, forRunning] {
+                if (!plugins_.contains(id) && !setPlugins(plugins_ + QStringList{id})) {
+                    warn(this, tr("Plugin installed"), tr("Could not save the plugin choice. Check the settings file and try again."));
+                    return;
+                }
+                pluginsChosen();
+                if (forRunning) restart::now(); // A plugin for another pet shows nothing new until that pet runs.
+            };
+        }
+    } else {
+        // An update or a removal matters now only for the pet or a plugin this run shows.
+        const bool inUse = change.kind == "pet" ? change.id == library.active() || change.id == pet_ : startPlugins_.contains(change.id);
+        box->setWindowTitle(change.removed ? tr("Pack removed") : tr("Pack updated"));
+        box->setText(change.removed ? tr("%1 is removed when Agent Pet restarts.").arg(name)
+                                    : tr("%1 is updated when Agent Pet restarts.").arg(name));
+        if (inUse && available) {
+            box->setInformativeText(tr("Restart now to apply it?"));
+            acceptText = tr("Restart now");
+            accept = [] { restart::now(); };
+        } else box->setIcon(QMessageBox::Information);
+    }
+    if (accept) {
+        auto *yes = box->addButton(acceptText, QMessageBox::AcceptRole);
+        box->addButton(tr("Later"), QMessageBox::RejectRole);
+        box->setDefaultButton(yes);
+        connect(box, &QMessageBox::finished, this, [box, yes, accept] { if (box->clickedButton() == yes) accept(); });
+    } else box->addButton(tr("OK"), QMessageBox::AcceptRole);
+    box->open();
+}
+bool PetWindow::setPlugins(const QStringList &ids) {
+    QStringList choice;
     for (const auto &id : ids)
-        if (Preferences::validPet(id) && !plugins_.contains(id) && plugins_.size() < Preferences::maxPlugins) plugins_.append(id);
-    writePreferences([this](Preferences &preferences) { preferences.plugins = plugins_; });
+        if (Preferences::validPet(id) && !choice.contains(id) && choice.size() < Preferences::maxPlugins) choice.append(id);
+    if (!writePreferences([&choice](Preferences &preferences) { preferences.plugins = choice; })) return false;
+    plugins_ = choice;
+    return true;
 }
 void PetWindow::packRemoved(const QString &, const QString &) {
     // Removal is only queued. Keep the running and saved selections unchanged;
@@ -711,6 +851,7 @@ bool PetWindow::writePreferences(const std::function<void(Preferences &)> &chang
     preferences.movementMinutes = wellness_.movementMinutes();
     preferences.reminderSchedule = eggs_.reminderSchedule();
     preferences.recap = recapEnabled_;
+    preferences.clockInReminder = clockInReminder_; preferences.clockInHandledOn = clockInHandledOn_;
     change(preferences);
     autostart_ = preferences.autostart; presence_.setPolicy(preferences.whenIdle);
     return store_.save(preferences);
@@ -734,14 +875,14 @@ void PetWindow::paintEvent(QPaintEvent *) {
     painter.drawPixmap(QRect(QPoint((width() - size.width()) / 2, (height() - size.height()) / 2), size), player_.pixmap());
     if (attention_ > 0) {
         // Persistent attention badge: stays until the observed request resolves.
-        const int diameter = qMax(26, width() / 8);
+        const int diameter = qMax(16, width() / 8);
         const QRect badge(width() * 3 / 4 - diameter / 2, height() / 8, diameter, diameter);
         drawBadge(painter, badge, QColor("#d9480f"), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
     }
     if (snoozeShown_) {
         // A small "z" beside the attention badge, or in its place.
-        const int diameter = qMax(22, width() / 10);
-        const int x = width() * 3 / 4 - diameter / 2 - (attention_ > 0 ? qMax(26, width() / 8) + 2 : 0);
+        const int diameter = qMax(14, width() / 10);
+        const int x = width() * 3 / 4 - diameter / 2 - (attention_ > 0 ? qMax(16, width() / 8) + 2 : 0);
         drawBadge(painter, QRect(x, height() / 8, diameter, diameter), QColor("#5c7cfa"), "z");
     }
 }
@@ -943,86 +1084,88 @@ void PetWindow::setUpdates(updates::Controller *controller) {
     if (controller) connect(controller, &updates::Controller::changed, this, refresh);
 }
 void PetWindow::showSettings() {
-    if (settingsDialog_) { settingsDialog_->show(); settingsDialog_->raise(); return; }
-    auto *dialog = new QDialog(this); settingsDialog_ = dialog;
+    if (settingsDialog_) {
+        settingsDialog_->show();
+        settingsDialog_->raise();
+        settingsDialog_->activateWindow();
+        return;
+    }
+    auto *dialog = new SettingsDialog(this); settingsDialog_ = dialog;
     dialog->setAcceptDrops(true); dialog->installEventFilter(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose); dialog->setWindowTitle(tr("Agent Pet settings"));
-    // Three short tabs instead of one long form; status and Close/Quit stay below them.
     auto *outer = new QVBoxLayout(dialog);
-    auto *tabs = new QTabWidget(dialog); outer->addWidget(tabs);
-    const auto page = [tabs](const QString &title) {
-        auto *widget = new QWidget(tabs); tabs->addTab(widget, title);
-        return new QFormLayout(widget);
-    };
-    auto *layout = page(tr("General"));
-    // Each language is named in itself, so it can be found whatever the current one is.
-    auto *language = new QComboBox(dialog); language->setAccessibleName(tr("Language"));
-    language->addItem(tr("Automatic (system)"), "auto");
-    language->addItem("English", "en");
-    language->addItem("Tiếng Việt", "vi");
-    language->setCurrentIndex(qMax(0, language->findData(language_)));
-    layout->addRow(tr("&Language"), language);
-    connect(language, &QComboBox::currentIndexChanged, this, [this, language] { setLanguage(language->currentData().toString()); });
-    auto *size = new QSpinBox(dialog); size->setRange(160, 320); size->setSingleStep(20); size->setSuffix(" px"); size->setValue(petSize_);
-    size->setAccessibleName(tr("Pet size")); layout->addRow(tr("&Size"), size);
+    outer->setContentsMargins(14, 12, 14, 12);
+    outer->setSpacing(10);
+    auto *pages = new SettingsPages(tr("Settings sections"), dialog);
+    outer->addWidget(pages, 1);
+    auto *petPage = pages->addPage(tr("Pet"));
+    auto *alertsPage = pages->addPage(tr("Alerts and reminders"));
+    auto *agentsPage = pages->addPage(tr("Agents"));
+    auto *pluginsPage = pages->addPage(tr("Plugins"));
+    auto *generalPage = pages->addPage(tr("General"));
+
+    auto &library = PetLibrary::shared();
+    auto *layout = settingsSection(petPage, tr("Appearance"));
+    const auto activePet = library.info(library.active());
+    if (!activePet.id.isEmpty()) {
+        auto *currentPet = new QWidget(dialog);
+        auto *currentLayout = new QHBoxLayout(currentPet);
+        currentLayout->setContentsMargins(0, 0, 0, 0);
+        currentLayout->setSpacing(12);
+        auto preview = packPreview(activePet.preview);
+        if (preview.isNull()) preview = player_.pixmap();
+        if (!preview.isNull()) {
+            auto *artwork = new QLabel(currentPet);
+            artwork->setObjectName("settingsPetArt");
+            artwork->setFixedSize(76, 76);
+            artwork->setAlignment(Qt::AlignCenter);
+            artwork->setPixmap(preview.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            currentLayout->addWidget(artwork);
+        }
+        auto *name = settingsNote(activePet.name, currentPet);
+        auto nameFont = name->font();
+        nameFont.setBold(true);
+        name->setFont(nameFont);
+        currentLayout->addWidget(name, 1);
+        layout->addRow(tr("Current pet"), currentPet);
+    }
+    auto *size = new QSpinBox(dialog); size->setRange(Preferences::minSize, Preferences::maxSize); size->setSingleStep(20); size->setSuffix(" px"); size->setValue(petSize_);
+    size->setAccessibleName(tr("Pet size"));
+    size->setObjectName("petSize");
+    layout->addRow(tr("&Size"), size);
     connect(size, &QSpinBox::valueChanged, this, &PetWindow::setPetSize);
     auto *top = new QCheckBox(tr("Always on &top"), dialog); top->setChecked(onTopAction_->isChecked()); layout->addRow(top);
     connect(top, &QCheckBox::toggled, this, &PetWindow::setOnTop);
     connect(onTopAction_, &QAction::toggled, top, &QCheckBox::setChecked);
-    auto *mute = new QCheckBox(tr("&Mute alert bubbles (badge stays visible)"), dialog); mute->setChecked(muted_); layout->addRow(tr("Alerts"), mute);
-    connect(mute, &QCheckBox::toggled, this, &PetWindow::setMuted);
-    connect(muteAction_, &QAction::toggled, mute, &QCheckBox::setChecked);
-    auto *sound = new QCheckBox(tr("Play a &sound for new alerts"), dialog); sound->setChecked(sound_); layout->addRow(sound);
-    connect(sound, &QCheckBox::toggled, this, &PetWindow::setSound);
-    auto *bubbles = new QComboBox(dialog);
-    bubbles->addItems({tr("Only when a session needs me"), tr("When a session needs me or a tool fails"), tr("Also when a turn finishes")});
-    bubbles->setCurrentIndex(bubbles_); bubbles->setAccessibleName(tr("Show alert bubbles"));
-    layout->addRow(tr("Show &bubbles"), bubbles);
-    connect(bubbles, &QComboBox::currentIndexChanged, this, &PetWindow::setBubbles);
-    auto *reminders = reminderSettings(dialog);
-    layout->addRow(reminders);
-    layout = page(tr("Pet"));
     // Shown once there is a choice; the chosen pet appears on the next start.
     if (const auto pets = PetLibrary::shared().pets(); pets.size() > 1 || pet_ != PetLibrary::shared().active()) {
-        auto *picker = new PetPicker(pets, pet_, PetLibrary::shared().active(), dialog);
-        layout->addRow(tr("&Character"), picker);
-        connect(picker, &PetPicker::chosen, this, &PetWindow::choosePet);
+        auto *picker = new PetPicker(pets, pet_, library.active(), dialog, [this](const QString &id) { return choosePet(id); });
+        layout->addRow(picker);
     }
-    layout->addRow(packControls(dialog, "pet", [this](const QString &kind, const QString &id) {
-        packRemoved(kind, id);
-    }));
-    auto *openPets = new QPushButton(tr("Open pets &folder"), dialog);
-    openPets->setObjectName("openPetsFolder");
-    layout->addRow(openPets);
-    connect(openPets, &QPushButton::clicked, this, [] {
-        const auto folder = PetLibrary::shared().petFolder();
-        QDir().mkpath(folder);
-        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
-    });
+    layout = settingsSection(petPage, tr("Behavior"));
     auto *ambient = new QComboBox(dialog);
-    ambient->addItems({tr("Off (no fidgets or alternate idle loops)"), tr("Subtle (a fidget about once a minute)"), tr("Lively (a fidget every 15–25 seconds)")});
-    if (!player_.idleRoutine().isEmpty()) {
-        ambient->setItemText(1, tr("Subtle (pet's ordered idle routine)"));
-        ambient->setItemText(2, tr("Lively (pet's ordered idle routine)"));
-    }
+    ambient->addItems({tr("Off"), tr("Subtle"), tr("Lively")});
     ambient->setCurrentIndex(ambientLevel()); ambient->setAccessibleName(tr("Idle animation"));
     ambient->setToolTip(tr("What the pet does on its own while no agent needs it: fidgets, alternate idle loops, wandering,\n"
                         "and dozing off after about ten quiet minutes. Any agent activity ends it at once."));
     if (!player_.idleRoutine().isEmpty())
         ambient->setToolTip(tr("This pet follows its ordered idle routine at the same pace in Subtle and Lively.\n"
                               "It sleeps after about ten quiet minutes. Agent activity restarts the routine."));
-    layout->addRow(tr("&Idle animation"), ambient);
+    const auto idleRoutine = tr("Follows this pet’s idle routine.");
+    addSettingsChoice(layout, tr("&Idle animation"), ambient, {tr("Keeps the pet still while idle."),
+        player_.idleRoutine().isEmpty() ? tr("Fidgets about once a minute.") : idleRoutine,
+        player_.idleRoutine().isEmpty() ? tr("Fidgets every 15–25 seconds.") : idleRoutine});
     connect(ambient, &QComboBox::currentIndexChanged, this, &PetWindow::setAmbientLevel);
     auto *activity = new QComboBox(dialog);
-    activity->addItems({tr("Classic (one loop per activity, as before)"),
-                        tr("Subtle (calm variations; stays at the desk for short thinking pauses)"),
-                        tr("Playful (also pen spinning and small reactions)")});
+    activity->addItems({tr("Classic"), tr("Subtle"), tr("Playful")});
     activity->setCurrentIndex(activityStyle()); activity->setAccessibleName(tr("Active animation"));
     activity->setToolTip(tr("How the pet thinks, reads and works while an agent is busy: alternate loops now and then,\n"
                          "staying at its desk through short thinking pauses, and (Playful) small reactions.\n"
                          "Independent of Idle animation. Requests, errors and finished turns still show at once:\n"
                          "it never delays alerts."));
-    layout->addRow(tr("&Active animation"), activity);
+    addSettingsChoice(layout, tr("&Active animation"), activity, {tr("Uses one loop per activity."),
+        tr("Varies the animation and stays at the desk during short pauses."),
+        tr("Adds pen spinning and small reactions.")});
     connect(activity, &QComboBox::currentIndexChanged, this, &PetWindow::setActivityStyle);
     auto *bedtime = new QCheckBox(tr("Follow bedtime animations"), dialog);
     bedtime->setObjectName("bedtimeAnimations"); bedtime->setAccessibleName(tr("Follow bedtime animations"));
@@ -1037,29 +1180,29 @@ void PetWindow::showSettings() {
                        "climbs up or down a screen edge it has reached, then steps back into view. It goes with the\n"
                        "idle animation, so Off above keeps it still too. Native Wayland sessions cannot move it.\n"
                        "Off, the pet stays where you put it."));
-    layout->addRow(tr("&Wander"), wander);
+    layout->addRow(wander);
     connect(wander, &QCheckBox::toggled, this, &PetWindow::setWanderEnabled);
     auto *mood = new QComboBox(dialog);
-    mood->addItems({tr("Off (always neutral)"), tr("Cheerful only (happy after a run of finished turns)"),
-                    tr("Full (also droopy after repeated tool errors)")});
+    mood->addItems({tr("Off"), tr("Cheerful only"), tr("Full")});
     mood->setCurrentIndex(moodLevel()); mood->setAccessibleName(tr("Mood"));
     mood->setToolTip(tr("Whether finished turns and tool errors change how the idle pet looks. The mood fades\n"
                      "back to neutral over a few quiet minutes."));
-    layout->addRow(tr("M&ood"), mood);
+    addSettingsChoice(layout, tr("M&ood"), mood, {tr("Keeps a neutral expression."),
+        tr("Looks happy after several completed turns."), tr("Also looks droopy after repeated tool errors.")});
     connect(mood, &QComboBox::currentIndexChanged, this, &PetWindow::setMoodLevel);
     auto *touch = new QCheckBox(tr("React to &petting, throwing and screen edges"), dialog);
     touch->setChecked(touchEnabled_); touch->setAccessibleName(tr("Touch reactions"));
     touch->setToolTip(tr("Hold the pet still on its head, cheek or body to pet it. Let go while dragging fast and it\n"
                       "falls to the bottom of the screen. Push it past the left or right edge while it idles and it\n"
                       "hides there until an agent needs it. Off, the pet is only dragged."));
-    layout->addRow(tr("&Touch"), touch);
+    layout->addRow(touch);
     connect(touch, &QCheckBox::toggled, this, &PetWindow::setTouchEnabled);
     auto *eggs = new QCheckBox(tr("Special days, late nights and surprises"), dialog);
     eggs->setChecked(easterEggsEnabled()); eggs->setAccessibleName(tr("Easter eggs"));
     eggs->setToolTip(tr("Small surprises: a greeting on May 20 and on your birthday, extra yawns late at night, a\n"
                      "dance for turns finished on a Friday evening, a bigger celebration for a very long turn,\n"
                      "and a startled jump when an agent runs a destructive command. Some are left to be found."));
-    layout->addRow(tr("&Easter eggs"), eggs);
+    layout->addRow(eggs);
     connect(eggs, &QCheckBox::toggled, this, &PetWindow::setEasterEggsEnabled);
     auto *birthdayRow = new QWidget(dialog); auto *birthdayLayout = new QHBoxLayout(birthdayRow);
     birthdayLayout->setContentsMargins(0, 0, 0, 0);
@@ -1081,14 +1224,42 @@ void PetWindow::showSettings() {
     };
     connect(hasBirthday, &QCheckBox::toggled, this, applyBirthday);
     connect(birthdayDate, &QDateEdit::dateChanged, this, applyBirthday);
-    auto *clockLayout = qobject_cast<QFormLayout*>(reminders->layout());
+    layout = settingsSection(petPage, tr("Pet packs"));
+    layout->addRow(packControls(dialog, "pet", [this](const QString &kind, const QString &id) {
+        packRemoved(kind, id);
+    }));
+    auto *openPets = new QPushButton(tr("Open pets &folder"), dialog);
+    openPets->setObjectName("openPetsFolder");
+    layout->addRow(openPets);
+    connect(openPets, &QPushButton::clicked, this, [] {
+        const auto folder = PetLibrary::shared().petFolder();
+        QDir().mkpath(folder);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    });
+
+    layout = settingsSection(alertsPage, tr("Alerts"));
+    auto *mute = new QCheckBox(tr("&Mute alert bubbles (badge stays visible)"), dialog); mute->setChecked(muted_); layout->addRow(mute);
+    connect(mute, &QCheckBox::toggled, this, &PetWindow::setMuted);
+    connect(muteAction_, &QAction::toggled, mute, &QCheckBox::setChecked);
+    auto *sound = new QCheckBox(tr("Play a &sound for new alerts"), dialog); sound->setChecked(sound_); layout->addRow(sound);
+    connect(sound, &QCheckBox::toggled, this, &PetWindow::setSound);
+    auto *bubbles = new QComboBox(dialog);
+    bubbles->addItems({tr("Needs attention"), tr("Attention and errors"), tr("Include finished turns")});
+    bubbles->setCurrentIndex(bubbles_); bubbles->setAccessibleName(tr("Show alert bubbles"));
+    layout->addRow(tr("Show &bubbles"), bubbles);
+    connect(bubbles, &QComboBox::currentIndexChanged, this, &PetWindow::setBubbles);
+    alertsPage->addRow(reminderSettings(dialog));
+    auto *clockLayout = settingsSection(alertsPage, tr("Daily schedule"));
+    clockLayout->parentWidget()->setObjectName("dailySchedule");
     const auto clockTime = [this, dialog, clockLayout](const QString &label, QTime ReminderSchedule::*field, const QString &name) {
         auto *time = new QTimeEdit(eggs_.reminderSchedule().*field, dialog);
         time->setDisplayFormat("HH:mm"); time->setAccessibleName(label); time->setObjectName(name);
         clockLayout->addRow(label, time);
         // Commit a complete edit: intermediate hour/minute values must not consume today's reminder.
         const auto applyTime = [this, time, field] {
-            auto schedule = eggs_.reminderSchedule(); schedule.*field = time->time();
+            auto schedule = eggs_.reminderSchedule();
+            if (schedule.*field == time->time()) return;
+            schedule.*field = time->time();
             eggs_.setReminderSchedule(schedule); saveTimer_.start();
         };
         connect(time, &QTimeEdit::editingFinished, this, applyTime);
@@ -1103,46 +1274,117 @@ void PetWindow::showSettings() {
     recap->setToolTip(tr("At the go-home reminder time on weekdays the pet sums up the day's agent work: finished turns, projects,\n"
                       "errors, approvals that waited and the longest run. Needs easter eggs on. Today's recap\n"
                       "in the menu shows it any time."));
-    layout->addRow(tr("Re&cap"), recap);
+    clockLayout->addRow(recap);
+    clockLayout->addRow(settingsNote(tr("These reminders and the daily recap need Special days, late nights and surprises turned on in Pet."), dialog));
     connect(recap, &QCheckBox::toggled, this, &PetWindow::setRecapEnabled);
-    layout = page(tr("Plugins"));
-    auto &library = PetLibrary::shared();
-    auto *pluginList = new PluginList(library.plugins(), plugins_, library.active(), library.pluginFolder(), dialog);
-    layout->addRow(pluginList);
-    layout->addRow(packControls(dialog, "plugin", [this](const QString &kind, const QString &id) {
+    auto *clockInLayout = settingsSection(alertsPage, tr("Clock-in"));
+    auto *clockIn = new QCheckBox(tr("Remind me to &clock in daily"), dialog);
+    clockIn->setObjectName("clockInReminder");
+    clockIn->setChecked(clockInReminder_);
+    clockIn->setToolTip(tr("Shows a reminder when Agent Pet is running. Enable Start Agent Pet at login to get it when you sign in."));
+    clockInLayout->addRow(clockIn);
+    connect(clockIn, &QCheckBox::toggled, this, [this](bool enabled) {
+        clockInReminder_ = enabled;
+        savePreferences();
+    });
+    auto *loginShortcut = new QPushButton(tr("Start Agent Pet at login…"), dialog);
+    loginShortcut->setAutoDefault(false);
+    clockInLayout->addRow(loginShortcut);
+
+    agentsPage->addRow(integrationSettings(dialog));
+    agentsPage->addRow(conversationSettings(dialog));
+    auto *pluginList = new PluginList(library.plugins(), plugins_, library.active(), library.pluginFolder(), dialog,
+                                      [this](const QStringList &ids) {
+        if (!setPlugins(ids)) return false;
+        pluginsChosen();
+        return true;
+    });
+    pluginList->setObjectName("settingsPluginPacks");
+    pluginList->layout()->setContentsMargins(14, 12, 14, 12);
+    pluginsPage->addRow(pluginList);
+    pluginsPage->addRow(packControls(dialog, "plugin", [this](const QString &kind, const QString &id) {
         packRemoved(kind, id);
     }));
-    connect(pluginList, &PluginList::changed, this, [this](const QStringList &ids) {
-        setPlugins(ids);
-        restart::request(); // Plugin packs merge in as the pet activates, so a change shows after a restart.
+
+    layout = settingsSection(generalPage, tr("Interface"));
+    // Each language is named in itself, so it can be found whatever the current one is.
+    auto *language = new QComboBox(dialog); language->setAccessibleName(tr("Language"));
+    language->setObjectName("settingsLanguage");
+    language->addItem(tr("Automatic (system)"), "auto");
+    language->addItem("English", "en");
+    language->addItem("Tiếng Việt", "vi");
+    language->setCurrentIndex(qMax(0, language->findData(language_)));
+    layout->addRow(tr("&Language"), language);
+    connect(language, &QComboBox::currentIndexChanged, this, [this, language] { setLanguage(language->currentData().toString()); });
+    auto *startup = startupSettings(dialog);
+    generalPage->addRow(startup);
+    connect(loginShortcut, &QPushButton::clicked, dialog, [pages, startup] {
+        pages->navigation()->setCurrentRow(pages->navigation()->count() - 1);
+        startup->findChild<QCheckBox *>("startAtLogin")->setFocus();
     });
-    layout = page(tr("Startup and agents"));
-    layout->addRow(startupSettings(dialog));
-    layout->addRow(integrationSettings(dialog));
-    layout->addRow(conversationSettings(dialog));
-    auto *status = new QLabel(dialog); status->setWordWrap(true); status->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    const auto updateStatus = [this, status] {
-        status->setText(store_.error().isEmpty() ? tr("Preferences are saved automatically. Closing this window keeps monitoring; Quit stops it.")
-                                               : store_.error() + "\n" + store_.path());
-    };
-    updateStatus(); outer->addWidget(status);
-    auto *statusTimer = new QTimer(dialog); statusTimer->setInterval(1000);
-    connect(statusTimer, &QTimer::timeout, dialog, updateStatus); statusTimer->start();
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
-    buttons->button(QDialogButtonBox::Close)->setText(tr("Close"));
-    // Recover and the artwork credits live in the menu under More.
     if (updates_) {
-        auto *updatesButton = buttons->addButton(updates_->indicator(), QDialogButtonBox::ActionRole);
+        auto *updatesButton = new QPushButton(updates_->indicator(), dialog);
+        updatesButton->setAutoDefault(false);
+        generalPage->addRow(updatesButton);
         connect(updatesButton, &QPushButton::clicked, this, [this] { updates_->showSettings(this); });
         connect(updates_, &updates::Controller::changed, updatesButton, [this, updatesButton] { updatesButton->setText(updates_->indicator()); });
     }
-    auto *quit = buttons->addButton(tr("&Quit Agent Pet"), QDialogButtonBox::DestructiveRole);
-    connect(quit, &QPushButton::clicked, this, &PetWindow::requestQuit);
+
+    auto *status = settingsNote({}, dialog);
+    status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    const auto updateStatus = [this, status] {
+        status->setText(store_.error().isEmpty() ? tr("Changes save automatically.")
+                                               : store_.error() + "\n" + store_.path());
+    };
+    // Changes read only at startup wait here, with a button to apply them; closing Settings asks once more.
+    auto *waiting = new QFrame(dialog); waiting->setObjectName("restartBar");
+    waiting->setFrameShape(QFrame::StyledPanel);
+    auto *waitingLayout = new QHBoxLayout(waiting);
+    auto *waitingText = new QLabel(waiting); waitingText->setWordWrap(true); waitingText->setTextFormat(Qt::PlainText);
+    auto *restartNow = new QPushButton(tr("&Restart now"), waiting); restartNow->setObjectName("restartNow");
+    waitingLayout->addWidget(waitingText, 1); waitingLayout->addWidget(restartNow);
+    const auto updateWaiting = [this, waiting, waitingText, restartNow] {
+        const auto text = pendingRestartText(restart::pending());
+        waitingText->setText(text); waiting->setVisible(!text.isEmpty()); restartNow->setVisible(restart::available());
+    };
+    updateWaiting(); outer->addWidget(waiting);
+    connect(&restart::tracker(), &restart::Tracker::changed, waiting, updateWaiting);
+    connect(restartNow, &QPushButton::clicked, this, [] { restart::now(); });
+    // A rebuild (a language change) clears the slot before closing, and quitting closes it too: neither asks.
+    connect(dialog, &QDialog::finished, this, [this, dialog] {
+        if (settingsDialog_ == dialog) QTimer::singleShot(0, this, &PetWindow::promptRestart);
+    });
+    auto *rule = new QFrame(dialog);
+    rule->setObjectName("settingsDivider");
+    rule->setFixedHeight(1);
+    outer->addWidget(rule);
+    auto *footer = new QHBoxLayout;
+    updateStatus();
+    footer->addWidget(status, 1);
+    auto *statusTimer = new QTimer(dialog); statusTimer->setInterval(1000);
+    connect(statusTimer, &QTimer::timeout, dialog, updateStatus); statusTimer->start();
+    auto *buttons = new QDialogButtonBox(dialog);
+    auto *close = new QPushButton(tr("Close"), buttons);
+    close->setObjectName("settingsClose");
+    buttons->addButton(close, QDialogButtonBox::RejectRole);
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
-    outer->addWidget(buttons); dialog->show();
+    footer->addWidget(buttons);
+    outer->addLayout(footer);
+
+    pages->navigation()->setCurrentRow(0);
+    pages->navigation()->setFocus();
+    const auto available = screen()->availableGeometry().size();
+    dialog->resize(qMin(740, available.width() - 32), qMin(620, available.height() - 64));
+    dialog->show();
+}
+void PetWindow::showSettingsTab(int tab) {
+    showSettings();
+    auto *navigation = settingsDialog_->findChild<QListWidget *>("settingsNavigation");
+    if (tab >= 0 && tab < navigation->count()) navigation->setCurrentRow(tab);
 }
 QWidget *PetWindow::reminderSettings(QWidget *parent) {
     auto *box = new QGroupBox(tr("Reminders"), parent); box->setObjectName("reminders");
+    box->setProperty("settingsCard", true);
     box->setToolTip(tr("While you are active (agent activity or moving the pointer), the pet now and then reminds you\n"
                     "to rest your eyes, drink some water and take a movement break. It waits while an alert or approval is waiting, while\n"
                     "alerts are muted and from 22:00 to 06:00. Five minutes away counts as a break and starts the timers over.\n"
@@ -1172,7 +1414,9 @@ QWidget *PetWindow::reminderSettings(QWidget *parent) {
 QWidget *PetWindow::startupSettings(QWidget *parent) {
     refreshStartup();
     auto *box = new QGroupBox(tr("Startup"), parent); box->setObjectName("startup");
+    box->setProperty("settingsCard", true);
     auto *layout = new QFormLayout(box);
+    layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
     auto *autostart = new QCheckBox(tr("&Autostart on agent session start"), box);
     autostart->setChecked(autostart_);
     autostart->setToolTip(tr("When a connected agent starts a session and no pet is running, its hook launches the pet.\n"
@@ -1180,16 +1424,26 @@ QWidget *PetWindow::startupSettings(QWidget *parent) {
     layout->addRow(autostart);
     connect(autostart, &QCheckBox::toggled, this, &PetWindow::setAutostart);
     auto *login = new QCheckBox(tr("Start Agent Pet at &login"), box);
+    login->setObjectName("startAtLogin");
     login->setChecked(loginStartEnabled());
     login->setToolTip(tr("Starts the pet whenever you log in to your desktop, even before an agent session."));
     layout->addRow(login);
-    connect(login, &QCheckBox::toggled, this, [login](bool enabled) {
+    auto *loginError = settingsNote({}, box);
+    loginError->hide();
+    layout->addRow(loginError);
+    connect(login, &QCheckBox::toggled, this, [login, loginError](bool enabled) {
         QString error;
-        if (setLoginStart(enabled, QCoreApplication::applicationFilePath(), &error)) return;
+        if (setLoginStart(enabled, QCoreApplication::applicationFilePath(), &error)) {
+            loginError->hide();
+            return;
+        }
         QSignalBlocker blocker(login); login->setChecked(!enabled);
-        warn(login, "Agent Pet", tr("Cannot change start at login: %1").arg(error));
+        loginError->setText(tr("Cannot change start at login: %1").arg(error));
+        loginError->show();
     });
     auto *idle = new QComboBox(box); idle->setAccessibleName(tr("When no sessions remain"));
+    idle->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    idle->setMinimumContentsLength(23);
     idle->addItem(tr("Keep the pet running"), int(IdlePolicy::Keep));
     idle->addItem(tr("Hide the pet (tray icon stays)"), int(IdlePolicy::Hide));
     idle->addItem(tr("Quit Agent Pet"), int(IdlePolicy::Quit));
@@ -1207,25 +1461,41 @@ QWidget *PetWindow::startupSettings(QWidget *parent) {
 }
 QWidget *PetWindow::integrationSettings(QWidget *parent) {
     auto *box = new QGroupBox(tr("Agent integrations"), parent); box->setObjectName("integrations");
+    box->setProperty("settingsCard", true);
     auto *layout = new QFormLayout(box);
+    layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
     for (const auto &entry : providers()) {
         const auto provider = entry.id;
-        auto *row = new QWidget(box); auto *rowLayout = new QHBoxLayout(row); rowLayout->setContentsMargins(0, 0, 0, 0);
-        auto *status = new QLabel(row); status->setWordWrap(true); status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        auto *row = new QWidget(box);
+        auto *rowLayout = new QVBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        auto *summary = new QHBoxLayout;
+        auto *status = settingsNote({}, row);
         auto *toggle = new QPushButton(row);
-        rowLayout->addWidget(status, 1); rowLayout->addWidget(toggle);
-        const auto refresh = [provider, status, toggle] {
+        summary->addWidget(status, 1);
+        summary->addWidget(toggle);
+        rowLayout->addLayout(summary);
+        auto *details = settingsNote({}, row);
+        details->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+        details->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        rowLayout->addWidget(settingsDisclosure(tr("Details"), details, row));
+        const auto refresh = [provider, name = entry.name, status, toggle, details] {
             QJsonObject report; QString error;
             if (!runIntegration("inspect", provider, {}, QCoreApplication::applicationFilePath(), report, error)) {
-                status->setText(error + "\n" + integrationConfigPath(provider)); toggle->setEnabled(false); return;
+                status->setText(error);
+                details->setText(integrationConfigPath(provider));
+                toggle->setEnabled(false);
+                return;
             }
             const int owned = report["owned_handlers"].toInt(), expected = report["expected_handlers"].toInt();
             QString text = owned == expected ? tr("Enabled") : owned == 0 ? tr("Not enabled") : tr("Partial (%1 of %2 hooks)").arg(owned).arg(expected);
             if (report.contains("warning")) text += " · " + report["warning"].toString();
-            status->setText(text + "\n" + report["config"].toString());
-            status->setToolTip(report["setup"].toString());
+            status->setText(text);
+            const auto setup = report["setup"].toString();
+            details->setText(setup.isEmpty() ? report["config"].toString() : report["config"].toString() + "\n" + setup);
             // A partial install, such as one from before a hook was added, is completed rather than removed.
             toggle->setText(owned == expected ? tr("Disable") : owned ? tr("Update") : tr("Enable")); toggle->setEnabled(true);
+            toggle->setAccessibleName(tr("%1 (%2)").arg(toggle->text(), name));
             toggle->setProperty("enable", owned != expected);
         };
         refresh();
@@ -1256,6 +1526,7 @@ QWidget *PetWindow::integrationSettings(QWidget *parent) {
 }
 QWidget *PetWindow::conversationSettings(QWidget *parent) {
     auto *box = new QGroupBox(tr("Agent conversations (Beta)"), parent); box->setObjectName("conversations");
+    box->setProperty("settingsCard", true);
     auto *layout = new QFormLayout(box);
     auto *enabled = new QCheckBox(tr("Answer agent &questions and send follow-ups from the pet"), box);
     enabled->setChecked(agentConversations_); enabled->setAccessibleName(tr("Agent conversations (Beta)"));

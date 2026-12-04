@@ -62,6 +62,8 @@ struct Intent {
     QString state;
     // What the pet says once the intent is admitted, such as a plugin rule's remark. The runtime never reads it.
     QString remark;
+    // A sign-in reminder can show on an unlocked desktop before the user moves the pointer.
+    bool requiresPresence = true;
 };
 
 // What submit() decided at once.

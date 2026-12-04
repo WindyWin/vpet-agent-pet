@@ -1,16 +1,34 @@
 #include "restart.h"
 
 namespace pet::restart {
-static std::function<void(int)> &handler() {
-    static std::function<void(int)> value;
+static std::function<void()> &handler() {
+    static std::function<void()> value;
     return value;
 }
-void setHandler(std::function<void(int)> value) { handler() = std::move(value); }
-bool available() { return static_cast<bool>(handler()); }
-void request(int delayMs) {
-    if (handler()) handler()(delayMs < 0 ? 0 : delayMs);
+static int &reasons() {
+    static int value = 0;
+    return value;
 }
-void cancel() {
-    if (handler()) handler()(-1);
+Tracker &tracker() {
+    static Tracker value;
+    return value;
+}
+void need(Reason reason, bool needed) {
+    if (reason == Packs) needed = true;
+    const int next = needed ? reasons() | reason : reasons() & ~reason;
+    if (next == reasons()) return;
+    reasons() = next;
+    emit tracker().changed();
+}
+int pending() { return reasons(); }
+void clear() {
+    if (!reasons()) return;
+    reasons() = 0;
+    emit tracker().changed();
+}
+void setHandler(std::function<void()> value) { handler() = std::move(value); }
+bool available() { return static_cast<bool>(handler()); }
+void now() {
+    if (handler()) handler()();
 }
 }

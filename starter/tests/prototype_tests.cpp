@@ -25,7 +25,7 @@
 #include <QRandomGenerator>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QTabWidget>
+#include <QListWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolTip>
@@ -512,7 +512,7 @@ private slots:
         }
         pet::PetWindow restored(nullptr, path); QCOMPARE(restored.width(), 300); QCOMPARE(restored.pos(), saved);
         QVERIFY(!restored.windowFlags().testFlag(Qt::WindowStaysOnTopHint)); QVERIFY(!restored.clickThrough());
-        restored.setPetSize(1); QCOMPARE(restored.width(), 160);
+        restored.setPetSize(1); QCOMPARE(restored.width(), pet::Preferences::minSize);
     }
     void notificationPreferences() {
         QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
@@ -853,7 +853,11 @@ private slots:
             QVERIFY(menuHas("Settings…"));
             window.showSettings();
             auto *dialog = dialogTitled("Agent Pet settings"); QVERIFY(dialog);
-            dialog->findChild<QTabWidget *>()->setCurrentIndex(1);
+            auto *navigation = dialog->findChild<QListWidget *>("settingsNavigation");
+            QVERIFY(navigation);
+            QCOMPARE(navigation->count(), 5);
+            QCOMPARE(navigation->currentItem()->text(), QString("Pet"));
+            navigation->setCurrentRow(4);
             QComboBox *combo = nullptr;
             for (auto *box : dialog->findChildren<QComboBox *>()) if (box->accessibleName() == "Language") combo = box;
             QVERIFY(combo); QCOMPARE(combo->count(), 3); QCOMPARE(combo->itemText(2), "Tiếng Việt");
@@ -868,9 +872,12 @@ private slots:
             QTRY_VERIFY(menuHas("Cài đặt…"));
             QCOMPARE(window.statusText(), "Agent Pet — 1 phiên · 1 phiên cần bạn chú ý");
             monitor.update(now); QCOMPARE(monitor.bubble().title(), "Cần phê duyệt");
-            // Settings come back in Vietnamese, on the tab that was open.
+            // Settings come back in Vietnamese, on the page that was open.
             QTRY_VERIFY(dialogTitled("Cài đặt Agent Pet"));
-            QCOMPARE(dialogTitled("Cài đặt Agent Pet")->findChild<QTabWidget *>()->currentIndex(), 1);
+            navigation = dialogTitled("Cài đặt Agent Pet")->findChild<QListWidget *>("settingsNavigation");
+            QVERIFY(navigation);
+            QCOMPARE(navigation->currentRow(), 4);
+            QCOMPARE(navigation->currentItem()->text(), QString("Chung"));
             auto *birthday = dialogTitled("Cài đặt Agent Pet")->findChild<QDateEdit *>();
             QVERIFY(birthday); QCOMPARE(birthday->text(), "1 tháng 1"); // Month names follow the pet, not the system.
             QVERIFY(dialogTitled("Xem trước hoạt ảnh")); QVERIFY(dialogTitled("Giới thiệu Agent Pet — hình ảnh và điều khoản sử dụng"));
@@ -1903,7 +1910,7 @@ private slots:
     void touchRegionsAndHolds() {
         pet::Player player; player.setPaused(true);
         // Hit boxes are in the artwork's 500-unit space and follow the pet's size.
-        for (const int side : {160, 240, 320}) {
+        for (const int side : {80, 160, 240, 320}) {
             auto at = [&](double x, double y) { return player.touchAt(QPointF(x * side / 500, y * side / 500), side); };
             QCOMPARE(at(250, 80), QString("touch_head"));
             QCOMPARE(at(170, 150), QString("pinch")); // The cheek sits inside the head and wins.
@@ -2813,6 +2820,84 @@ private slots:
         // Without persistence there is no recap file.
         QVERIFY(pet::PetWindow(nullptr, path, false).recapPath().isEmpty());
     }
+    void dailyClockInReminder() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("preferences.json");
+        QDateTime local(QDate(2026, 10, 9), QTime(9, 0));
+        const auto today = local.date();
+        const auto clickAnswer = [](pet::NoteBubble &note, const QString &label) {
+            for (auto *button : note.findChildren<QPushButton *>()) {
+                if (button->text() == label) { QTest::mouseClick(button, Qt::LeftButton); return true; }
+            }
+            return false;
+        };
+        {
+            pet::PetWindow window(nullptr, path);
+            window.show();
+            window.eggs().setClock([&] { return local; });
+            window.setEasterEggsEnabled(false);
+            pet::Monitor monitor(window);
+            monitor.pointer = {};
+            bool locked = true;
+            monitor.locked = [&] { return locked; };
+            const auto tick = [&] { monitor.update(local.toMSecsSinceEpoch()); };
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+
+            window.showSettings();
+            auto *setting = window.findChild<QCheckBox *>("clockInReminder");
+            QVERIFY(setting && !setting->isChecked());
+            auto *navigation = window.findChild<QListWidget *>("settingsNavigation");
+            QVERIFY(navigation && !setting->isVisible());
+            navigation->setCurrentRow(1);
+            QVERIFY(setting->isVisible());
+            setting->setChecked(true);
+            QVERIFY(pet::PreferencesStore(path).load().clockInReminder);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+            locked = false;
+            window.setMuted(true);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+            window.setMuted(false);
+            tick();
+            QVERIFY(monitor.note().isVisible());
+            QCOMPARE(monitor.note().text(), QString("Have you clocked in today?"));
+            QVERIFY(clickAnswer(monitor.note(), "Later"));
+            local = local.addMSecs(pet::Nudges::laterMs - 1);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+            local = local.addMSecs(1);
+            tick();
+            QVERIFY(monitor.note().isVisible());
+            QVERIFY(clickAnswer(monitor.note(), "Done"));
+            QCOMPARE(pet::PreferencesStore(path).load().clockInHandledOn, today);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+        }
+        {
+            pet::PetWindow window(nullptr, path);
+            window.show();
+            window.eggs().setClock([&] { return local; });
+            pet::Monitor monitor(window);
+            monitor.pointer = {};
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(!monitor.note().isVisible());
+
+            // An app left open overnight asks when the user returns, including on weekends.
+            local = local.addDays(1);
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(!monitor.note().isVisible());
+            window.wellness().activity(local.toMSecsSinceEpoch());
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(monitor.note().isVisible());
+            QVERIFY(clickAnswer(monitor.note(), "Skip today"));
+            QCOMPARE(pet::PreferencesStore(path).load().clockInHandledOn, local.date());
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(!monitor.note().isVisible());
+        }
+    }
     void configurableClockReminders() {
         QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
         {
@@ -2821,8 +2906,8 @@ private slots:
             auto *monday = dialog->findChild<QTimeEdit*>("mondayTime");
             auto *lunch = dialog->findChild<QTimeEdit*>("lunchTime");
             QVERIFY(lunch);
-            auto *reminders = dialog->findChild<QGroupBox*>("reminders");
-            QVERIFY(reminders && reminders->isAncestorOf(lunch));
+            auto *schedule = dialog->findChild<QGroupBox *>("dailySchedule");
+            QVERIFY(schedule && schedule->isAncestorOf(lunch));
             QCOMPARE(lunch->time(), QTime(12, 0)); lunch->setTime(QTime(12, 30));
             auto *leave = dialog->findChild<QTimeEdit*>("leaveWorkTime");
             auto *sleep = dialog->findChild<QTimeEdit*>("sleepTime");
@@ -3648,7 +3733,7 @@ private slots:
         auto *dialog = window.findChild<QDialog*>(); QVERIFY(dialog);
         auto *integrations = dialog->findChild<QGroupBox*>("integrations"); QVERIFY(integrations); // Setup and coverage.
         int notEnabled = 0;
-        for (auto *label : integrations->findChildren<QLabel*>()) notEnabled += label->text().startsWith("Not enabled\n");
+        for (auto *label : integrations->findChildren<QLabel *>()) notEnabled += label->text() == "Not enabled";
         QCOMPARE(notEnabled, 4);
         auto boxes = dialog->findChildren<QCheckBox*>(); QVERIFY(boxes.size() >= 3);
         QVERIFY(!dialog->findChildren<QComboBox*>().isEmpty()); // Bubble level.

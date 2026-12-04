@@ -775,22 +775,104 @@ private slots:
         QVERIFY(store.save(preferences));
         QCOMPARE(pet::PreferencesStore(path).load().pet, QString("mini"));
     }
-    void choosingAPetRestartsTheApp() {
+    void choosingAPetWaitsForARestart() {
         QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
-        QVector<int> requests;
-        pet::restart::setHandler([&requests](int delay) { requests.append(delay); });
+        int restarts = 0;
+        pet::restart::clear();
+        pet::restart::setHandler([&restarts] { ++restarts; });
         {
             pet::PetWindow window(nullptr, path);
             window.choosePet("mini");
             QCOMPARE(window.pet(), QString("mini"));
-            QCOMPARE(requests.size(), 1);
-            QVERIFY(requests.last() > 0); // A countdown, so several quick choices restart once.
+            QCOMPARE(pet::restart::pending(), int(pet::restart::Pet));
+            QCOMPARE(restarts, 0); // Nothing restarts until the user asks.
+            QVERIFY(window.pendingRestartText(pet::restart::pending()).startsWith("Waiting for a restart: the chosen pet"));
+            QVERIFY(window.relaunchArguments().contains("--restarted"));
+            // Settings shows what waits and a button that restarts.
+            window.showSettings();
+            auto *bar = window.findChild<QWidget *>("restartBar"); QVERIFY(bar); QVERIFY(!bar->isHidden());
+            auto *button = window.findChild<QPushButton *>("restartNow"); QVERIFY(button); QVERIFY(!button->isHidden());
+            button->click(); QCOMPARE(restarts, 1);
             window.choosePet(pet::PetLibrary::shared().active()); // Back to the running pet: nothing to restart for.
-            QCOMPARE(requests.last(), -1);
+            QCOMPARE(pet::restart::pending(), 0);
+            QVERIFY(bar->isHidden());
             QCOMPARE(pet::PreferencesStore(path).load().pet, pet::PetLibrary::shared().active());
         }
         pet::restart::setHandler({});
         QVERIFY(!pet::restart::available());
+    }
+    void closingSettingsAsksOnceToRestart() {
+        QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
+        int restarts = 0;
+        pet::restart::clear();
+        pet::restart::setHandler([&restarts] { ++restarts; });
+        {
+            pet::PetWindow window(nullptr, path);
+            const auto prompts = [&window] {
+                QList<QMessageBox *> found;
+                for (auto *box : window.findChildren<QMessageBox *>("restartPrompt")) if (box->isVisible()) found << box;
+                return found;
+            };
+            window.showSettings(); QPointer<QDialog> settings = window.findChild<QDialog *>();
+            settings->close(); QTRY_VERIFY(settings.isNull());
+            QCoreApplication::processEvents(); QVERIFY(prompts().isEmpty()); // Nothing waits: no question.
+            window.choosePet("mini");
+            window.showSettings(); settings = window.findChild<QDialog *>();
+            settings->close(); QTRY_COMPARE(prompts().size(), 1);
+            auto *later = prompts().first()->buttons().last(); QCOMPARE(later->text(), QString("Later"));
+            later->click(); QTRY_VERIFY(prompts().isEmpty()); QCOMPARE(restarts, 0);
+            // Put off once, the same change is not asked about again; a new one is.
+            window.showSettings(); settings = window.findChild<QDialog *>();
+            settings->close(); QTRY_VERIFY(settings.isNull()); QCoreApplication::processEvents(); QVERIFY(prompts().isEmpty());
+            pet::restart::need(pet::restart::Packs);
+            window.showSettings(); settings = window.findChild<QDialog *>();
+            settings->close(); QTRY_COMPARE(prompts().size(), 1);
+            prompts().first()->buttons().first()->click(); QCOMPARE(restarts, 1);
+        }
+        pet::restart::setHandler({}); pet::restart::clear();
+    }
+    void importOffersToUseTheNewPet() {
+        QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
+        int restarts = 0;
+        pet::restart::clear();
+        pet::restart::setHandler([&restarts] { ++restarts; });
+        {
+            pet::PetWindow window(nullptr, path);
+            const auto offer = [&window]() -> QMessageBox * {
+                for (auto *box : window.findChildren<QMessageBox *>("packOffer")) if (box->isVisible()) return box;
+                return nullptr;
+            };
+            pet::packChanged(&window, {"pet", "mini", "Mini", {}, false, false});
+            QCOMPARE(pet::restart::pending(), int(pet::restart::Packs));
+            QTRY_VERIFY(offer()); QCOMPARE(offer()->text(), QString("Mini is installed."));
+            QCOMPARE(offer()->buttons().first()->text(), QString("Use Mini now"));
+            offer()->buttons().first()->click();
+            QCOMPARE(window.pet(), QString("mini")); QCOMPARE(restarts, 1);
+            QCOMPARE(pet::restart::pending(), int(pet::restart::Pet | pet::restart::Packs));
+            // A new plugin for the running pet is offered on; turning it on saves it and restarts.
+            pet::packChanged(&window, {"plugin", "bow", "Bow", pet::PetLibrary::shared().active(), false, false});
+            QTRY_VERIFY(offer()); QCOMPARE(offer()->text(), QString("Bow is installed."));
+            QCOMPARE(offer()->buttons().first()->text(), QString("Turn on now"));
+            offer()->buttons().first()->click();
+            QVERIFY(window.plugins().contains("bow")); QCOMPARE(restarts, 2);
+            QVERIFY(pet::restart::pending() & pet::restart::Plugins);
+            // Later keeps the change waiting without restarting.
+            pet::packChanged(&window, {"plugin", "hat", "Hat", pet::PetLibrary::shared().active(), false, false});
+            QTRY_VERIFY(offer()); offer()->buttons().last()->click();
+            QVERIFY(!window.plugins().contains("hat")); QCOMPARE(restarts, 2);
+            // Updating a pack nobody uses only says when it applies.
+            pet::packChanged(&window, {"pet", "other", "Other", {}, true, false});
+            QTRY_VERIFY(offer()); QCOMPARE(offer()->buttons().size(), 1); offer()->buttons().first()->click();
+            QCOMPARE(restarts, 2);
+        }
+        pet::restart::setHandler({}); pet::restart::clear();
+        // Without a pet window, the change is still recorded and the user is told to restart.
+        QWidget parent;
+        pet::packChanged(&parent, {"pet", "mini", "Mini", {}, false, false});
+        QCOMPARE(pet::restart::pending(), int(pet::restart::Packs));
+        auto *box = parent.findChild<QMessageBox *>(); QVERIFY(box);
+        QCOMPARE(box->text(), pet::packQueuedText());
+        pet::restart::clear();
     }
     void pickerChoosesForTheNextStart() {
         // Previews that do not exist: a tile still shows the pet's name and works.
@@ -818,7 +900,7 @@ private slots:
         QVERIFY(miniTile->isChecked()); QVERIFY(!vpetTile->isChecked()); // Exclusive.
         QCOMPARE(picker.selected(), QString("mini"));
         QVERIFY(note->isVisibleTo(&page));
-        QCOMPARE(note->text(), QString("Mini will appear the next time Agent Pet starts."));
+        QCOMPARE(note->text(), QString("Mini appears after Agent Pet restarts."));
         vpetTile->click();
         QCOMPARE(chosen.size(), 2); QVERIFY(!note->isVisibleTo(&page)); // Back to the running pet.
         vpetTile->click();
@@ -847,6 +929,34 @@ private slots:
         QVERIFY(note);
         QCOMPARE(note->textFormat(), Qt::PlainText);
         QVERIFY(note->text().contains("Tom & <b>Jerry</b>"));
+    }
+    void pickerKeepsTheSavedChoiceWhenAWriteFails() {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("preferences.json");
+        pet::restart::clear();
+        const auto clear = qScopeGuard([] { pet::restart::clear(); });
+        pet::PetWindow window(nullptr, path);
+        QFile broken(path);
+        QVERIFY(broken.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(broken.write("broken"), qint64(6));
+        broken.close();
+        const auto running = pet::PetLibrary::shared().active();
+        pet::PetPicker picker({{running, "Current", {}, {}, {}, {}}, {"mini", "Mini", {}, {}, {}, {}}},
+                              running, running, nullptr, [&window](const QString &id) { return window.choosePet(id); });
+        auto *mini = picker.findChildren<QToolButton *>().last();
+        QSignalSpy chosen(&picker, &pet::PetPicker::chosen);
+        mini->click();
+        QVERIFY(!mini->isChecked());
+        QCOMPARE(picker.selected(), running);
+        QVERIFY(picker.findChild<QLabel *>()->text().contains("Could not save"));
+        QCOMPARE(chosen.size(), 0);
+        QCOMPARE(pet::restart::pending(), 0);
+        QVERIFY(broken.remove());
+        mini->click();
+        QVERIFY(mini->isChecked());
+        QCOMPARE(chosen.size(), 1);
+        QCOMPARE(pet::PreferencesStore(path).load().pet, QString("mini"));
+        QCOMPARE(pet::restart::pending(), int(pet::restart::Pet));
     }
     void settingsShowThePickerOnlyWithSeveralPets() {
         QTemporaryDir directory;

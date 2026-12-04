@@ -1,6 +1,5 @@
 #include "preferences.h"
 #include "i18n/contexts.h"
-#include <QDate>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -68,11 +67,12 @@ Preferences PreferencesStore::load() {
         const auto time = QTime::fromString(value.toString(), "HH:mm");
         return value.isString() && time.isValid() && time.toString("HH:mm") == value.toString();
     };
+    const auto clockInDay = QDate::fromString(object["clock_in_handled_on"].toString(), Qt::ISODate);
     // A file created by `agent-pet autostart` before the pet ever ran has no position yet.
     const bool position = object.contains("x") || object.contains("y");
     IdlePolicy whenIdle = IdlePolicy::Keep;
     if (parse.error != QJsonParseError::NoError || object["version"].toInt() != 1
-        || !integer(object["size"], 160, 320) || !object["on_top"].isBool()
+        || !integer(object["size"], Preferences::minSize, Preferences::maxSize) || !object["on_top"].isBool()
         || (position && (!integer(object["x"], -1000000, 1000000) || !integer(object["y"], -1000000, 1000000)))
         // Notification keys were added in M5 and startup keys later; earlier files omit them.
         || (object.contains("muted") && !object["muted"].isBool()) || (object.contains("sound") && !object["sound"].isBool())
@@ -91,6 +91,8 @@ Preferences PreferencesStore::load() {
         || (object.contains("movement_minutes") && !integer(object["movement_minutes"], 0, 1440))
         || !validTime("lunch_time") || !validTime("monday_time") || !validTime("leave_work_time") || !validTime("sleep_time")
         || (object.contains("recap") && !object["recap"].isBool())
+        || (object.contains("clock_in_reminder") && !object["clock_in_reminder"].isBool())
+        || (object.contains("clock_in_handled_on") && !clockInDay.isValid())
         || (object.contains("autostart") && !object["autostart"].isBool())
         || (object.contains("agent_conversations") && !object["agent_conversations"].isBool())
         || (object.contains("hide_message_previews") && !object["hide_message_previews"].isBool())
@@ -124,6 +126,8 @@ Preferences PreferencesStore::load() {
     if (object.contains("leave_work_time")) result.reminderSchedule.leaveWork = QTime::fromString(object["leave_work_time"].toString(), "HH:mm");
     if (object.contains("sleep_time")) result.reminderSchedule.sleep = QTime::fromString(object["sleep_time"].toString(), "HH:mm");
     result.recap = object["recap"].toBool(true);
+    result.clockInReminder = object["clock_in_reminder"].toBool();
+    result.clockInHandledOn = clockInDay;
     result.autostart = object["autostart"].toBool();
     result.agentConversations = object["agent_conversations"].toBool();
     result.hideMessagePreviews = object["hide_message_previews"].toBool();
@@ -149,6 +153,7 @@ bool PreferencesStore::save(const Preferences &preferences) {
                        {"bedtime_animations", preferences.bedtimeAnimations},
                        {"eye_minutes", preferences.eyeMinutes}, {"water_minutes", preferences.waterMinutes},
                        {"movement_minutes", preferences.movementMinutes},
+                       {"clock_in_reminder", preferences.clockInReminder},
                        {"autostart", preferences.autostart}, {"agent_conversations", preferences.agentConversations},
                        {"hide_message_previews", preferences.hideMessagePreviews}, {"when_idle", idlePolicyName(preferences.whenIdle)},
                        {"language", preferences.language},
@@ -161,6 +166,7 @@ bool PreferencesStore::save(const Preferences &preferences) {
     for (const auto &id : preferences.plugins)
         if (Preferences::validPet(id) && !plugins.contains(id) && plugins.size() < Preferences::maxPlugins) plugins.append(id);
     object["plugins"] = plugins;
+    if (preferences.clockInHandledOn.isValid()) object["clock_in_handled_on"] = preferences.clockInHandledOn.toString(Qt::ISODate);
     if (Preferences::validBirthday(preferences.birthday)) object["birthday"] = preferences.birthday;
     if (preferences.hasPosition) { object["x"] = preferences.position.x(); object["y"] = preferences.position.y(); }
     const auto bytes = QJsonDocument(object).toJson();

@@ -213,7 +213,7 @@ flag. Live Claude payload validation remains a pre-release check in
 
 ## OpenCode and Antigravity (experimental)
 
-Both appear in **Settings → Startup and agents**, with the same Enable/Disable
+Both appear in **Settings → Agents**, with the same Enable/Disable
 controls. From the installed executable:
 
 ```bash

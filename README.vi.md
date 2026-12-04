@@ -71,6 +71,13 @@ Cần hướng dẫn kỹ hơn hoặc gặp vấn đề? Xem [hướng dẫn cà
 
 *Hình ảnh đều chụp từ ứng dụng thật; tên dự án chỉ là ví dụ.*
 
+### Nhắc chấm công hằng ngày
+
+Trong **Cài đặt → Cảnh báo và lời nhắc → Chấm công**, bật **Nhắc chấm công hằng ngày**.
+Bật thêm **Mở Agent Pet khi đăng nhập** trong **Chung → Khởi động** để nhận lời nhắc khi vào máy. Chọn **Để sau**
+để được nhắc lại sau 10 phút. Khi bạn xác nhận đã xong hoặc bỏ qua, Agent Pet
+sẽ nhớ lựa chọn đó đến hết ngày, kể cả khi mở lại ứng dụng.
+
 ### Hiển thị hoạt động của agent
 
 Bạn có thể chạy nhiều phiên cùng lúc. Thú cưng luôn hiển thị phiên cần chú ý nhất: yêu cầu đang chờ bạn được ưu tiên hơn lỗi, lỗi được ưu tiên hơn lượt vừa hoàn thành, v.v.

@@ -19,7 +19,7 @@ The asset verifier uses only Python's standard library and works from any curren
 ## Additional coding tools
 
 OpenCode and Antigravity integrations are available experimentally in **Settings →
-Startup and agents**. Enable the desired tool and restart it. The CLI also supports
+Agents**. Enable the desired tool and restart it. The CLI also supports
 `integration preview|enable|inspect|disable --provider opencode|antigravity`.
 OpenCode uses a bundled plugin; Antigravity uses its native hooks. Live client
 acceptance is pending; see [setup, coverage and limitations](docs/integrations.md#opencode-and-antigravity-experimental).
@@ -109,7 +109,7 @@ Left-drag to move; the original Raise animation plays while dragging and returns
 to the prior state on release. Right-click for the running sessions, today's recap,
 mute, always-on-top, Settings and Quit; **More** holds the animation preview,
 temporary click-through, recovery, updates and artwork terms. Settings is split into
-General, Pet, and Startup and agents tabs. A tray
+Pet, Alerts and reminders, Agents, Plugins, and General pages. A tray
 icon appears on supported desktops: left-click hides or shows the pet (it keeps
 monitoring while hidden), its tooltip shows session status and its icon carries
 the attention badge. Click-through automatically ends after 15 seconds. Space
@@ -119,13 +119,21 @@ switches idle/thinking and Escape quits when the pet has focus.
 state can be selected. It shows the active sequence, phase, frame duration,
 transition history and decoded-frame cache use; you can pause and step frames.
 `--state thinking` starts with another state. `--settings` opens the settings
-window. Size, position and always-on-top are saved in the user's application data
+window. Size (80–320 px, default 160), position and always-on-top are saved in the user's application data
 directory and restored on restart. Click-through always starts disabled. Closing
 settings or preview leaves the pet running. `--pet <id>` runs another installed pet once.
 About shows the running pet's artwork credit and terms.
-Settings → Startup (or `agent-pet autostart enable [--when-idle keep|hide|quit]`)
+Settings → General → Startup (or `agent-pet autostart enable [--when-idle keep|hide|quit]`)
 lets a connected agent's session start launch the pet, and chooses whether it
 stays, hides or quits once no sessions remain; see [install guide](docs/install.md#autostart).
+
+## Daily clock-in reminder
+
+In **Settings → Alerts and reminders → Clock-in**, turn on **Remind me to clock in
+daily**. Turn on **Start Agent Pet at login** under **General → Startup** to get the reminder when you
+sign in. If the pet stays open overnight, it waits for activity on the next day.
+**Later** asks again after 10 minutes. **Done** and **Skip today** clear the
+reminder for the current local date, even after a restart.
 
 ## Local pet folders
 
@@ -279,14 +287,14 @@ timers, and ten minutes away (or a locked screen) counts as a break and starts t
 over. Reminders wait until you have moved the pointer in the last minute, or an agent is working for you
 within five minutes of your last input, and while
 an alert bubble shows, an agent waits on you or alerts are muted. They skip quiet hours (10 PM to 6 AM, which have the bedtime
-note). Settings → **Reminders** sets the eye break (off, 20, 30 or 45 minutes) and
+note). Settings → **Alerts and reminders** sets the eye break (off, 20, 30 or 45 minutes) and
 water (off, 45, 60 or 90 minutes); both are on by default.
 
 **Break Buddy** also offers a 60-second movement break after an hour of active time.
 Choose **Start break**, and VPet jumps rope while a note encourages you to move or stretch.
 Use **Later** or **Skip today** to defer it, or right-click → **Take a movement break** to start one
 whenever you like. Click the note to end it early. An approval, error, lock, snooze, hiding or
-handling the pet ends the break without a completion cheer. Settings → **Reminders** → **Movement break**
+handling the pet ends the break without a completion cheer. Settings → **Alerts and reminders** → **Movement break**
 chooses off, 30, 60 or 90 minutes (default 60). Other pets use their own reaction art. See
 [Break Buddy and meal animations](docs/adr/0040-break-buddy-and-meal-reminders.md) and
 [the design record](docs/adr/0019-wellness-reminders.md).
@@ -353,11 +361,12 @@ native Wayland is for builds against the system Qt (see
 
 VPet is the only bundled pet. Additional pets are distributed as `.agentpet` packs in the [gallery](https://github.com/WindyWin/agent-pet-gallery/releases) and installed through Settings → Pet → Import. The app is built for more. A pet is a folder of frames, a catalog, a
 preview and its own art terms under `assets/`, and a rebuild picks up every such folder with no code
-changes. Once two or more pets are installed, Settings → Pet → **Character** shows a tile per pet. The
-chosen pet is saved and Agent Pet restarts itself a moment later to show it (running sessions are kept), and only its artwork is loaded. `--pet <id>` runs
+changes. Once two or more pets are installed, Settings → Pet → **Appearance** shows a tile per pet. The
+chosen pet is saved and Settings offers **Restart now** to show it (running sessions are kept; closing Settings asks once more), and only its artwork is loaded. `--pet <id>` runs
 another installed pet once without saving the choice. A pet that cannot load is skipped and VPet runs
-instead. Import additional `.agentpet` packs from the gallery through Settings → Pet → Import, review
-their artwork terms, then restart Agent Pet to use them. The app tells a pet what is happening through named cues (a session needs you, a turn finished,
+instead. Import additional `.agentpet` packs from the gallery through Settings → Pet → Import and review
+their artwork terms; Agent Pet then asks whether to use the new pet (or turn on the new plugin) now,
+restarting once to show it, and says what the restart applied. The app tells a pet what is happening through named cues (a session needs you, a turn finished,
 time for water), and each pet decides which of its animations answers each one. To make a pet, see
 [the pet guide](docs/pets.md) and the design records for [pet packs](docs/adr/0028-pet-packs.md),
 [cues](docs/adr/0029-cues.md) and [on-demand pets](docs/adr/0030-on-demand-pets.md), [Fat Cat](docs/adr/0036-fat-cat-pet.md), [Kuro and Yun](docs/adr/0037-drawn-pets.md), and [Whale Girl](docs/adr/0039-whale-girl-pet.md).
@@ -397,7 +406,7 @@ upgrades and removal. See [Arch Linux](docs/install.md#arch-linux).
 
 ## Updates
 
-**Settings → Updates** offers daily release notifications, automatic downloads,
+**Settings → General → Updates** offers daily release notifications, automatic downloads,
 optional installation on the next normal launch, and fully automatic download and install when idle (the default).
 Updates preserve settings and hooks. Linux restores the previous version if startup fails.
 Windows setup installations download verified setup programs and upgrade automatically;
@@ -501,7 +510,7 @@ printf '%s\n' '{"version":1,"provider":"claude","session_id":"a1b2c3","kind":"at
 ## Agent conversations
 
 Answer an agent's question or send a follow-up from the pet. Off by default, since it shares message text between
-an agent and the pet (on this machine only). Turn it on in Settings, Startup and agents, Agent conversations; it takes
+an agent and the pet (on this machine only). Turn it on under **Settings → Agents → Agent conversations**; it takes
 effect at once. The same page registers the Claude Code conversation hooks (restart Claude Code afterwards). While it
 is on, the pet runs the packaged OpenCode bridge, and the Codex bridge off Windows, itself; they need Node 20 or newer on `PATH`. Details:
 [docs/interactions.md](docs/interactions.md) and [ADR 0051](docs/adr/0051-interactions-in-install-packs.md).
@@ -700,7 +709,7 @@ against catalog sizes and SHA-256; failed refreshes retain an offline catalog.
 See [pack sources](docs/pack-sources.md) ([Tiếng Việt](docs/pack-sources.vi.md)) for
 direct URL installation, trust warnings and publishing your own source.
 
-VPet workshop mods can be imported without Python from **Settings → Pet → Import
+VPet workshop mods can be imported without Python from **Settings → Pet → Pack maintenance → Import
 VPet mod…** or `agent-pet import --vpet-mod <folder-or-zip> --id my-pet --terms
 <licence.txt>` (`agent-pet-cli.exe` on Windows). Bring your own mod and licence;
 review the conversion report and accept its terms before installing. Local Steam

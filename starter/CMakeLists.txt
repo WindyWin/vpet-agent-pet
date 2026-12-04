@@ -122,7 +122,7 @@ qt_add_library(pet_ui STATIC
     src/desktop/conversation_text.cpp src/desktop/conversation_bubbles.cpp src/desktop/conversation_panel.cpp src/desktop/conversations.cpp)
 target_include_directories(pet_ui PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(pet_ui PUBLIC Qt6::Widgets pet_sources pet_animation pet_events pet_updates pet_i18n pet_interactions Qt6::Network PRIVATE pet_native)
-qt_add_resources(pet_ui pet_assets PREFIX "/" FILES ${pet_notices})
+qt_add_resources(pet_ui pet_assets PREFIX "/" FILES ${pet_notices} packaging/agent-pet.png)
 add_dependencies(pet_ui pet_artwork)
 # Headless platform services shared by the hook and the pet: POSIX event transport, hook input,
 # detached launch and the QProcess command runner, plus process inspection (/proc on Linux,

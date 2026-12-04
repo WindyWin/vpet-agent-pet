@@ -96,8 +96,7 @@ conversation takes it over; the old one then gets `unknown_conversation`.
 
 ## Desktop
 
-Off by default: no socket is created and no message text is shared until it is turned on in Settings (Startup and
-agents → Agent conversations (Beta)), `agent_conversations` is `true` in the preferences file, or the pet is started with
+Off by default: no socket is created and no message text is shared until it is turned on in Settings (Agents → Agent conversations (Beta)), `agent_conversations` is `true` in the preferences file, or the pet is started with
 `--interactions`. Settings starts and stops the service while the pet runs. `hide_message_previews` (also in
 Settings) makes previews show identity and state only. The same page registers the Claude Code conversation hooks
 (`integration enable --provider claude --interactions`). While the service runs, the pet starts the packaged OpenCode

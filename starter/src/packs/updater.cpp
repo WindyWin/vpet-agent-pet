@@ -125,7 +125,7 @@ void Updater::received(const QString &path) {
         emit changed(); nextPack(); return;
     }
     if (!stage(current_, source_, revision_, path, error)) status(error);
-    else status(tr("Pack update staged. Restart Agent Pet to apply it."));
+    else { status(tr("Pack update staged. Restart Agent Pet to apply it.")); emit staged(); }
     nextPack();
 }
 void Updater::nextPack() {

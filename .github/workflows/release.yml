@@ -132,7 +132,7 @@ jobs:
       && !startsWith(github.head_ref, 'release/') && !(github.ref == 'refs/heads/main'
       && startsWith(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, format('from {0}/release/', github.repository_owner))) }}
     # One universal (arm64 + x86_64) bundle for macOS 11 and newer.
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 20
     defaults:
       run:

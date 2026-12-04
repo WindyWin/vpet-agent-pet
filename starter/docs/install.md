@@ -82,7 +82,7 @@ unavailable. *Recover pet position and input* also shows a hidden pet.
 
 With autostart on, a connected agent's `SessionStart` hook launches the pet when
 none is running, and the new pet shows that session right away. Turn it on in
-**Settings → Startup**, in the installer, or without a display:
+**Settings → General → Startup**, in the installer, or without a display:
 
 ```bash
 agent-pet autostart enable --when-idle hide   # or keep (default) / quit
@@ -105,7 +105,7 @@ after the pet has seen a session.
 ### Start at login
 
 Separately, the pet can start whenever you log in to your desktop, before any
-agent session. It is off by default. Turn it on with **Settings → Startup →
+agent session. It is off by default. Turn it on with **Settings → General → Startup →
 Start Agent Pet at login** or:
 
 ```bash
@@ -135,7 +135,7 @@ new definitions in `/hooks`. The pet reacts to sessions from that point on.
 
 ## Connect OpenCode or Antigravity (experimental)
 
-Use the matching **Settings → Startup and agents** row, or
+Use the matching **Settings → Agents** row, or
 `agent-pet integration enable --provider opencode` / `--provider antigravity`.
 Restart the client. OpenCode installs a managed JavaScript plugin; Antigravity
 adds native hook definitions. See [paths, preview/removal and coverage](integrations.md#opencode-and-antigravity-experimental).
@@ -179,7 +179,7 @@ it.
 
 ## Update notifications and automatic updates
 
-Open **Settings → Updates** or **Updates…** from the pet/tray menu.
+Open **Settings → General → Updates** or **Updates…** from the pet/tray menu.
 Checks run 15 seconds after launch and at most once per day, using published
 stable releases from `WindyWin/vpet-agent-pet` on GitHub. **Check now** checks
 immediately. Turn off **Check automatically once a day** to use manual checks.
@@ -262,7 +262,7 @@ account and HTTPS metadata, without a separate publisher signing key.
 ### Repair an existing installation
 
 For an installation that has accumulated missing, damaged, or inconsistent package
-files, choose **Settings → Updates → Repair installation**. Agent Pet downloads a
+files, choose **Settings → General → Updates → Repair installation**. Agent Pet downloads a
 fresh full package for the running version and verifies its SHA-256 digest. Choose
 **Restart and repair** when ready; settings, integrations, startup preferences and
 saved sessions are preserved. Automatic update preferences never trigger a repair
@@ -358,7 +358,7 @@ macOS 11 or newer, with Qt and the artwork inside
    - Or remove the quarantine flag yourself:
      `xattr -dr com.apple.quarantine "/Applications/Agent Pet.app"`.
 3. The pet appears with an icon in the menu bar and no Dock icon. Right-click the
-   pet → **Settings → Startup and agents** to connect Claude Code or Codex, then
+   pet → **Settings → Agents** to connect Claude Code or Codex, then
    restart the client.
 
 The command-line interface is the same as on Linux, from inside the bundle:
@@ -398,9 +398,11 @@ by running Setup; remove their old folder after reconnecting integrations.
 **Install or upgrade:** run the setup program. It installs for the current user without
 administrator rights into `%LOCALAPPDATA%\Programs\AgentPet` and adds **Agent Pet** to
 the Start menu. Its optional tasks connect Claude Code and Codex, start the pet when you
-sign in, and start it when an agent session starts; a step that fails is reported, and
-can be retried from the pet's **Settings → Startup and agents**. Running a newer setup
-program upgrades in place, closing a running pet; settings and enabled hooks are kept.
+sign in, and start it when an agent session starts. Setup reports each selected task's
+result and records it in its log (`%TEMP%` by default, or the path passed to `/LOG`).
+Retry a failed hook setup in **Settings → Agents** or a failed startup task in
+**Settings → General → Startup**. Running a newer setup program upgrades in place,
+closing a running pet. Settings and enabled hooks are kept.
 The programs are not code-signed yet, so SmartScreen may warn on first run: choose
 **More info → Run anyway**.
 
@@ -430,7 +432,7 @@ classic console window), otherwise the editor or terminal found by process ances
 and herdr are not used on Windows.
 
 **Automatic updates:** release builds installed through Setup support all four update
-modes in **Settings → Updates**, including automatic download and installation.
+modes in **Settings → General → Updates**, including automatic download and installation.
 The app downloads the setup executable from the matching GitHub release and verifies
 its SHA-256 digest again before running it. The helper runs from a private copy outside
 the installation so its own files can be replaced. It waits for the pet to exit, runs
@@ -442,7 +444,10 @@ Windows updates use the full setup program; component downloads and Linux's star
 rollback are unavailable. A failed installation consumes the pending attempt to prevent
 a restart loop and records details in `%APPDATA%\agent-pet\updates\setup.log` and
 `result.txt`. The pet stays stopped if Setup fails or the installed version check fails.
-Run the setup program manually to repair a failed or interrupted upgrade.
+Rerun the matching setup program in the same folder to restore missing or damaged
+package files, even if the main executable is missing. Setup uses the registered
+uninstaller and a remaining Agent Pet executable to identify the installation.
+Repair keeps your existing integrations and startup preferences.
 Temporary helper copies are reclaimed during later updates when no longer running.
 
 **Uninstall:** **Settings → Apps → Installed apps → Agent Pet → Uninstall**. It stops the

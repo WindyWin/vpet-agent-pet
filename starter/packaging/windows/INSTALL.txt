@@ -6,8 +6,10 @@ Install or upgrade for the current user (no administrator rights needed):
     Run agent-pet-VERSION-windows-x86_64-setup.exe. It installs to
     %LOCALAPPDATA%\Programs\AgentPet, adds "Agent Pet" to the Start menu and
     can connect Claude Code and Codex, start the pet when you sign in, or
-    start it when an agent session starts. Running a newer setup upgrades in
-    place; settings and enabled hooks are kept. The setup closes a running pet.
+    start it when an agent session starts. Setup reports the result of each
+    selected task and records it in its log (%TEMP% by default). Running a
+    newer setup upgrades in place and closes a running pet. Settings and
+    enabled hooks are kept.
 
     This build is not code-signed, so Windows SmartScreen may warn on first
     run: choose "More info" > "Run anyway".
@@ -22,8 +24,9 @@ from the installation folder:
     agent-pet-cli.exe integration enable --provider claude
     agent-pet-cli.exe autostart enable --when-idle hide
 
-Use --provider codex for Codex, or right-click the pet > Settings > Startup and
-agents. Restart the agent client and submit a new prompt to see the pet react.
+Use --provider codex for Codex, or right-click the pet and choose Settings >
+Agents. For startup tasks, use Settings > General > Startup. Restart the agent
+client and submit a new prompt to see the pet react.
 Claude Code hooks need Claude Code 2.1.139 or newer; trust Codex's hooks in
 Codex /hooks.
 
@@ -36,7 +39,10 @@ Installed release builds check for updates daily and can download and run the
 verified setup program automatically (Settings > Updates). The pet saves its
 sessions and restarts; hooks and startup preferences are kept. Portable copies
 announce updates for manual installation. Failed setup upgrades are reported in
-%APPDATA%\agent-pet\updates\setup.log; run the setup program manually to repair.
+%APPDATA%\agent-pet\updates\setup.log. To repair, rerun the matching setup program
+in the same folder. Setup can restore the main executable if the registered
+uninstaller and another Agent Pet executable are present. Repair keeps hooks
+and startup preferences.
 Windows updates do not offer automatic rollback.
 
 Remove: Settings > Apps > Installed apps > Agent Pet > Uninstall. It removes

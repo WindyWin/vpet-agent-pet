@@ -23,6 +23,7 @@
 
 namespace pet {
 namespace updates { class Controller; }
+struct PackChange;
 class PetWindow : public QWidget {
     Q_OBJECT
 public:
@@ -65,6 +66,8 @@ public:
     bool hideMessagePreviews() const { return hideMessagePreviews_; }
     bool recapEnabled() const { return recapEnabled_; }
     QString recapPath() const; // recap.json beside the preferences; empty when nothing is persisted.
+    bool clockInReminderDue(QDate day) const { return clockInReminder_ && clockInHandledOn_ != day; }
+    void finishClockInReminder(QDate day);
     void showTrayMessage(const QString &title, const QString &text); // For a hidden pet's notes.
     // Petting, throwing and hiding at a screen edge; persisted. Off, the pet only drags.
     void setTouchEnabled(bool enabled);
@@ -103,28 +106,35 @@ public:
     void recover();
     void setOnTop(bool enabled);
     // Interface language: "auto", "en" or "vi"; persisted. Applies at once: the menu, tray and open
-    // bubbles relabel themselves and an open settings dialog reopens on the same tab.
+    // bubbles relabel themselves and an open settings dialog reopens on the same page.
     void setLanguage(const QString &language);
     QString language() const { return language_; }
     // The pet shown from the next start, by id; persisted. The running pet never changes. False when the choice
     // could not be saved, in which case it is not kept.
     void migrateLegacyPet();
     bool setPet(const QString &id);
-    // A choice made in Settings: saved, then the pet restarts by itself to show it (restart.h).
-    void choosePet(const QString &id);
+    // A choice made in Settings: saved, and recorded as waiting for a restart unless it is the running pet (restart.h).
+    bool choosePet(const QString &id);
     QString pet() const { return pet_; }
     // The plugin packs loaded from the next start, by id; persisted. The running pet keeps what it loaded.
-    void setPlugins(const QStringList &ids);
+    bool setPlugins(const QStringList &ids);
     QStringList plugins() const { return plugins_; }
     // Downloads pets that are not bundled for Settings' picker; made on first use. It outlives the dialog, and a
     // completed download becomes the choice for the next start.
     void showSettings();
+    void showSettingsTab(int tab); // Open the requested Settings page after a restart.
     void setUpdates(updates::Controller *controller);
     void showPreview();
     void requestQuit();
     // Quits so that main relaunches the pet; sessions and settings are already saved.
     void requestRestart();
     bool restarting() const { return restarting_; }
+    // What the relaunched pet is started with: Settings on the tab it was showing, and the reasons it restarted for.
+    QStringList relaunchArguments() const;
+    // What the pet says once a restart has applied `reasons` (restart.h); empty for nothing to say.
+    QString restartedNote(int reasons) const;
+    // What Settings says is waiting for a restart; empty for nothing.
+    QString pendingRestartText(int reasons) const;
     void constrainPosition();
     bool savePreferences();
     // Unresolved observed requests; independent of whether their alerts were dismissed.
@@ -194,6 +204,10 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
 private:
     void packRemoved(const QString &kind, const QString &id);
+    // After an import or a removal: offers to use the new pet or plugin, or to restart for a pack in use, at once.
+    void offerPack(QWidget *parent, const PackChange &change);
+    void pluginsChosen(); // Records whether the plugin choice differs from what this run loaded.
+    void promptRestart(); // Settings closed with changes waiting: asks once whether to restart for them.
     void beginQuit(const QString &remark = {});
     void endDrag(bool released = false);
     void land();
@@ -208,6 +222,7 @@ private:
     void refreshStartup();
     bool writePreferences(const std::function<void(Preferences &)> &change);
     void updateTrayIcon();
+    void refreshSnoozeMenu();
     void retranslate(); // Every label set once rather than built on demand.
     void showAbout();
     void watchScreen(QScreen *screen);
@@ -230,6 +245,9 @@ private:
     QTimer recoveryTimer_, dragTimer_, saveTimer_, flightTimer_, walkTimer_, quitTimer_;
     QVariantAnimation slide_; // Eases a let-go pet to its hiding place before the hide plays, or a climber on and off its wall.
     QPointer<QDialog> settingsDialog_, previewDialog_, aboutDialog_;
+    QStringList startPlugins_; // The plugin choice this run loaded.
+    int settingsTab_ = -1;     // The Settings page to reopen after a restart; -1 for none.
+    int declinedRestart_ = 0;  // The reasons whose restart was put off; Settings asks again only for new ones.
     QAction *clickAction_ = nullptr, *onTopAction_ = nullptr, *muteAction_ = nullptr, *showAction_ = nullptr;
     QAction *resumeAction_ = nullptr, *turnSnoozeAction_ = nullptr, *tomorrowSnoozeAction_ = nullptr;
     QVector<QAction *> snoozeActions_; // One per Snooze::minuteChoices.
@@ -266,6 +284,8 @@ private:
     bool snoozeShown_ = false, fallbackDrag_ = false, dragging_ = false, clickThrough_ = false, touchEnabled_ = true, wanderEnabled_ = true, recapEnabled_ = true;
     bool agentConversations_ = false, hideMessagePreviews_ = false;
     bool bedtimeAnimations_ = true;
+    bool clockInReminder_ = false;
+    QDate clockInHandledOn_;
     bool persist_ = true, ready_ = false, quitting_ = false, restarting_ = false, muted_ = false, sound_ = false, autostart_ = false;
     int attention_ = 0, bubbles_ = Preferences::RequestsAndErrors;
     QPoint pressPointer_;

@@ -1,5 +1,6 @@
 #pragma once
 #include "sessions/presence.h"
+#include <QDate>
 #include <QPoint>
 #include <QRect>
 #include <QSize>
@@ -20,6 +21,7 @@ struct ReminderSchedule {
 };
 struct Preferences {
     static constexpr int defaultSize = 160;
+    static constexpr int minSize = 80, maxSize = 320; // Window side in pixels; the settings step is 20.
     static constexpr int recoveryMs = 15000;
     int size = defaultSize;
     QPoint position;
@@ -50,6 +52,8 @@ struct Preferences {
     int eyeMinutes = 20, waterMinutes = 60, movementMinutes = 60;
     ReminderSchedule reminderSchedule; // Local clock times; reminders fire at most once a day.
     bool recap = true; // Adds today's recap to the go-home reminder.
+    bool clockInReminder = false;
+    QDate clockInHandledOn;
     // Interface language: "auto" (the system's), "en" or "vi". An unknown value, perhaps from a newer
     // version, reads as "auto" instead of invalidating the file.
     QString language = "auto";
