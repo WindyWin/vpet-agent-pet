@@ -68,6 +68,7 @@ private:
     void refreshAlerts();
     void withdrawReminders(qint64 now);
     void remind();
+    void remindClockIn();
     void remindWellness(qint64 now);
     void syncBehavior(qint64 now); // What the monitor knows that decides when a reminder may show.
     void outcome(const behavior::Intent &intent, behavior::Outcome outcome);
@@ -100,12 +101,14 @@ private:
     QTimer timer_, rest_, recapTimer_;
     Nudges nudges_;
     QString reminder_, sessionPath_;
+    QDate clockInDay_;
     QString restKind_; // "eyes" or "movement" while counting down.
     QPoint lastPointer_;
     int restLeft_ = 0;
     qint64 lastTurnMs_ = 0; // How long the latest finished turn ran, for a long-turn celebration.
     qint64 now_ = 0; // The time of the latest event or update, for what the runtime's outcomes change.
     quint64 heard_ = 0;
+    bool clockInAtStartup_ = true; // On later days, wait for activity if the pet was left running.
     bool observed_ = false, active_ = true;
 };
 }

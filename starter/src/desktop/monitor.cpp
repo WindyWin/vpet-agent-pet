@@ -61,11 +61,13 @@ QString Monitor::bedtimeNote() { return Pet::tr("It's late, bro. Wrap it up and 
 static bool urgent(const QString &cue) { return cue == "attention" || cue == "exhausted" || cue == "error"; }
 // How long a due reminder may wait for calm before it is asked for again.
 static constexpr qint64 reminderWaitMs = 10 * 60 * 1000;
+static const QString clockInReminder = QStringLiteral("clock-in");
 static const char *const wellnessReminders[] = {"eyes", "water", "movement"};
 static const char *const clockReminders[] = {"monday", "lunch", "leave-work", "sleep"};
 // These ask to be confirmed: Done, Later or Skip today, and come back when ignored. Monday blues and bedtime are only said.
 bool Monitor::confirmable(const QString &reminder) const {
-    return reminder == "eyes" || reminder == "water" || reminder == "movement" || reminder == "lunch" || reminder == "leave-work";
+    return reminder == "eyes" || reminder == "water" || reminder == "movement" || reminder == "lunch"
+        || reminder == "leave-work" || reminder == clockInReminder;
 }
 // Subagents fold into their parent, as in the running-sessions list.
 static int topLevelSessions(const Sessions &sessions) {
@@ -152,8 +154,16 @@ bool Monitor::react(const QString &trigger, qint64 stamp, qint64 now) {
 void Monitor::update(qint64 now) {
     if (!active_) return;
     now_ = now;
+    const auto local = window_.eggs().now();
+    const auto day = local.date();
+    if (clockInDay_.isValid() && clockInDay_ != day) clockInAtStartup_ = false;
+    if (clockInDay_ != day || !window_.clockInReminderDue(day)) {
+        if (reminder_ == clockInReminder) dropReminder();
+        nudges_.forget(clockInReminder);
+    }
+    clockInDay_ = day;
     const bool bedtime = window_.bedtimeAnimations()
-        && window_.eggs().reminderSchedule().bedtimeAt(window_.eggs().now().time());
+        && window_.eggs().reminderSchedule().bedtimeAt(local.time());
     window_.player().setBedtime(bedtime);
     if (!bedtime) window_.stage().runtime().withdraw("bedtime", "nap");
     sessions_.expire(now);
@@ -168,7 +178,8 @@ void Monitor::update(qint64 now) {
     // A locked screen is a break: both timers start over, nothing counts until it is unlocked, and a
     // reminder or countdown on screen goes away. The pointer is followed, so a move behind the lock does
     // not count as the user coming back.
-    if (locked && locked()) {
+    const bool screenLocked = locked && locked();
+    if (screenLocked) {
         window_.wellness().reset(); dropReminder();
         if (pointer) lastPointer_ = pointer();
     }
@@ -191,6 +202,7 @@ void Monitor::update(qint64 now) {
         note_.hide(); stopRest();
     }
     runtime.tick();
+    if (!screenLocked) remindClockIn();
     remind();
     remindWellness(now);
     // With no sessions, allow a nighttime rest after the arrival has finished. A daytime pet keeps
@@ -295,6 +307,7 @@ void Monitor::remindWellness(qint64 now) {
 void Monitor::ask(const QString &reminder) {
     const bool wellness = reminder == "eyes" || reminder == "water" || reminder == "movement";
     auto text = wellness ? Wellness::note(reminder) : EasterEggs::reminderNote(reminder, window_.eggs().now().time());
+    if (reminder == clockInReminder) text = Pet::tr("Have you clocked in today?");
     QString details;
     const auto today = recap_.day(QDate::currentDate());
     if (reminder == "leave-work" && window_.recapEnabled() && today.turns) {
@@ -303,12 +316,15 @@ void Monitor::ask(const QString &reminder) {
     reminder_ = reminder;
     note_.ask(text, window_.figure(), window_.screenAreas(), details, int(Nudges::askMs),
               reminder == "movement" ? Pet::tr("Start break") : QString());
+    if (reminder == clockInReminder)
+        window_.stage().update([](behavior::Context &context) { context.speaking = true; });
 }
 // A reminder is given when it was answered, skipped, or asked as often as it will be: its interval starts over, or the
 // clock reminder is done for today.
 void Monitor::give(const QString &reminder) {
     nudges_.forget(reminder);
     if (reminder == "eyes" || reminder == "water" || reminder == "movement") window_.wellness().given(reminder, now_);
+    else if (reminder == clockInReminder) window_.finishClockInReminder(clockInDay_);
     else window_.eggs().reminded(reminder);
 }
 // The reminder on screen went away without an answer. Ignored ones come back, until they have been asked enough.
@@ -395,6 +411,14 @@ void Monitor::showRecap() {
     // A hidden pet has no bubble to speak from; the tray says it instead.
     if (window_.petHidden()) window_.showTrayMessage(Pet::tr("Today's recap"), Recap::breakdown(today));
     else say(Recap::summary(today), today.turns ? Recap::breakdown(today) : QString());
+}
+void Monitor::remindClockIn() {
+    if (!window_.clockInReminderDue(clockInDay_) || nudges_.held(clockInReminder, now_)) return;
+    using namespace behavior;
+    // The monitor retries on its next tick, after checking the lock and local date again.
+    Intent intent{"clock", clockInReminder, {}, Policy::Reminder};
+    intent.requiresPresence = !clockInAtStartup_;
+    window_.stage().runtime().submit(intent);
 }
 // Monday blues, lunch, the go-home nudge and bedtime: said once each day when calm, and kept for later while the pet is
 // hidden or the user is away.

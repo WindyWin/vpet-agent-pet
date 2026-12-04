@@ -2813,6 +2813,84 @@ private slots:
         // Without persistence there is no recap file.
         QVERIFY(pet::PetWindow(nullptr, path, false).recapPath().isEmpty());
     }
+    void dailyClockInReminder() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("preferences.json");
+        QDateTime local(QDate(2026, 10, 9), QTime(9, 0));
+        const auto today = local.date();
+        const auto clickAnswer = [](pet::NoteBubble &note, const QString &label) {
+            for (auto *button : note.findChildren<QPushButton *>()) {
+                if (button->text() == label) { QTest::mouseClick(button, Qt::LeftButton); return true; }
+            }
+            return false;
+        };
+        {
+            pet::PetWindow window(nullptr, path);
+            window.show();
+            window.eggs().setClock([&] { return local; });
+            window.setEasterEggsEnabled(false);
+            pet::Monitor monitor(window);
+            monitor.pointer = {};
+            bool locked = true;
+            monitor.locked = [&] { return locked; };
+            const auto tick = [&] { monitor.update(local.toMSecsSinceEpoch()); };
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+
+            window.showSettings();
+            auto *setting = window.findChild<QCheckBox *>("clockInReminder");
+            QVERIFY(setting && !setting->isChecked());
+            auto *navigation = window.findChild<QListWidget *>("settingsNavigation");
+            QVERIFY(navigation && !setting->isVisible());
+            navigation->setCurrentRow(1);
+            QVERIFY(setting->isVisible());
+            setting->setChecked(true);
+            QVERIFY(pet::PreferencesStore(path).load().clockInReminder);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+            locked = false;
+            window.setMuted(true);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+            window.setMuted(false);
+            tick();
+            QVERIFY(monitor.note().isVisible());
+            QCOMPARE(monitor.note().text(), QString("Have you clocked in today?"));
+            QVERIFY(clickAnswer(monitor.note(), "Later"));
+            local = local.addMSecs(pet::Nudges::laterMs - 1);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+            local = local.addMSecs(1);
+            tick();
+            QVERIFY(monitor.note().isVisible());
+            QVERIFY(clickAnswer(monitor.note(), "Done"));
+            QCOMPARE(pet::PreferencesStore(path).load().clockInHandledOn, today);
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+        }
+        {
+            pet::PetWindow window(nullptr, path);
+            window.show();
+            window.eggs().setClock([&] { return local; });
+            pet::Monitor monitor(window);
+            monitor.pointer = {};
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(!monitor.note().isVisible());
+
+            // An app left open overnight asks when the user returns, including on weekends.
+            local = local.addDays(1);
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(!monitor.note().isVisible());
+            window.wellness().activity(local.toMSecsSinceEpoch());
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(monitor.note().isVisible());
+            QVERIFY(clickAnswer(monitor.note(), "Skip today"));
+            QCOMPARE(pet::PreferencesStore(path).load().clockInHandledOn, local.date());
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(!monitor.note().isVisible());
+        }
+    }
     void configurableClockReminders() {
         QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
         {

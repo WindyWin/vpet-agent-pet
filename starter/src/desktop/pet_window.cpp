@@ -96,6 +96,7 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     mood_.setSetting(MoodSetting(qBound(0, preferences.mood, 2))); mood_.setTurns(preferences.turns);
     connect(&mood_, &Mood::counted, this, [this] { if (ready_) saveTimer_.start(); });
     touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; recapEnabled_ = preferences.recap;
+    clockInReminder_ = preferences.clockInReminder; clockInHandledOn_ = preferences.clockInHandledOn;
     agentConversations_ = preferences.agentConversations; hideMessagePreviews_ = preferences.hideMessagePreviews;
     ambient_.setMoveGate([this](const Move &move) { return canWander(move); });
     eggs_.setReminderSchedule(preferences.reminderSchedule);
@@ -514,6 +515,10 @@ void PetWindow::setHideMessagePreviews(bool hide) {
     emit hideMessagePreviewsChanged(hide);
 }
 QString PetWindow::recapPath() const { return persist_ ? QFileInfo(store_.path()).absolutePath() + "/recap.json" : QString(); }
+void PetWindow::finishClockInReminder(QDate day) {
+    clockInHandledOn_ = day;
+    savePreferences();
+}
 void PetWindow::showTrayMessage(const QString &title, const QString &text) {
     if (tray_.isVisible()) tray_.showMessage(title, text, QSystemTrayIcon::NoIcon);
 }
@@ -711,6 +716,7 @@ bool PetWindow::writePreferences(const std::function<void(Preferences &)> &chang
     preferences.movementMinutes = wellness_.movementMinutes();
     preferences.reminderSchedule = eggs_.reminderSchedule();
     preferences.recap = recapEnabled_;
+    preferences.clockInReminder = clockInReminder_; preferences.clockInHandledOn = clockInHandledOn_;
     change(preferences);
     autostart_ = preferences.autostart; presence_.setPolicy(preferences.whenIdle);
     return store_.save(preferences);

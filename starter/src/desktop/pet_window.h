@@ -65,6 +65,8 @@ public:
     bool hideMessagePreviews() const { return hideMessagePreviews_; }
     bool recapEnabled() const { return recapEnabled_; }
     QString recapPath() const; // recap.json beside the preferences; empty when nothing is persisted.
+    bool clockInReminderDue(QDate day) const { return clockInReminder_ && clockInHandledOn_ != day; }
+    void finishClockInReminder(QDate day);
     void showTrayMessage(const QString &title, const QString &text); // For a hidden pet's notes.
     // Petting, throwing and hiding at a screen edge; persisted. Off, the pet only drags.
     void setTouchEnabled(bool enabled);
@@ -266,6 +268,8 @@ private:
     bool snoozeShown_ = false, fallbackDrag_ = false, dragging_ = false, clickThrough_ = false, touchEnabled_ = true, wanderEnabled_ = true, recapEnabled_ = true;
     bool agentConversations_ = false, hideMessagePreviews_ = false;
     bool bedtimeAnimations_ = true;
+    bool clockInReminder_ = false;
+    QDate clockInHandledOn_;
     bool persist_ = true, ready_ = false, quitting_ = false, restarting_ = false, muted_ = false, sound_ = false, autostart_ = false;
     int attention_ = 0, bubbles_ = Preferences::RequestsAndErrors;
     QPoint pressPointer_;

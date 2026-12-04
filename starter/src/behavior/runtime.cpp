@@ -44,7 +44,8 @@ Runtime::Gate Runtime::gate(const Intent &intent) const {
     case Policy::Surprise:
         return !c.visible || c.handled || urgent() ? Gate::Never : Gate::Now;
     case Policy::Reminder:
-        return c.present && c.visible && !c.muted && !c.speaking && c.attention == 0 && !c.handled && !c.moving && !urgent()
+        return (!intent.requiresPresence || c.present) && c.visible && !c.muted && !c.speaking
+            && c.attention == 0 && !c.handled && !c.moving && !urgent()
             ? Gate::Now : Gate::Wait;
     case Policy::Celebration:
         if (!c.visible || urgent()) return Gate::Never;
