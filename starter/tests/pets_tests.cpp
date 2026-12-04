@@ -810,7 +810,7 @@ private slots:
             pet::PetWindow window(nullptr, path);
             const auto prompts = [&window] {
                 QList<QMessageBox *> found;
-                for (auto *box : window.findChildren<QMessageBox *>()) if (box->windowTitle() == "Restart Agent Pet?") found << box;
+                for (auto *box : window.findChildren<QMessageBox *>("restartPrompt")) if (box->isVisible()) found << box;
                 return found;
             };
             window.showSettings(); QPointer<QDialog> settings = window.findChild<QDialog *>();
@@ -839,19 +839,19 @@ private slots:
         {
             pet::PetWindow window(nullptr, path);
             const auto offer = [&window]() -> QMessageBox * {
-                for (auto *box : window.findChildren<QMessageBox *>()) if (box->isVisible()) return box;
+                for (auto *box : window.findChildren<QMessageBox *>("packOffer")) if (box->isVisible()) return box;
                 return nullptr;
             };
             pet::packChanged(&window, {"pet", "mini", "Mini", {}, false, false});
             QCOMPARE(pet::restart::pending(), int(pet::restart::Packs));
-            QTRY_VERIFY(offer()); QCOMPARE(offer()->windowTitle(), QString("Pet installed"));
+            QTRY_VERIFY(offer()); QCOMPARE(offer()->text(), QString("Mini is installed."));
             QCOMPARE(offer()->buttons().first()->text(), QString("Use Mini now"));
             offer()->buttons().first()->click();
             QCOMPARE(window.pet(), QString("mini")); QCOMPARE(restarts, 1);
             QCOMPARE(pet::restart::pending(), int(pet::restart::Pet | pet::restart::Packs));
             // A new plugin for the running pet is offered on; turning it on saves it and restarts.
             pet::packChanged(&window, {"plugin", "bow", "Bow", pet::PetLibrary::shared().active(), false, false});
-            QTRY_VERIFY(offer()); QCOMPARE(offer()->windowTitle(), QString("Plugin installed"));
+            QTRY_VERIFY(offer()); QCOMPARE(offer()->text(), QString("Bow is installed."));
             QCOMPARE(offer()->buttons().first()->text(), QString("Turn on now"));
             offer()->buttons().first()->click();
             QVERIFY(window.plugins().contains("bow")); QCOMPARE(restarts, 2);

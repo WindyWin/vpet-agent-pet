@@ -745,6 +745,8 @@ void PetWindow::promptRestart() {
     const int reasons = restart::pending();
     if (quitting_ || !restart::available() || !(reasons & ~declinedRestart_)) return;
     auto *box = new QMessageBox(QMessageBox::Question, tr("Restart Agent Pet?"), pendingRestartText(reasons), QMessageBox::NoButton, this);
+    // macOS ignores a message box's title, so the text says everything and tests find it by name.
+    box->setObjectName("restartPrompt");
     box->setAttribute(Qt::WA_DeleteOnClose); box->setTextFormat(Qt::PlainText);
     box->setInformativeText(tr("Restart now to apply these changes, or later: they apply the next time Agent Pet starts."));
     auto *now = box->addButton(tr("Restart now"), QMessageBox::AcceptRole);
@@ -761,6 +763,7 @@ void PetWindow::offerPack(QWidget *parent, const PackChange &change) {
     const bool available = restart::available();
     const auto name = change.name.isEmpty() ? change.id : change.name;
     auto *box = new QMessageBox(parent ? parent : this);
+    box->setObjectName("packOffer"); // macOS ignores the title set below.
     box->setAttribute(Qt::WA_DeleteOnClose); box->setTextFormat(Qt::PlainText); box->setIcon(QMessageBox::Question);
     std::function<void()> accept;
     QString acceptText;
