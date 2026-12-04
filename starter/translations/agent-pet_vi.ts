@@ -568,10 +568,6 @@ Nguồn: %6</translation>
         <translation>Thay đổi gói đã được xếp hàng. Khởi động lại Agent Pet để áp dụng.</translation>
     </message>
     <message>
-        <source>Pack change queued. Agent Pet will restart to apply it.</source>
-        <translation>Đã xếp hàng thay đổi gói. Agent Pet sẽ tự khởi động lại để áp dụng.</translation>
-    </message>
-    <message>
         <source>Browse pack sources…</source>
         <translation>Duyệt nguồn gói…</translation>
     </message>
@@ -604,8 +600,16 @@ Nguồn: %6</translation>
         <translation>Gỡ gói</translation>
     </message>
     <message>
-        <source>Remove %1 on the next start? Removing the selected pet switches to VPet.</source>
-        <translation>Gỡ %1 ở lần khởi động tiếp theo? Gỡ thú cưng đang chọn sẽ chuyển sang VPet.</translation>
+        <source>Remove %1? It is removed when Agent Pet restarts. Removing the selected pet switches to VPet.</source>
+        <translation>Gỡ %1? Gói sẽ được gỡ khi Agent Pet khởi động lại. Gỡ thú cưng đang chọn sẽ chuyển sang VPet.</translation>
+    </message>
+    <message>
+        <source>Installed pack</source>
+        <translation>Gói đã cài</translation>
+    </message>
+    <message>
+        <source>Pack maintenance</source>
+        <translation>Quản lý gói</translation>
     </message>
 </context>
 <context>
@@ -712,6 +716,10 @@ Nguồn: %6</translation>
     <message>
         <source>It&apos;s late, bro. Wrap it up and get some sleep?</source>
         <translation>Khuya rồi đấy. Làm nốt rồi ngủ đi, nghe chưa?</translation>
+    </message>
+    <message>
+        <source>Have you clocked in today?</source>
+        <translation>Bạn đã chấm công hôm nay chưa?</translation>
     </message>
     <message>
         <source>Start break</source>
@@ -1248,12 +1256,12 @@ Nguồn: %6</translation>
         <translation>Nhân vật</translation>
     </message>
     <message>
-        <source>by %1</source>
-        <translation>của %1</translation>
+        <source>%1 appears after Agent Pet restarts.</source>
+        <translation>%1 sẽ xuất hiện sau khi Agent Pet khởi động lại.</translation>
     </message>
     <message>
-        <source>%1 will appear the next time Agent Pet starts.</source>
-        <translation>%1 sẽ xuất hiện khi bạn khởi động lại Agent Pet.</translation>
+        <source>by %1</source>
+        <translation>của %1</translation>
     </message>
     <message>
         <source>Pet %1 is unavailable: %2. Using %3 for this run.</source>
@@ -1262,10 +1270,6 @@ Nguồn: %6</translation>
     <message>
         <source>The pet is not installed.</source>
         <translation>Thú cưng chưa được cài đặt.</translation>
-    </message>
-    <message>
-        <source>Restarting Agent Pet to show %1…</source>
-        <translation>Đang khởi động lại Agent Pet để hiện %1…</translation>
     </message>
     <message>
         <source>Local</source>
@@ -1283,6 +1287,10 @@ Nguồn: %6</translation>
         <source>✓ %1</source>
         <extracomment>A pet tile&apos;s label; %1 = the pet&apos;s name. Marks the chosen pet.</extracomment>
         <translation>✓ %1</translation>
+    </message>
+    <message>
+        <source>Could not save the pet choice. Check the settings file and try again.</source>
+        <translation>Không thể lưu lựa chọn thú cưng. Hãy kiểm tra tệp cài đặt rồi thử lại.</translation>
     </message>
 </context>
 <context>
@@ -1507,18 +1515,6 @@ Nhấp chuột phải để mở menu</translation>
         <translation>Phát â&amp;m thanh khi có thông báo mới</translation>
     </message>
     <message>
-        <source>Only when a session needs me</source>
-        <translation>Chỉ khi có phiên cần bạn phản hồi</translation>
-    </message>
-    <message>
-        <source>When a session needs me or a tool fails</source>
-        <translation>Khi có phiên cần bạn phản hồi hoặc công cụ gặp lỗi</translation>
-    </message>
-    <message>
-        <source>Also when a turn finishes</source>
-        <translation>Cả khi một lượt hoàn thành</translation>
-    </message>
-    <message>
         <source>Show alert bubbles</source>
         <translation>Hiển thị bong bóng thông báo</translation>
     </message>
@@ -1531,38 +1527,14 @@ Nhấp chuột phải để mở menu</translation>
         <translation>Thú cưng</translation>
     </message>
     <message>
-        <source>&amp;Character</source>
-        <translation>&amp;Nhân vật</translation>
-    </message>
-    <message>
         <source>Open pets &amp;folder</source>
         <translation>Mở &amp;thư mục thú cưng</translation>
-    </message>
-    <message>
-        <source>Off (no fidgets or alternate idle loops)</source>
-        <translation>Tắt (không thêm động tác hay thay đổi hoạt ảnh khi rảnh)</translation>
-    </message>
-    <message>
-        <source>Subtle (a fidget about once a minute)</source>
-        <translation>Nhẹ nhàng (khoảng một động tác nhỏ mỗi phút)</translation>
-    </message>
-    <message>
-        <source>Subtle (pet&apos;s ordered idle routine)</source>
-        <translation>Nhẹ nhàng (chuỗi hoạt ảnh khi rảnh của thú cưng)</translation>
-    </message>
-    <message>
-        <source>Lively (pet&apos;s ordered idle routine)</source>
-        <translation>Sinh động (chuỗi hoạt ảnh khi rảnh của thú cưng)</translation>
     </message>
     <message>
         <source>This pet follows its ordered idle routine at the same pace in Subtle and Lively.
 It sleeps after about ten quiet minutes. Agent activity restarts the routine.</source>
         <translation>Thú cưng này phát chuỗi hoạt ảnh khi rảnh với cùng nhịp độ ở chế độ Nhẹ nhàng và Sinh động.
 Thú cưng ngủ sau khoảng mười phút yên tĩnh. Khi tác nhân hoạt động, chuỗi sẽ bắt đầu lại.</translation>
-    </message>
-    <message>
-        <source>Lively (a fidget every 15–25 seconds)</source>
-        <translation>Sinh động (một động tác nhỏ mỗi 15–25 giây)</translation>
     </message>
     <message>
         <source>Cannot save the pet choice</source>
@@ -1585,18 +1557,6 @@ và ngủ gật sau khoảng mười phút yên tĩnh. Những hành vi này d�
     <message>
         <source>&amp;Idle animation</source>
         <translation>&amp;Hoạt ảnh khi rảnh</translation>
-    </message>
-    <message>
-        <source>Classic (one loop per activity, as before)</source>
-        <translation>Cổ điển (mỗi hoạt động lặp một hoạt ảnh, như trước)</translation>
-    </message>
-    <message>
-        <source>Subtle (calm variations; stays at the desk for short thinking pauses)</source>
-        <translation>Nhẹ nhàng (động tác nhẹ; vẫn ngồi tại bàn khi chỉ suy nghĩ một lúc)</translation>
-    </message>
-    <message>
-        <source>Playful (also pen spinning and small reactions)</source>
-        <translation>Tinh nghịch (thêm xoay bút và những phản ứng nhỏ)</translation>
     </message>
     <message>
         <source>Active animation</source>
@@ -1635,22 +1595,6 @@ Hoạt ảnh khi rảnh, nên chọn Tắt ở trên cũng giữ thú cưng đ�
 Khi tắt Đi dạo, thú cưng ở yên nơi bạn đặt.</translation>
     </message>
     <message>
-        <source>&amp;Wander</source>
-        <translation>Đi &amp;dạo</translation>
-    </message>
-    <message>
-        <source>Off (always neutral)</source>
-        <translation>Tắt (luôn bình thường)</translation>
-    </message>
-    <message>
-        <source>Cheerful only (happy after a run of finished turns)</source>
-        <translation>Chỉ vui vẻ (vui sau nhiều lượt hoàn thành liên tiếp)</translation>
-    </message>
-    <message>
-        <source>Full (also droopy after repeated tool errors)</source>
-        <translation>Đầy đủ (thêm ủ rũ sau nhiều lỗi công cụ liên tiếp)</translation>
-    </message>
-    <message>
         <source>Mood</source>
         <translation>Tâm trạng</translation>
     </message>
@@ -1681,10 +1625,6 @@ thú cưng sẽ rơi xuống đáy màn hình. Khi rảnh, nếu bị đẩy qua
 trốn ở đó cho đến khi agent cần chú ý. Khi tắt, bạn chỉ có thể kéo thú cưng để di chuyển.</translation>
     </message>
     <message>
-        <source>&amp;Touch</source>
-        <translation>&amp;Chạm</translation>
-    </message>
-    <message>
         <source>Special days, late nights and surprises</source>
         <translation>Ngày đặc biệt, đêm khuya và bất ngờ</translation>
     </message>
@@ -1699,10 +1639,6 @@ and a startled jump when an agent runs a destructive command. Some are left to b
         <translation>Những bất ngờ nhỏ: lời chào vào ngày 20 tháng 5 và sinh nhật bạn, ngáp nhiều hơn lúc khuya,
 nhảy múa khi hoàn thành lượt vào tối thứ Sáu, ăn mừng tưng bừng hơn sau một lượt rất dài
 và giật mình khi agent chạy lệnh nguy hiểm. Còn vài bất ngờ để bạn tự khám phá.</translation>
-    </message>
-    <message>
-        <source>&amp;Easter eggs</source>
-        <translation>Điều &amp;bất ngờ</translation>
     </message>
     <message>
         <source>Celebrate on</source>
@@ -1749,24 +1685,8 @@ dự án, lỗi, yêu cầu phê duyệt phải chờ và lượt dài nhất. C
 Bạn có thể xem Tổng kết hôm nay trong menu bất cứ lúc nào.</translation>
     </message>
     <message>
-        <source>Re&amp;cap</source>
-        <translation>Tổn&amp;g kết</translation>
-    </message>
-    <message>
-        <source>Startup and agents</source>
-        <translation>Khởi động và agent</translation>
-    </message>
-    <message>
-        <source>Preferences are saved automatically. Closing this window keeps monitoring; Quit stops it.</source>
-        <translation>Cài đặt được lưu tự động. Ứng dụng vẫn theo dõi các phiên khi bạn đóng cửa sổ này; chọn Thoát để dừng ứng dụng.</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Đóng</translation>
-    </message>
-    <message>
-        <source>&amp;Quit Agent Pet</source>
-        <translation>&amp;Thoát Agent Pet</translation>
     </message>
     <message>
         <source>Reminders</source>
@@ -1851,6 +1771,187 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
     <message>
         <source>Cannot change start at login: %1</source>
         <translation>Không thể thay đổi tùy chọn khởi động khi đăng nhập: %1</translation>
+    </message>
+    <message>
+        <source>Remind me to &amp;clock in daily</source>
+        <translation>Nhắc &amp;chấm công hằng ngày</translation>
+    </message>
+    <message>
+        <source>Now showing %1.</source>
+        <translation>Đang hiển thị %1.</translation>
+    </message>
+    <message>
+        <source>Plugin changes applied.</source>
+        <translation>Đã áp dụng thay đổi plugin.</translation>
+    </message>
+    <message>
+        <source>Pack changes applied.</source>
+        <translation>Đã áp dụng thay đổi gói.</translation>
+    </message>
+    <message>
+        <source>the chosen pet (%1)</source>
+        <translation>thú cưng đã chọn (%1)</translation>
+    </message>
+    <message>
+        <source>plugin changes</source>
+        <translation>thay đổi plugin</translation>
+    </message>
+    <message>
+        <source>installed, updated or removed packs</source>
+        <translation>gói đã cài, cập nhật hoặc gỡ</translation>
+    </message>
+    <message>
+        <source>Waiting for a restart: %1.</source>
+        <extracomment>%1 = a comma-separated list such as &quot;plugin changes, installed, updated or removed packs&quot;.</extracomment>
+        <translation>Đang chờ khởi động lại: %1.</translation>
+    </message>
+    <message>
+        <source>Restart Agent Pet to apply: %1.</source>
+        <translation>Khởi động lại Agent Pet để áp dụng: %1.</translation>
+    </message>
+    <message>
+        <source>Restart Agent Pet?</source>
+        <translation>Khởi động lại Agent Pet?</translation>
+    </message>
+    <message>
+        <source>Restart now to apply these changes, or later: they apply the next time Agent Pet starts.</source>
+        <translation>Khởi động lại ngay để áp dụng các thay đổi này, hoặc để sau: chúng sẽ được áp dụng vào lần tới Agent Pet khởi động.</translation>
+    </message>
+    <message>
+        <source>Restart now</source>
+        <translation>Khởi động lại ngay</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Để sau</translation>
+    </message>
+    <message>
+        <source>Pet installed</source>
+        <translation>Đã cài thú cưng</translation>
+    </message>
+    <message>
+        <source>%1 is installed.</source>
+        <translation>Đã cài %1.</translation>
+    </message>
+    <message>
+        <source>Use it now? Agent Pet restarts to show it.</source>
+        <translation>Dùng ngay bây giờ? Agent Pet sẽ khởi động lại để hiển thị.</translation>
+    </message>
+    <message>
+        <source>Use it from the next start?</source>
+        <translation>Dùng từ lần khởi động tới?</translation>
+    </message>
+    <message>
+        <source>Use %1 now</source>
+        <translation>Dùng %1 ngay</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Dùng %1</translation>
+    </message>
+    <message>
+        <source>Plugin installed</source>
+        <translation>Đã cài plugin</translation>
+    </message>
+    <message>
+        <source>%1 plugins are already on. Turn one off in Settings › Plugins to use this one.</source>
+        <translation>Đã bật %1 plugin. Hãy tắt bớt một plugin trong Cài đặt › Plugin để dùng plugin này.</translation>
+    </message>
+    <message>
+        <source>It is for the pet %1 and loads while that pet runs. Turn it on?</source>
+        <translation>Plugin này dành cho thú cưng %1 và được tải khi thú cưng đó chạy. Bật plugin?</translation>
+    </message>
+    <message>
+        <source>Turn it on now? Agent Pet restarts to load it.</source>
+        <translation>Bật ngay bây giờ? Agent Pet sẽ khởi động lại để tải plugin.</translation>
+    </message>
+    <message>
+        <source>Turn it on from the next start?</source>
+        <translation>Bật từ lần khởi động tới?</translation>
+    </message>
+    <message>
+        <source>Turn on now</source>
+        <translation>Bật ngay</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Bật</translation>
+    </message>
+    <message>
+        <source>Pack removed</source>
+        <translation>Đã gỡ gói</translation>
+    </message>
+    <message>
+        <source>Pack updated</source>
+        <translation>Đã cập nhật gói</translation>
+    </message>
+    <message>
+        <source>%1 is removed when Agent Pet restarts.</source>
+        <translation>%1 sẽ được gỡ khi Agent Pet khởi động lại.</translation>
+    </message>
+    <message>
+        <source>%1 is updated when Agent Pet restarts.</source>
+        <translation>%1 sẽ được cập nhật khi Agent Pet khởi động lại.</translation>
+    </message>
+    <message>
+        <source>Restart now to apply it?</source>
+        <translation>Khởi động lại ngay để áp dụng?</translation>
+    </message>
+    <message>
+        <source>Settings sections</source>
+        <translation>Các mục cài đặt</translation>
+    </message>
+    <message>
+        <source>Alerts and reminders</source>
+        <translation>Cảnh báo và lời nhắc</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agent</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Giao diện thú cưng</translation>
+    </message>
+    <message>
+        <source>Current pet</source>
+        <translation>Thú cưng hiện tại</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Hành vi</translation>
+    </message>
+    <message>
+        <source>Pet packs</source>
+        <translation>Gói thú cưng</translation>
+    </message>
+    <message>
+        <source>Daily schedule</source>
+        <translation>Lịch nhắc trong ngày</translation>
+    </message>
+    <message>
+        <source>These reminders and the daily recap need Special days, late nights and surprises turned on in Pet.</source>
+        <translation>Để dùng các lời nhắc này và tổng kết hằng ngày, hãy bật Ngày đặc biệt, thức khuya và bất ngờ trong mục Thú cưng.</translation>
+    </message>
+    <message>
+        <source>Shows a reminder when Agent Pet is running. Enable Start Agent Pet at login to get it when you sign in.</source>
+        <translation>Hiện lời nhắc khi Agent Pet đang chạy. Bật Mở Agent Pet khi đăng nhập để được nhắc khi đăng nhập máy.</translation>
+    </message>
+    <message>
+        <source>Start Agent Pet at login…</source>
+        <translation>Mở Agent Pet khi đăng nhập…</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>Giao diện</translation>
+    </message>
+    <message>
+        <source>Changes save automatically.</source>
+        <translation>Các thay đổi được lưu tự động.</translation>
+    </message>
+    <message>
+        <source>&amp;Restart now</source>
+        <translation>&amp;Khởi động lại ngay</translation>
     </message>
     <message>
         <source>When no sessions remain</source>
@@ -2052,6 +2153,98 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
         <source>Plugins</source>
         <translation>Plugin</translation>
     </message>
+    <message>
+        <source>Could not save the plugin choice. Check the settings file and try again.</source>
+        <translation>Không thể lưu lựa chọn plugin. Hãy kiểm tra tệp cài đặt rồi thử lại.</translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation>Nhẹ nhàng</translation>
+    </message>
+    <message>
+        <source>Lively</source>
+        <translation>Sinh động</translation>
+    </message>
+    <message>
+        <source>Follows this pet’s idle routine.</source>
+        <translation>Phát các hoạt ảnh chờ theo thứ tự của thú cưng này.</translation>
+    </message>
+    <message>
+        <source>Keeps the pet still while idle.</source>
+        <translation>Giữ thú cưng đứng yên khi rảnh.</translation>
+    </message>
+    <message>
+        <source>Fidgets about once a minute.</source>
+        <translation>Cử động nhẹ khoảng mỗi phút.</translation>
+    </message>
+    <message>
+        <source>Fidgets every 15–25 seconds.</source>
+        <translation>Cử động nhẹ mỗi 15–25 giây.</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Cổ điển</translation>
+    </message>
+    <message>
+        <source>Playful</source>
+        <translation>Tinh nghịch</translation>
+    </message>
+    <message>
+        <source>Uses one loop per activity.</source>
+        <translation>Lặp một hoạt ảnh cho mỗi hoạt động.</translation>
+    </message>
+    <message>
+        <source>Varies the animation and stays at the desk during short pauses.</source>
+        <translation>Đổi hoạt ảnh và vẫn ngồi ở bàn trong các khoảng nghỉ ngắn.</translation>
+    </message>
+    <message>
+        <source>Adds pen spinning and small reactions.</source>
+        <translation>Thêm động tác xoay bút và các phản ứng nhỏ.</translation>
+    </message>
+    <message>
+        <source>Cheerful only</source>
+        <translation>Chỉ vui vẻ</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Đầy đủ</translation>
+    </message>
+    <message>
+        <source>Keeps a neutral expression.</source>
+        <translation>Giữ nét mặt bình thường.</translation>
+    </message>
+    <message>
+        <source>Looks happy after several completed turns.</source>
+        <translation>Tỏ ra vui vẻ sau vài lượt hoàn thành.</translation>
+    </message>
+    <message>
+        <source>Also looks droopy after repeated tool errors.</source>
+        <translation>Cũng tỏ ra ủ rũ khi công cụ gặp lỗi liên tiếp.</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Chi tiết</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Clock-in</source>
+        <translation>Chấm công</translation>
+    </message>
+    <message>
+        <source>Needs attention</source>
+        <translation>Cần bạn chú ý</translation>
+    </message>
+    <message>
+        <source>Attention and errors</source>
+        <translation>Cần chú ý và có lỗi</translation>
+    </message>
+    <message>
+        <source>Include finished turns</source>
+        <translation>Bao gồm lượt hoàn thành</translation>
+    </message>
 </context>
 <context>
     <name>pet::Player</name>
@@ -2062,10 +2255,6 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
 </context>
 <context>
     <name>pet::PluginList</name>
-    <message>
-        <source>Plugin packs add animations to a pet and new ways to play its reactions. Put each pack in its own folder in %1. Changes apply the next time Agent Pet starts.</source>
-        <translation>Gói plugin bổ sung hoạt ảnh và cách phản ứng mới cho thú cưng. Đặt mỗi gói vào một thư mục riêng trong %1. Thay đổi có hiệu lực khi bạn khởi động lại Agent Pet.</translation>
-    </message>
     <message>
         <source>Plugin packs</source>
         <translation>Gói plugin</translation>
@@ -2083,12 +2272,16 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
         <translation>Không thể sử dụng: %1</translation>
     </message>
     <message>
-        <source>Unloads the next time Agent Pet starts</source>
-        <translation>Sẽ ngừng nạp khi khởi động lại Agent Pet</translation>
+        <source>Loads after a restart</source>
+        <translation>Tải sau khi khởi động lại</translation>
     </message>
     <message>
         <source>Off</source>
         <translation>Tắt</translation>
+    </message>
+    <message>
+        <source>Unloads after a restart</source>
+        <translation>Gỡ khỏi bộ nhớ sau khi khởi động lại</translation>
     </message>
     <message>
         <source>Loaded</source>
@@ -2103,16 +2296,24 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
         <translation>Dành cho %1: được nạp khi bạn dùng thú cưng này</translation>
     </message>
     <message>
-        <source>Loads the next time Agent Pet starts</source>
-        <translation>Sẽ được nạp khi khởi động lại Agent Pet</translation>
-    </message>
-    <message>
         <source>by %1 · license: %2</source>
         <translation>của %1 · giấy phép: %2</translation>
     </message>
     <message>
         <source>by %1</source>
         <translation>của %1</translation>
+    </message>
+    <message>
+        <source>Choose which packs to load when Agent Pet restarts.</source>
+        <translation>Chọn các gói sẽ được tải khi Agent Pet khởi động lại.</translation>
+    </message>
+    <message>
+        <source>You can enable up to %1 plugins. Turn one off to enable another.</source>
+        <translation>Bạn có thể bật tối đa %1 plugin. Hãy tắt một plugin để bật thêm.</translation>
+    </message>
+    <message>
+        <source>Could not save the plugin choice. Check the settings file and try again.</source>
+        <translation>Không thể lưu lựa chọn plugin. Hãy kiểm tra tệp cài đặt rồi thử lại.</translation>
     </message>
 </context>
 <context>
@@ -2288,10 +2489,6 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
         <translation>Làm mới</translation>
     </message>
     <message>
-        <source>Catalogs are cached for offline browsing. Refresh contacts the selected source; selecting a pack loads its preview. Third-party sources are unverified. Installing a plugin does not enable it or connect an external integration.</source>
-        <translation>Danh mục được lưu để duyệt khi ngoại tuyến. Làm mới sẽ kết nối với nguồn đã chọn; chọn gói sẽ tải ảnh xem trước. Nguồn bên thứ ba chưa được xác minh. Cài tiện ích không tự bật tiện ích hoặc kết nối tích hợp bên ngoài.</translation>
-    </message>
-    <message>
         <source>Available packs</source>
         <translation>Các gói hiện có</translation>
     </message>
@@ -2348,14 +2545,6 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
         <translation>Xóa gói</translation>
     </message>
     <message>
-        <source>Remove %1 on the next start? Removing the selected pet switches to VPet.</source>
-        <translation>Xóa %1 vào lần khởi động tiếp theo? Xóa thú cưng đang chọn sẽ chuyển về VPet.</translation>
-    </message>
-    <message>
-        <source>Pack change queued. Restart Agent Pet to apply it.</source>
-        <translation>Đã ghi nhận thay đổi gói. Khởi động lại Agent Pet để áp dụng.</translation>
-    </message>
-    <message>
         <source>Cached catalogs and installed packs are unchanged.</source>
         <translation>Danh mục đã lưu và các gói đã cài không thay đổi.</translation>
     </message>
@@ -2376,8 +2565,8 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
         <translation>Thư viện chính thức</translation>
     </message>
     <message>
-        <source>Pack change queued. Agent Pet will restart to apply it.</source>
-        <translation>Đã xếp hàng thay đổi gói. Agent Pet sẽ tự khởi động lại để áp dụng.</translation>
+        <source>Catalogs are cached for offline browsing. Refresh contacts the selected source; selecting a pack loads its preview. Third-party sources are unverified. After installing a plugin you can turn it on; installing never connects an external integration.</source>
+        <translation>Danh mục được lưu đệm để duyệt khi ngoại tuyến. Làm mới sẽ liên hệ nguồn đã chọn; chọn một gói sẽ tải ảnh xem trước của gói. Nguồn bên thứ ba chưa được xác minh. Sau khi cài plugin bạn có thể bật nó; việc cài đặt không bao giờ kết nối tích hợp bên ngoài.</translation>
     </message>
     <message>
         <source>Automatically update installed packs from this source</source>
@@ -2398,6 +2587,10 @@ Trong lúc câu hỏi chờ thú cưng, terminal không hiện hộp thoại; sa
     <message>
         <source>Enable automatic updates</source>
         <translation>Bật cập nhật tự động</translation>
+    </message>
+    <message>
+        <source>Remove %1? It is removed when Agent Pet restarts. Removing the selected pet switches to VPet.</source>
+        <translation>Gỡ %1? Gói sẽ được gỡ khi Agent Pet khởi động lại. Gỡ thú cưng đang chọn sẽ chuyển sang VPet.</translation>
     </message>
     <message>
         <source>Background pack download: %1 / %2 MiB</source>
