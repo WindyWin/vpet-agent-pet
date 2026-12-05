@@ -1,0 +1,121 @@
+name: Publish release
+
+# A v* tag publishes the packages that "Build and package" (release.yml) built and checked for the tagged commit when
+# it was pushed to main. Nothing is rebuilt: the release carries the bytes CI tested. Tag a commit on main only after
+# its build has passed (publish.sh waits for it); this workflow waits for a build still running.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    concurrency:
+      group: release-blob-store
+      cancel-in-progress: false
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The Qt version stays in one place: the build workflow of the tagged commit.
+      - name: Read the Qt version
+        run: |
+          qt=$(sed -n 's/^  QT_VERSION: "\([0-9.]*\)"$/\1/p' .github/workflows/release.yml)
+          test -n "$qt" || { echo "No QT_VERSION in release.yml"; exit 1; }
+          echo "QT_VERSION=$qt" | tee -a "$GITHUB_ENV"
+      - name: Download the packages built on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=""
+          for attempt in $(seq 1 120); do
+            found=$(gh run list -R "$GITHUB_REPOSITORY" --workflow release.yml --branch main --event push \
+              --commit "$GITHUB_SHA" --limit 1 --json databaseId,status,conclusion \
+              --jq '.[0] // empty | "\(.databaseId) \(.status) \(.conclusion)"')
+            if [ -z "$found" ]; then
+              # A tag pushed right after its merge may come before the push run is registered.
+              [ "$attempt" -le 6 ] || { echo "No main build for ${GITHUB_SHA::7}: tag a commit that was pushed to main"; exit 1; }
+            else
+              read -r run status conclusion <<<"$found"
+              if [ "$status" = completed ]; then
+                [ "$conclusion" = success ] || { echo "The main build of ${GITHUB_SHA::7} is $conclusion (run $run)"; exit 1; }
+                break
+              fi
+              echo "Waiting for the main build $run ($status)"
+            fi
+            run=""
+            sleep 30
+          done
+          [ -n "$run" ] || { echo "The main build of ${GITHUB_SHA::7} did not finish in time"; exit 1; }
+          echo "Publishing the packages of run $run"
+          for name in agent-pet-linux-x86_64 agent-pet-macos-universal agent-pet-windows-x86_64; do
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name" -D .
+          done
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n release-component-blobs -D blobs
+          ls -l
+      - name: Publish shared release components
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 starter/scripts/release_blobs.py publish .
+      # Source for the Arch AUR package: only starter/, without the repository's 749 MB artwork bundle.
+      - name: Source tarball
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          git archive --prefix="agent-pet-$version/" -o "agent-pet-$version-source.tar.gz" "$GITHUB_SHA:starter"
+      # Download failure or a checksum mismatch prevents publishing binaries without Qt source.
+      - name: Collect corresponding Qt source
+        run: python3 starter/scripts/qt_licenses.py --download-sources "$QT_VERSION" --output .
+      - name: Generate download table
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          package="agent-pet-$version"
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          docs="https://github.com/$GITHUB_REPOSITORY/blob/main"
+          # Every download link must point to a nonempty asset in this release.
+          for suffix in windows-x86_64-setup.exe macos-universal.zip linux-x86_64.tar.gz source.tar.gz; do
+            test -s "$package-$suffix" || { echo "Missing download: $package-$suffix"; exit 1; }
+          done
+          cat > release-notes.md <<EOF
+          ## Download / Tải xuống
+
+          Choose your operating system below. Each package includes the app, runtime and pet artwork.
+          Chọn hệ điều hành bên dưới. Mỗi gói đã bao gồm ứng dụng, thư viện và hình ảnh thú cưng.
+
+          | Operating system / Hệ điều hành | Download / Tải xuống | Install / Cài đặt |
+          | --- | --- | --- |
+          | Windows 10 (1809+) / 11 · x64 | [**Download Windows**]($download/$package-windows-x86_64-setup.exe) | Run the installer / Chạy bộ cài |
+          | macOS 11+ · Apple silicon & Intel | [**Download macOS**]($download/$package-macos-universal.zip) | Extract and move Agent Pet into Applications / Giải nén và chuyển Agent Pet vào Applications |
+          | Linux · x86_64 | [**Download Linux**]($download/$package-linux-x86_64.tar.gz) | Extract and run ./install.sh / Giải nén và chạy ./install.sh |
+
+          [Installation guide]($docs/starter/docs/install.md) · [Hướng dẫn tiếng Việt]($docs/README.vi.md#bắt-đầu)
+
+          <details>
+          <summary>Source / Mã nguồn</summary>
+
+          - [Source archive (starter/)]($download/$package-source.tar.gz)
+          - Qt $QT_VERSION source: [QtBase]($download/qtbase-everywhere-src-$QT_VERSION.tar.xz), [QtSvg]($download/qtsvg-everywhere-src-$QT_VERSION.tar.xz), [QtImageFormats]($download/qtimageformats-everywhere-src-$QT_VERSION.tar.xz) · [SHA-256 checksums]($download/qt-source-SHA256SUMS.txt)
+
+          </details>
+
+          The app uses \`components.json\` to download changed components automatically when updating. For installation, use the links above.
+          Ứng dụng dùng \`components.json\` để tự tải các thành phần đã thay đổi khi cập nhật. Để cài đặt, dùng các liên kết phía trên.
+          EOF
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          body_path: release-notes.md
+          generate_release_notes: true
+          files: |
+            *.tar.gz
+            *.tar.xz
+            qt-source-SHA256SUMS.txt
+            *-components.json
+            *.zip
+            *-setup.exe

@@ -21,9 +21,9 @@ Publishing is outward-facing: it makes a public GitHub release, and installs wit
 .claude/skills/gh-publish-release/publish.sh --no-publish   # stop at the draft release
 ```
 
-It takes several minutes (PR checks, then the tag build). Run it in the background and report when it finishes.
+It takes about 15–20 minutes, almost all of it main's build of the version bump. Run it in the background and report when it finishes.
 
-What it does, in order: refuses if the tag exists, the version is not higher, or `main`'s latest CI run did not pass (it waits for one still running; the release PR's own checks are skipped by CI, so this is the real gate); creates `release/X.Y.Z` from `origin/main` and bumps `starter/CMakeLists.txt`; opens a PR and waits for its checks; merges it with a merge commit; tags `vX.Y.Z` on `main` and pushes the tag; waits for the tag's release workflow, which builds the assets and creates a **draft** release; publishes the draft as Latest (skipped with `--no-publish`).
+What it does, in order: refuses if the tag exists, the version is not higher, `main` is already tagged, or `main`'s latest CI run did not pass (it waits for one still running); creates `release/X.Y.Z` from `origin/main` and bumps `starter/CMakeLists.txt`; opens a PR (CI skips release PRs) and merges it with a merge commit; waits for `main`'s build of that merge (`release.yml`), which builds, tests and packages the new version, and pushes the `vX.Y.Z` tag only when it passed; waits for the tag's `publish.yml`, which downloads those packages unchanged and creates a **draft** release in a minute or two; publishes the draft as Latest (skipped with `--no-publish`).
 
 ## After
 
@@ -31,4 +31,4 @@ Report the release URL and that the workflow passed. Note any other drafts left 
 
 ## If it fails
 
-Stop and show the failing step; do not retry blindly or use `--force`. Typical states: PR checks failed (fix on a branch, the release branch can be deleted); tag pushed but workflow failed (the tag exists, so the next attempt needs a new version, or delete the tag and any draft only if the user agrees).
+Stop and show the failing step; do not retry blindly or use `--force`. Typical states: main's build of the version bump failed (no tag was pushed, but `main` already carries the version: fix it on a branch, then release the next patch); tag pushed but `publish.yml` failed (nothing was rebuilt, so after fixing the cause the run can be re-run with `gh run rerun`; otherwise the next attempt needs a new version, or delete the tag and any draft only if the user agrees).
