@@ -6,6 +6,7 @@
     "break-buddy": { "class": "surprise", "cues": ["movement-break", "celebrate"] },
     "danger": { "class": "surprise", "cues": ["danger"] },
     "konami": { "class": "surprise", "cues": ["konami"] },
+    "subagent-start": { "class": "surprise", "cues": ["subagent-start"] },
     "reminder-done": { "class": "surprise", "cues": ["reminder-done"] },
     "celebrate": { "class": "celebration", "cues": ["celebrate"] },
     "snack": { "class": "celebration", "cues": ["snack"] },

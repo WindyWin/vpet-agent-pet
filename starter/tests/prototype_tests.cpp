@@ -76,7 +76,7 @@ bool poolContains(pet::Player &player, const QString &cue, const QString &state)
 QSet<QString> celebrations(pet::Player &player) {
     QSet<QString> reactions;
     for (const auto *name : {"celebrate", "snack", "milestone", "long-turn", "friday-evening", "may20", "birthday",
-                             "konami", "danger"})
+                             "konami", "danger", "subagent-start"})
         for (const auto &reaction : player.pool(name)) reactions.insert(reaction.state);
     return reactions;
 }
@@ -2770,6 +2770,44 @@ private slots:
         QCOMPARE(player.requestedState(), QString("turn_start"));
         // A failure preempts the beat, as attention and an exhausted quota do.
         auto fail = event("error"); fail.tool = "Bash"; fail.reason = "boom";
+        QVERIFY(monitor.apply(fail, now + seq));
+        QCOMPARE(player.requestedState(), QString("tool_error"));
+    }
+    void subagentStartPlaysTheSpawnOverTheWork() {
+        QTemporaryDir directory;
+        pet::PetWindow window(nullptr, directory.path() + "/preferences.json"); window.show();
+        pet::Monitor monitor(window); auto &player = window.player(); player.setPaused(true);
+        const qint64 now = QDateTime::currentMSecsSinceEpoch(); qint64 seq = 0;
+        auto event = [&](const QString &kind, const QString &session, const QString &parent = {}) {
+            ++seq; return pet::Event{"claude", session, QString::number(seq), kind, {}, parent, "/work/abc-web", {}, now + seq, {}};
+        };
+        // The turn opens as always, with its beat, and settles into thinking.
+        QVERIFY(monitor.apply(event("prompt", "s1"), now + seq));
+        QCOMPARE(player.requestedState(), QString("turn_start"));
+        finishSequence(player); QCOMPARE(player.requestedState(), QString("thinking"));
+        // A pet with no spawn art plays nothing for a subagent, and the beat is not replayed for it.
+        QVERIFY(monitor.apply(event("prompt", "a1", "s1"), now + seq));
+        QCOMPARE(player.requestedState(), QString("thinking")); QVERIFY(!window.stage().runtime().showing());
+        // A pet with art plays the spawn once, whatever the sessions show, and it is the pet's own moment.
+        const auto state = player.pool("celebrate").first().state;
+        player.setRules({{"fun", "subagent-start", state, {}, 1}});
+        QVERIFY(monitor.apply(event("prompt", "a2", "s1"), now + seq));
+        const auto *showing = window.stage().runtime().showing();
+        QVERIFY(showing);
+        QCOMPARE(showing->source, QString("eggs")); QCOMPARE(showing->key, QString("subagent-start"));
+        QCOMPARE(showing->policy, pet::behavior::Policy::Surprise); QCOMPARE(showing->state, state);
+        // Two more starting together share the one identity: nothing restarts.
+        const auto instance = window.stage().runtime().showing();
+        QVERIFY(monitor.apply(event("prompt", "a3", "s1"), now + seq));
+        QCOMPARE(window.stage().runtime().showing(), instance);
+        // When it ends the pet is back on the work the sessions show, with no merge moment of its own.
+        finishSequence(player); QVERIFY(!window.stage().runtime().showing());
+        QCOMPARE(player.requestedState(), QString("thinking"));
+        QVERIFY(monitor.apply(event("session_end", "a2", "s1"), now + seq));
+        QVERIFY(!window.stage().runtime().showing()); QCOMPARE(player.requestedState(), QString("thinking"));
+        // An error still takes the pet from a spawn: it is a surprise, the lowest of the moments that give way.
+        QVERIFY(monitor.apply(event("prompt", "a4", "s1"), now + seq));
+        auto fail = event("error", "s1"); fail.tool = "Bash"; fail.reason = "boom";
         QVERIFY(monitor.apply(fail, now + seq));
         QCOMPARE(player.requestedState(), QString("tool_error"));
     }

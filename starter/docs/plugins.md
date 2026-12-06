@@ -250,6 +250,7 @@ pet has no art for, and no pack answers, is skipped, as before.
 | --- | --- | --- | --- |
 | `danger` | surprise | a hook saw a destructive command start | `danger` |
 | `konami` | surprise | the Konami code, typed on the pet | `konami` |
+| `subagent-start` | surprise | an agent started a subagent (Claude's `SubagentStart`); several starting together play it once | `subagent-start` |
 | `reminder-done` | surprise | the user answered a water or lunch reminder, or finished an eye or movement break | `reminder-done` |
 | `celebrate` | celebration | a turn finished, with nothing more particular to celebrate | `celebrate` |
 | `snack`, `milestone` | celebration | a treat after a long productive stretch; every hundredth turn | `snack`, `milestone` |

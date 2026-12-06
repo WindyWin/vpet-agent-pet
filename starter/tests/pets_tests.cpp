@@ -158,7 +158,7 @@ private slots:
     }
     void cuesComeFromTheirDataFile() {
         const auto &cues = pet::cues();
-        QCOMPARE(cues.size(), 41);
+        QCOMPARE(cues.size(), 42);
         QVERIFY(std::is_sorted(cues.begin(), cues.end(), [](const pet::Cue &a, const pet::Cue &b) { return a.name < b.name; }));
         auto shape = [](const QString &name) {
             const auto *cue = pet::findCue(name);
@@ -176,7 +176,7 @@ private slots:
         // The turn choreography cues are state cues a pet without art opts out of through their fallback.
         QCOMPARE(shape("turn-start"), QString("turn_start:once/idle"));
         QCOMPARE(pet::findCue("turn-start")->fallback, QString("start")); QVERIFY(!pet::findCue("turn-start")->reaction);
-        QVERIFY(pet::findCue("celebrate")->reaction); QVERIFY(pet::findCue("danger")->reaction);
+        QVERIFY(pet::findCue("celebrate")->reaction); QVERIFY(pet::findCue("danger")->reaction); QVERIFY(pet::findCue("subagent-start")->reaction);
         QVERIFY(!pet::findCue("nobody")); QVERIFY(!pet::findCue("turn_finished")); // Cue names use hyphens.
         // Every session aggregate is a state cue of the same name.
         for (const auto *state : {"attention", "exhausted", "error", "turn-finished", "executing", "editing", "delegating",

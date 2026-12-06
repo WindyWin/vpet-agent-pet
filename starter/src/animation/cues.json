@@ -39,6 +39,7 @@
     "sleep": { "kind": "reaction" },
     "konami": { "kind": "reaction" },
     "danger": { "kind": "reaction" },
+    "subagent-start": { "kind": "reaction" },
     "eye-break": { "kind": "reaction" },
     "water": { "kind": "reaction" },
     "reminder-done": { "kind": "reaction" },
