@@ -107,7 +107,9 @@ bool Monitor::apply(const Event &event, qint64 now) {
     }
     else if (failure(event, session)) window_.mood().failed(now);
     // Only a prompt shows the user is there; nothing counts behind a locked screen.
-    if (!(locked && locked())) window_.wellness().activity(now, event.kind == "prompt");
+    // A subagent starting is the agent's doing, not the user's: it never counts as the user being there.
+    const bool subagentStart = event.kind == "prompt" && !event.parent.isEmpty();
+    if (!(locked && locked())) window_.wellness().activity(now, event.kind == "prompt" && !subagentStart);
     checkpointSessions();
     // A snooze "until this turn finishes" ends with the last turn going on, not with whichever session finishes first.
     if (event.kind == "turn_finished" && !event.waiting) {
@@ -122,7 +124,12 @@ bool Monitor::apply(const Event &event, qint64 now) {
     // in. It is a Reminder-class moment, so a destructive command's surprise and a finished turn's celebration
     // still take its place, and attention, exhausted and error, being urgent, preempt it; a session already
     // needing the user, or a hidden, mute or spoken-for pet, keeps the beat away (docs/adr/0053-turn-choreography.md).
-    if (event.kind == "prompt")
+    // A subagent's start opens no turn of its own: it gets the pet's own moment instead, one spawn clip played over the
+    // work that goes on, and a pet with no art for it plays nothing (docs/adr/0064-subagent-spawn.md). Several starting
+    // together share the one identity, so the clip plays once. Nothing marks a subagent's end: the clip already returned
+    // to the work pose.
+    if (subagentStart) window_.eggs().surprise("subagent-start", true);
+    else if (event.kind == "prompt")
         window_.stage().runtime().submit(
             {"lifecycle", "turn-start", "turn-start", behavior::Policy::Reminder, behavior::Lifetime::OneShot});
     // The hook saw a destructive command start: the pet jumps, then shows the work going on. The runtime keeps

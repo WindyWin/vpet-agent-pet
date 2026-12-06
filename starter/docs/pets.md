@@ -234,6 +234,7 @@ A pet only says how each cue looks.
 | `monday`, `lunch`, `leave-work`, `sleep` | the configured clock reminders; `lunch` falls back to `snack`, then `celebrate` when unmapped |
 | `eye-break`, `water`, `movement-break`, `reminder-done` | wellness reminders, and answering one |
 | `danger`, `konami` | a destructive command starts; the Konami code |
+| `subagent-start` | an agent started a subagent: one spawn clip over the work that goes on. Draw it from the work pose and back to it; nothing marks the subagent's end |
 | `plugin-event` | a plugin pack's [rule](plugins.md#eventsjson) reacted to an event. The rule names its own state, so a catalog never maps this cue |
 
 The `cues` section maps both kinds:

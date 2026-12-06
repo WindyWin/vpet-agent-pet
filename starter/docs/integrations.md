@@ -120,7 +120,7 @@ Codex hosted tools can lack tool hooks. There is no universal input-request even
 | PermissionRequest | Attention (reason approval); never return an approval decision |
 | Stop | Turn finished, without claiming success; Claude adds `waiting: true` when `background_tasks` is a non-empty array |
 | SessionEnd | Remove session and its alerts |
-| SubagentStart / SubagentStop | Create/remove a child using agent_id and parent session_id |
+| SubagentStart / SubagentStop | Create/remove a child using agent_id and parent session_id. A start raises the pet's `subagent-start` moment, not a new turn's getting-ready beat, and does not count as the user being present; a stop shows nothing of its own |
 | Claude PostToolUseFailure | Error with failed tool removed; is_interrupt maps to interrupt (idle) |
 | Claude StopFailure | Turn failed: error_type rate_limit maps to reason limit, billing_error to billing (out of quota, sticky); any other type has no reason (error reaction, then idle). The error type itself is not sent |
 | Claude Notification | Attention for permission_prompt (approval), idle_prompt and elicitation_dialog (input) only |
