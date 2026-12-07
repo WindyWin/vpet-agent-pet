@@ -363,7 +363,7 @@ private slots:
     void sessionStatesAreCues() {
         pet::Player player;
         const QStringList states{"attention", "exhausted", "error", "turn-finished", "executing", "editing", "delegating",
-                                 "browsing", "searching", "working", "reading", "thinking", "waiting", "idle", "inactive"};
+                                 "browsing", "searching", "working", "reading", "thinking", "attention-seen", "waiting", "idle", "inactive"};
         // VPet keeps the default mapping: background waiting looks idle, an exhausted quota has its own loop.
         QCOMPARE(player.stateFor("waiting"), QString("idle"));
         QCOMPARE(player.stateFor("exhausted"), QString("out_of_quota"));
@@ -3603,7 +3603,8 @@ private slots:
         QTRY_COMPARE(clicks.size(), 1);
         QVERIFY(monitor.sessionList().isVisible());
         QCOMPARE(monitor.sessionList().rowCount(), 3);
-        QVERIFY(monitor.sessionList().rowText(0).startsWith("web — Needs approval\nClaude Code · web · Konsole"));
+        // Opening it counted as seeing the request.
+        QVERIFY(monitor.sessionList().rowText(0).startsWith("web — Needs approval · seen\nClaude Code · web · Konsole"));
         QVERIFY(monitor.sessionList().rowText(1).contains(" — Tool error"));
         focused.clear(); monitor.sessionList().activateRow(0);
         QCOMPARE(focused, QStringList{"web"}); QVERIFY(!monitor.sessionList().isVisible());
@@ -3612,6 +3613,18 @@ private slots:
         // Reports fade on their own; requests stay.
         monitor.update(now + seq + pet::Sessions::errorAlertMs + 1000);
         QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 1);
+        // A request asked in the window the user is looking at is seen at once; one elsewhere is seen when the
+        // user switches to its window.
+        QVERIFY(monitor.apply(event("api", "attention", "vscode", "approval"), now + seq));
+        QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 2); QCOMPARE(window.unseenAttention(), 0);
+        QVERIFY(monitor.apply(event("ops", "attention", "konsole", "approval"), now + seq));
+        monitor.update(now + seq + pet::Sessions::errorAlertMs + 2000);
+        QVERIFY(monitor.bubble().isVisible()); QCOMPARE(window.unseenAttention(), 1);
+        QCOMPARE(monitor.sessions().aggregate(now), "attention");
+        looking << "ops";
+        monitor.update(now + seq + pet::Sessions::errorAlertMs + 4000);
+        QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 3); QCOMPARE(window.unseenAttention(), 0);
+        QCOMPARE(monitor.sessions().aggregate(now), "attention-seen");
         window.requestQuit(); QVERIFY(!monitor.sessionList().isVisible());
     }
     void bubblePlacementNearEdges() {
@@ -3760,11 +3773,17 @@ private slots:
 
         window.setMuted(true); QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 1);
         window.setMuted(false); QVERIFY(monitor.bubble().isVisible());
+        QCOMPARE(window.unseenAttention(), 1);
         emit monitor.bubble().dismissRequested();
         QCOMPARE(monitor.bubble().title(), "Turn finished"); QCOMPARE(monitor.bubble().footer(), QString());
-        QCOMPARE(window.attention(), 1); // Dismissal never resolves the request.
+        // Dismissal never resolves the request: it marks it seen, so the badge greys and the pet calms down.
+        QCOMPARE(window.attention(), 1); QCOMPARE(window.unseenAttention(), 0);
         emit monitor.bubble().dismissRequested(); QVERIFY(!monitor.bubble().isVisible());
-        QCOMPARE(monitor.sessions().aggregate(now), "attention");
+        monitor.update(now + seq + 5000); // The other session's finished turn has been shown.
+        QCOMPARE(monitor.sessions().aggregate(now), "attention-seen"); QCOMPARE(window.player().requestedState(), "idle");
+        // The same request asked again (Claude Code's second notification) stays seen and quiet.
+        QVERIFY(monitor.apply(event("a1b2", "attention"), now + seq));
+        QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.unseenAttention(), 0);
         window.setBubbles(pet::Preferences::RequestsAndErrors);
 
         window.showSettings();

@@ -91,7 +91,11 @@ static int stateRank(const QString &state) {
     return i < 0 ? order.size() : i;
 }
 static QString statusText(const Session &s, qint64 now) {
-    if (s.state == "attention") return alertTitle({{}, "attention", {}, {}, {}, s.reason});
+    if (s.state == "attention") {
+        const auto title = alertTitle({{}, "attention", {}, {}, {}, s.reason});
+        //: A request the user has already seen but not answered, e.g. "Needs approval · seen"
+        return s.acknowledged ? Alerts::tr("%1 · seen").arg(title) : title;
+    }
     if (s.state == "exhausted") return alertTitle({{}, "exhausted", {}, {}, {}, s.reason});
     if (s.state == "error") return s.reason == "turn" ? Alerts::tr("Turn failed") : Alerts::tr("Tool error");
     if (s.state == "executing") return Alerts::tr("Running");

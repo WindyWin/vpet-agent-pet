@@ -14,6 +14,7 @@
     "delegating": { "kind": "state", "state": "delegating", "mode": "phased", "after": "idle", "fallback": "working" },
     "working": { "kind": "state", "state": "working", "mode": "phased", "after": "idle" },
     "attention": { "kind": "state", "state": "needs_input", "mode": "phased", "after": "idle" },
+    "attention-seen": { "kind": "state", "state": "idle", "mode": "loop", "after": "idle" },
     "exhausted": { "kind": "state", "state": "out_of_quota", "mode": "loop", "after": "idle" },
     "error": { "kind": "state", "state": "tool_error", "mode": "once", "after": "previous" },
     "turn-finished": { "kind": "state", "state": "turn_finished", "mode": "once", "after": "idle" },

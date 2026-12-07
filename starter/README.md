@@ -496,7 +496,10 @@ a classic console window). When no console window is found, it falls back to the
 that owns the agent's parent processes. tmux and herdr are not used on Windows.
 
 An orange badge stays on the pet while any observed session waits for approval
-or input, even after its alert is dismissed. It clears on that session's next
+or input. Dismissing its alert, opening the session, or switching to its window
+marks the request as seen: the pet stops looking urgent and calms down, the badge
+turns grey and the session list says "seen", but the badge stays until you answer.
+A new request turns it orange again. The badge clears on that session's next
 prompt, tool start, interruption, stop or end. Right-click → Mute alerts hides
 bubbles (the badge remains). Settings also offer an optional sound for new
 alerts and show each integration's status with Enable/Disable (or Update, for a

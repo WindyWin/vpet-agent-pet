@@ -44,6 +44,11 @@
         <translation>Không có đường dẫn dự án cho phiên này</translation>
     </message>
     <message>
+        <source>%1 · seen</source>
+        <extracomment>A request the user has already seen but not answered, e.g. &quot;Needs approval · seen&quot;</extracomment>
+        <translation>%1 · đã xem</translation>
+    </message>
+    <message>
         <source>Running</source>
         <translation>Đang chạy lệnh</translation>
     </message>

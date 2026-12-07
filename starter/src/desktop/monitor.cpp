@@ -174,6 +174,7 @@ void Monitor::update(qint64 now) {
     window_.player().setBedtime(bedtime);
     if (!bedtime) window_.stage().runtime().withdraw("bedtime", "nap");
     sessions_.expire(now);
+    lookAtRequests(now);
     // A reminder that faded, or was hidden, without an answer is asked again later; one that lost its bubble to
     // something else is only put off.
     if ((!reminder_.isEmpty() || restLeft_ > 0) && quiet()) {
@@ -442,19 +443,38 @@ bool Monitor::shown(const Alert &alert) const {
     return alert.kind == "attention" || ((alert.kind == "error" || alert.kind == "exhausted") && level >= Preferences::RequestsAndErrors) ||
            level >= Preferences::AllAlerts;
 }
+// Switching to the window of a session that asks for something counts as seeing the request (ADR 0063): the pet
+// calms down and the badge greys, while the request stays open. Checked about once a second, and only while a
+// request nobody has seen yet has a window to look at, since a backend may ask the compositor over D-Bus.
+void Monitor::lookAtRequests(qint64 now) {
+    if (!hostActive || sessions_.unseenAttention() == 0 || (looked_ && now >= looked_ && now - looked_ < lookIntervalMs)) return;
+    looked_ = now;
+    QStringList seen;
+    for (auto it = sessions_.records().begin(); it != sessions_.records().end(); ++it)
+        if (it->state == "attention" && !it->acknowledged && !it->host.isNull() && hostActive(*it) == platform::ActiveState::Active)
+            seen << it.key();
+    bool changed = false;
+    for (const auto &key : seen) changed = sessions_.acknowledge(key) || changed;
+    if (changed) checkpointSessions();
+}
 void Monitor::refreshAlerts() {
-    window_.setAttention(sessions_.unresolvedAttention());
     // A new alert for the window the user is already looking at is not news.
-    bool raised = false;
+    bool raised = false, seen = false;
     quint64 newest = heard_;
     for (const auto &alert : sessions_.pending()) {
         if (alert.serial <= heard_) continue;
         newest = std::max(newest, alert.serial);
         const auto session = sessions_.records().value(alert.session);
-        if (!session.host.isNull() && hostActive && hostActive(session) == platform::ActiveState::Active) sessions_.dismiss(alert.session, alert.kind);
+        if (!session.host.isNull() && hostActive && hostActive(session) == platform::ActiveState::Active) {
+            // A request asked in the window the user is looking at has been seen.
+            if (alert.kind == "attention") seen = sessions_.acknowledge(alert.session) || seen;
+            else sessions_.dismiss(alert.session, alert.kind);
+        }
         else raised = raised || shown(alert);
     }
     heard_ = newest;
+    if (seen) checkpointSessions();
+    window_.setAttention(sessions_.unresolvedAttention(), sessions_.unseenAttention()); // After any request was seen above.
     QVector<Alert> visible;
     for (const auto &alert : sessions_.pending()) if (shown(alert)) visible.append(alert);
     queue_.sync(visible);
@@ -478,7 +498,14 @@ void Monitor::layoutBubbles() {
     if (note_.isVisible()) note_.place(figure, screens);
     emit bubblesChanged();
 }
-void Monitor::dismiss() { queue_.dismiss(sessions_); checkpointSessions(); refreshAlerts(); }
+// Closing a request's bubble says the user has seen it: the request stays open, but stops being urgent.
+void Monitor::dismiss() {
+    const auto *alert = queue_.current();
+    const QString request = alert && alert->kind == "attention" ? alert->session : QString(); // A copy: the queue re-syncs.
+    queue_.dismiss(sessions_);
+    if (!request.isEmpty()) sessions_.acknowledge(request);
+    checkpointSessions(); refreshAlerts();
+}
 void Monitor::toggleSessions() {
     if (!active_) return;
     if (list_.isVisible()) { list_.hide(); return; }
@@ -522,7 +549,8 @@ bool Monitor::focusSession(const QString &key) {
         QToolTip::showText(window_.figure().center(), focusFailure(session, result));
         return false;
     }
-    // Going there answers its bubbles; a pending request keeps the badge until it resolves.
+    // Going there answers its bubbles and counts as seeing its request; the request keeps the badge until it resolves.
+    sessions_.acknowledge(key);
     for (const auto *kind : {"attention", "exhausted", "error", "turn_finished"}) sessions_.dismiss(key, kind);
     checkpointSessions();
     refreshAlerts();

@@ -66,7 +66,9 @@ static void rebuild(QPointer<QDialog> &slot, QObject *context, std::function<QDi
     slot.clear(); dialog->close();
     QTimer::singleShot(0, context, [open = std::move(open), position] { if (auto *fresh = open()) fresh->move(position); });
 }
-// The persistent attention badge, drawn on the pet and on the tray icon.
+// The persistent attention badge, drawn on the pet and on the tray icon: orange while a request is unseen, grey once
+// every open request has been seen.
+static QColor attentionColor(bool unseen) { return unseen ? QColor("#d9480f") : QColor("#868e96"); }
 static void drawBadge(QPainter &painter, const QRect &badge, const QColor &color, const QString &text) {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
@@ -437,9 +439,11 @@ void PetWindow::setOnTop(bool enabled) {
     setWindowFlag(Qt::WindowStaysOnTopHint, enabled); showAfterFlagChange(position);
     if (ready_) saveTimer_.start();
 }
-void PetWindow::setAttention(int sessions) {
-    sessions = qMax(0, sessions);
-    if (sessions == attention_) return;
+void PetWindow::setAttention(int sessions, int unseen) {
+    sessions = qMax(0, sessions); unseen = qBound(0, unseen, sessions);
+    if (sessions == attention_ && unseen == unseenAttention_) return;
+    unseenAttention_ = unseen;
+    if (sessions == attention_) { update(); return; }
     attention_ = sessions;
     setAccessibleDescription(sessions == 1 ? tr("1 session waiting for you")
                              : sessions > 1 ? tr("%1 sessions waiting for you").arg(sessions) : QString());
@@ -634,8 +638,8 @@ void PetWindow::setStatus(int sessions, int attention, int errors) {
     if (tray_.toolTip() != text) tray_.setToolTip(text);
     // Redraw only on a change: every icon update is a D-Bus round trip on desktop trays.
     const int badge = qBound(0, attention, 9);
-    if (badge == trayAttention_ && (errors > 0) == trayError_) return;
-    trayAttention_ = badge; trayError_ = errors > 0;
+    if (badge == trayAttention_ && (errors > 0) == trayError_ && (unseenAttention_ > 0) == trayUnseen_) return;
+    trayAttention_ = badge; trayError_ = errors > 0; trayUnseen_ = unseenAttention_ > 0;
     updateTrayIcon();
 }
 void PetWindow::updateTrayIcon() {
@@ -652,7 +656,7 @@ void PetWindow::updateTrayIcon() {
     }
     // Tray icons are tiny: the dot takes the top-right corner, larger than on the pet.
     const QRect badge(size * 9 / 16, 1, size * 7 / 16 - 1, size * 7 / 16 - 1);
-    if (trayAttention_ > 0) drawBadge(painter, badge, QColor("#d9480f"), trayAttention_ > 1 ? QString::number(trayAttention_) : "!");
+    if (trayAttention_ > 0) drawBadge(painter, badge, attentionColor(trayUnseen_), trayAttention_ > 1 ? QString::number(trayAttention_) : "!");
     else if (trayError_) drawBadge(painter, badge, QColor("#c92a2a"), "!");
     else if (snoozeShown_) drawBadge(painter, badge, QColor("#5c7cfa"), "z");
     painter.end();
@@ -874,10 +878,10 @@ void PetWindow::paintEvent(QPaintEvent *) {
     const auto size = player_.pixmap().size().scaled(this->size(), Qt::KeepAspectRatio);
     painter.drawPixmap(QRect(QPoint((width() - size.width()) / 2, (height() - size.height()) / 2), size), player_.pixmap());
     if (attention_ > 0) {
-        // Persistent attention badge: stays until the observed request resolves.
+        // Persistent attention badge: stays until the observed request resolves, greyed once it has been seen.
         const int diameter = qMax(16, width() / 8);
         const QRect badge(width() * 3 / 4 - diameter / 2, height() / 8, diameter, diameter);
-        drawBadge(painter, badge, QColor("#d9480f"), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
+        drawBadge(painter, badge, attentionColor(unseenAttention_ > 0), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
     }
     if (snoozeShown_) {
         // A small "z" beside the attention badge, or in its place.
