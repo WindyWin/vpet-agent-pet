@@ -50,8 +50,10 @@ public:
     explicit NoteBubble(QWidget *parent = nullptr);
     void say(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details = {},
              int ms = defaultMs);
+    // `action` relabels Done. With `actionTip` the action is the button's own (`acted`, then `clicked`), and a click on
+    // the words is a plain Done; without one, both start the action.
     void ask(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details = {},
-             int ms = defaultMs, const QString &action = {});
+             int ms = defaultMs, const QString &action = {}, const QString &actionTip = {});
     QString text() const { return label_->text(); }
     bool asking() const { return !buttons_->isHidden(); }
     bool hasDetails() const { return !details_.isEmpty(); }
@@ -60,6 +62,7 @@ public:
     void setAvoid(std::function<QVector<QRect>()> avoid) { avoid_ = std::move(avoid); }
 signals:
     void clicked(); // A click that hides it, before it hides; for a question, the answer "done".
+    void acted(); // The Done button was pressed, just before `clicked`: the question's action, rather than a click on its words.
     void later(); // The question was put off; it hid.
     void skipped(); // The question was dropped for today; it hid.
     void outdated(); // The language changed while it showed; it hid, since its words were in the old one.

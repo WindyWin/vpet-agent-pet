@@ -140,7 +140,7 @@ NoteBubble::NoteBubble(QWidget *parent) : QWidget(parent) {
     retranslate();
     hide_.setSingleShot(true);
     connect(&hide_, &QTimer::timeout, this, &QWidget::hide);
-    connect(done_, &QPushButton::clicked, this, [this] { hide(); emit clicked(); });
+    connect(done_, &QPushButton::clicked, this, [this] { hide(); emit acted(); emit clicked(); });
     connect(later_, &QPushButton::clicked, this, [this] { hide(); emit later(); });
     connect(skip_, &QPushButton::clicked, this, [this] { hide(); emit skipped(); });
 }
@@ -156,12 +156,15 @@ void NoteBubble::say(const QString &text, const QRect &pet, const QVector<QRect>
     setToolTip(details.isEmpty() ? QString() : tr("Click for more"));
     present(text, ms);
 }
-void NoteBubble::ask(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details, int ms, const QString &action) {
+void NoteBubble::ask(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details, int ms,
+                     const QString &action, const QString &actionTip) {
     details_ = details; pet_ = pet; screens_ = screens;
     buttons_->show();
     done_->setText(action.isEmpty() ? tr("Done") : action);
+    done_->setToolTip(actionTip);
     setCursor(Qt::PointingHandCursor);
-    setToolTip(details.isEmpty() ? (action.isEmpty() ? tr("Click to say it's done") : tr("Click to start the break")) : tr("Click for more"));
+    const bool wordsAct = !action.isEmpty() && actionTip.isEmpty();
+    setToolTip(details.isEmpty() ? (wordsAct ? tr("Click to start the break") : tr("Click to say it's done")) : tr("Click for more"));
     present(text, ms);
 }
 void NoteBubble::changeEvent(QEvent *event) {

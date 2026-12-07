@@ -54,6 +54,12 @@ struct Preferences {
     bool recap = true; // Adds today's recap to the go-home reminder.
     bool clockInReminder = false;
     QDate clockInHandledOn;
+    // The days the clock-in reminder asks on: bit `day - 1` for each Qt::DayOfWeek (Monday is bit 0). Weekdays by default.
+    static constexpr int weekdays = 0x1f, everyDay = 0x7f;
+    int clockInDays = weekdays;
+    // The clock-in page the reminder's Clock in button and the menu open: an http(s) address, or empty for none.
+    static constexpr int maxClockInUrl = 1024;
+    QString clockInUrl;
     // Interface language: "auto" (the system's), "en" or "vi". An unknown value, perhaps from a newer
     // version, reads as "auto" instead of invalidating the file.
     QString language = "auto";
@@ -75,6 +81,8 @@ struct Preferences {
     static QPoint visiblePosition(QPoint position, QSize size, const QVector<QRect> &screens);
     static bool validBirthday(const QString &monthDay); // "MM-dd" of a real date; February 29 counts.
     static bool validPet(const QString &id); // The rule of pet::validPetId, which this headless library cannot link.
+    static bool validClockInUrl(const QString &url); // Empty, or an absolute http(s) address with a host, at most maxClockInUrl.
+    static bool clockInOn(int days, QDate day) { return day.isValid() && (days >> (day.dayOfWeek() - 1)) & 1; }
 };
 class PreferencesStore {
 public:

@@ -105,6 +105,7 @@ private:
     Nudges nudges_;
     QString reminder_, sessionPath_;
     QDate clockInDay_;
+    bool openClockIn_ = false; // The clock-in reminder was answered with its Clock in button.
     QString restKind_; // "eyes" or "movement" while counting down.
     QPoint lastPointer_;
     int restLeft_ = 0;

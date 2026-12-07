@@ -129,11 +129,17 @@ stays, hides or quits once no sessions remain; see [install guide](docs/install.
 
 ## Daily clock-in reminder
 
-In **Settings → Alerts and reminders → Clock-in**, turn on **Remind me to clock in
-daily**. Turn on **Start Agent Pet at login** under **General → Startup** to get the reminder when you
+In **Settings → Alerts and reminders → Clock-in**, turn on **Remind me to clock
+in** and tick the **Days** it should ask on (Monday to Friday by default). Turn on
+**Start Agent Pet at login** under **General → Startup** to get the reminder when you
 sign in. If the pet stays open overnight, it waits for activity on the next day.
 **Later** asks again after 10 minutes. **Done** and **Skip today** clear the
 reminder for the current local date, even after a restart.
+
+Add your attendance **Page** (an `https://` or `http://` address) and the reminder's
+**Done** becomes **Clock in**: it opens the page in your browser and counts as done.
+A click on the reminder's words is still a plain Done. **Open clock-in page** in the
+pet's menu opens it any time ([ADR 0065](docs/adr/0065-clock-in-days-and-page.md)).
 
 ## Local pet folders
 

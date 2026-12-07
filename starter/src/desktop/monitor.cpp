@@ -5,10 +5,12 @@
 #include <QCursor>
 #include <QDateTime>
 #include <QToolTip>
+#include <QUrl>
 #include <algorithm>
 #include <utility>
 
 namespace pet {
+static const QString clockInReminder = QStringLiteral("clock-in");
 Monitor::Monitor(PetWindow &window, std::shared_ptr<hosts::FocusService> focus)
     : window_(window), focus_(std::move(focus)), recapStore_(window.recapPath()), recap_(recapStore_.load()) {
     if (focus_) {
@@ -19,6 +21,8 @@ Monitor::Monitor(PetWindow &window, std::shared_ptr<hosts::FocusService> focus)
     lastPointer_ = pointer();
     rest_.setInterval(1000);
     connect(&rest_, &QTimer::timeout, this, &Monitor::rest);
+    // The clock-in reminder's Clock in button goes to the page; a click on its words only says it is done.
+    connect(&note_, &NoteBubble::acted, this, [this] { openClockIn_ = reminder_ == clockInReminder; });
     connect(&note_, &NoteBubble::clicked, this, &Monitor::answered);
     connect(&note_, &NoteBubble::later, this, &Monitor::putOff);
     connect(&note_, &NoteBubble::skipped, this, &Monitor::skipped);
@@ -61,7 +65,6 @@ QString Monitor::bedtimeNote() { return Pet::tr("It's late, bro. Wrap it up and 
 static bool urgent(const QString &cue) { return cue == "attention" || cue == "exhausted" || cue == "error"; }
 // How long a due reminder may wait for calm before it is asked for again.
 static constexpr qint64 reminderWaitMs = 10 * 60 * 1000;
-static const QString clockInReminder = QStringLiteral("clock-in");
 static const char *const wellnessReminders[] = {"eyes", "water", "movement"};
 static const char *const clockReminders[] = {"monday", "lunch", "leave-work", "sleep"};
 // These ask to be confirmed: Done, Later or Skip today, and come back when ignored. Monday blues and bedtime are only said.
@@ -322,8 +325,12 @@ void Monitor::ask(const QString &reminder) {
         text += "\n" + Recap::summary(today); details = Recap::breakdown(today);
     }
     reminder_ = reminder;
-    note_.ask(text, window_.figure(), window_.screenAreas(), details, int(Nudges::askMs),
-              reminder == "movement" ? Pet::tr("Start break") : QString());
+    QString action, actionTip;
+    if (reminder == "movement") action = Pet::tr("Start break");
+    else if (reminder == clockInReminder && !window_.clockInUrl().isEmpty()) {
+        action = Pet::tr("Clock in"); actionTip = Pet::tr("Opens %1").arg(QUrl(window_.clockInUrl()).host());
+    }
+    note_.ask(text, window_.figure(), window_.screenAreas(), details, int(Nudges::askMs), action, actionTip);
     if (reminder == clockInReminder)
         window_.stage().update([](behavior::Context &context) { context.speaking = true; });
 }
@@ -346,8 +353,10 @@ void Monitor::released(bool ignored) {
 void Monitor::answered() {
     if (restLeft_ > 0) { note_.hide(); stopRest(); return; } // Clicking the countdown away ends it.
     const auto reminder = std::exchange(reminder_, QString());
+    const bool openClockIn = std::exchange(openClockIn_, false);
     if (reminder.isEmpty() || !confirmable(reminder)) return;
     give(reminder);
+    if (reminder == clockInReminder && openClockIn) window_.openClockInPage();
     if (reminder == "movement") { startMovementBreak(); return; }
     if (reminder != "eyes") window_.eggs().surprise("reminder-done", true);
     if (reminder != "eyes" || !active_) return;

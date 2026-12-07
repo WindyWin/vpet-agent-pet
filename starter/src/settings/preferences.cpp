@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QUrl>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QThread>
@@ -31,6 +32,12 @@ QPoint Preferences::visiblePosition(QPoint position, QSize size, const QVector<Q
 bool Preferences::validBirthday(const QString &monthDay) {
     // A leap year, so February 29 is a date.
     return monthDay.size() == 5 && QDate::fromString("2000-" + monthDay, "yyyy-MM-dd").isValid();
+}
+bool Preferences::validClockInUrl(const QString &url) {
+    if (url.isEmpty()) return true;
+    if (url.size() > maxClockInUrl) return false;
+    const QUrl parsed(url, QUrl::StrictMode);
+    return parsed.isValid() && (parsed.scheme() == "https" || parsed.scheme() == "http") && !parsed.host().isEmpty();
 }
 bool Preferences::validPet(const QString &id) {
     static const QRegularExpression pattern(QRegularExpression::anchoredPattern("[a-z0-9-]{1,32}"));
@@ -68,6 +75,13 @@ Preferences PreferencesStore::load() {
         return value.isString() && time.isValid() && time.toString("HH:mm") == value.toString();
     };
     const auto clockInDay = QDate::fromString(object["clock_in_handled_on"].toString(), Qt::ISODate);
+    // Clock-in days are listed by ISO number, Monday 1 to Sunday 7; an empty list asks on no day.
+    int clockInDays = 0;
+    bool validClockInDays = object["clock_in_days"].isArray();
+    for (const auto &value : object["clock_in_days"].toArray()) {
+        validClockInDays = validClockInDays && integer(value, 1, 7);
+        if (validClockInDays) clockInDays |= 1 << (value.toInt() - 1);
+    }
     // A file created by `agent-pet autostart` before the pet ever ran has no position yet.
     const bool position = object.contains("x") || object.contains("y");
     IdlePolicy whenIdle = IdlePolicy::Keep;
@@ -93,6 +107,8 @@ Preferences PreferencesStore::load() {
         || (object.contains("recap") && !object["recap"].isBool())
         || (object.contains("clock_in_reminder") && !object["clock_in_reminder"].isBool())
         || (object.contains("clock_in_handled_on") && !clockInDay.isValid())
+        || (object.contains("clock_in_days") && !validClockInDays)
+        || (object.contains("clock_in_url") && (!object["clock_in_url"].isString() || !Preferences::validClockInUrl(object["clock_in_url"].toString())))
         || (object.contains("autostart") && !object["autostart"].isBool())
         || (object.contains("agent_conversations") && !object["agent_conversations"].isBool())
         || (object.contains("hide_message_previews") && !object["hide_message_previews"].isBool())
@@ -128,6 +144,8 @@ Preferences PreferencesStore::load() {
     result.recap = object["recap"].toBool(true);
     result.clockInReminder = object["clock_in_reminder"].toBool();
     result.clockInHandledOn = clockInDay;
+    if (object.contains("clock_in_days")) result.clockInDays = clockInDays;
+    result.clockInUrl = object["clock_in_url"].toString();
     result.autostart = object["autostart"].toBool();
     result.agentConversations = object["agent_conversations"].toBool();
     result.hideMessagePreviews = object["hide_message_previews"].toBool();
@@ -167,6 +185,10 @@ bool PreferencesStore::save(const Preferences &preferences) {
         if (Preferences::validPet(id) && !plugins.contains(id) && plugins.size() < Preferences::maxPlugins) plugins.append(id);
     object["plugins"] = plugins;
     if (preferences.clockInHandledOn.isValid()) object["clock_in_handled_on"] = preferences.clockInHandledOn.toString(Qt::ISODate);
+    QJsonArray clockInDays;
+    for (int day = 1; day <= 7; ++day) if ((preferences.clockInDays >> (day - 1)) & 1) clockInDays.append(day);
+    object["clock_in_days"] = clockInDays;
+    if (!preferences.clockInUrl.isEmpty() && Preferences::validClockInUrl(preferences.clockInUrl)) object["clock_in_url"] = preferences.clockInUrl;
     if (Preferences::validBirthday(preferences.birthday)) object["birthday"] = preferences.birthday;
     if (preferences.hasPosition) { object["x"] = preferences.position.x(); object["y"] = preferences.position.y(); }
     const auto bytes = QJsonDocument(object).toJson();

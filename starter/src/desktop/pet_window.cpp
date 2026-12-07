@@ -35,6 +35,7 @@
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -46,6 +47,7 @@
 #include <QStandardItemModel>
 #include <QScrollBar>
 #include <QTextBrowser>
+#include <QToolTip>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -102,6 +104,8 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     connect(&mood_, &Mood::counted, this, [this] { if (ready_) saveTimer_.start(); });
     touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; recapEnabled_ = preferences.recap;
     clockInReminder_ = preferences.clockInReminder; clockInHandledOn_ = preferences.clockInHandledOn;
+    clockInDays_ = preferences.clockInDays & Preferences::everyDay; clockInUrl_ = preferences.clockInUrl;
+    openUrl = [](const QUrl &url) { return QDesktopServices::openUrl(url); };
     agentConversations_ = preferences.agentConversations; hideMessagePreviews_ = preferences.hideMessagePreviews;
     ambient_.setMoveGate([this](const Move &move) { return canWander(move); });
     eggs_.setReminderSchedule(preferences.reminderSchedule);
@@ -139,6 +143,8 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     conversationsAction_ = menu_.addAction(QString(), this, &PetWindow::conversationsRequested);
     conversationsAction_->setVisible(false);
     recapAction_ = menu_.addAction(QString(), this, &PetWindow::recapRequested);
+    clockInAction_ = menu_.addAction(QString(), this, &PetWindow::openClockInPage);
+    clockInAction_->setVisible(!clockInUrl_.isEmpty());
     movementBreakAction_ = menu_.addAction(QString(), this, &PetWindow::movementBreakRequested);
     connect(&menu_, &QMenu::aboutToShow, this, [this] {
         using namespace behavior;
@@ -282,6 +288,7 @@ void PetWindow::retranslate() {
     sessionsAction_->setText(tr("Running sessions…"));
     conversationsAction_->setText(tr("Agent conversations (Beta)…"));
     recapAction_->setText(tr("Today's recap"));
+    clockInAction_->setText(tr("Open clock-in page"));
     muteAction_->setText(tr("Mute alerts"));
     refreshSnoozeMenu();
     onTopAction_->setText(tr("Always on top"));
@@ -539,6 +546,31 @@ QString PetWindow::recapPath() const { return persist_ ? QFileInfo(store_.path()
 void PetWindow::finishClockInReminder(QDate day) {
     clockInHandledOn_ = day;
     savePreferences();
+}
+void PetWindow::setClockInDays(int days) {
+    days &= Preferences::everyDay;
+    if (days == clockInDays_) return;
+    clockInDays_ = days;
+    savePreferences();
+}
+bool PetWindow::setClockInUrl(const QString &url) {
+    if (!Preferences::validClockInUrl(url)) return false;
+    if (url != clockInUrl_) { clockInUrl_ = url; savePreferences(); }
+    clockInAction_->setVisible(!clockInUrl_.isEmpty());
+    return true;
+}
+bool PetWindow::openClockInPage() {
+    if (clockInUrl_.isEmpty()) return false;
+    if (!openUrl || !openUrl(QUrl(clockInUrl_))) {
+        const auto message = tr("Cannot open the clock-in page: %1").arg(clockInUrl_);
+        if (tray_.isVisible()) tray_.showMessage(tr("Clock-in"), message, QSystemTrayIcon::Warning);
+        else QToolTip::showText(figure().center(), message);
+        return false;
+    }
+    // Going to the page is clocking in: today's reminder has done its job, if it was due at all.
+    const auto today = eggs_.now().date();
+    if (clockInReminderDue(today)) finishClockInReminder(today);
+    return true;
 }
 void PetWindow::showTrayMessage(const QString &title, const QString &text) {
     if (tray_.isVisible()) tray_.showMessage(title, text, QSystemTrayIcon::NoIcon);
@@ -856,6 +888,7 @@ bool PetWindow::writePreferences(const std::function<void(Preferences &)> &chang
     preferences.reminderSchedule = eggs_.reminderSchedule();
     preferences.recap = recapEnabled_;
     preferences.clockInReminder = clockInReminder_; preferences.clockInHandledOn = clockInHandledOn_;
+    preferences.clockInDays = clockInDays_; preferences.clockInUrl = clockInUrl_;
     change(preferences);
     autostart_ = preferences.autostart; presence_.setPolicy(preferences.whenIdle);
     return store_.save(preferences);
@@ -1282,15 +1315,73 @@ void PetWindow::showSettings() {
     clockLayout->addRow(settingsNote(tr("These reminders and the daily recap need Special days, late nights and surprises turned on in Pet."), dialog));
     connect(recap, &QCheckBox::toggled, this, &PetWindow::setRecapEnabled);
     auto *clockInLayout = settingsSection(alertsPage, tr("Clock-in"));
-    auto *clockIn = new QCheckBox(tr("Remind me to &clock in daily"), dialog);
+    auto *clockIn = new QCheckBox(tr("Remind me to &clock in"), dialog);
     clockIn->setObjectName("clockInReminder");
     clockIn->setChecked(clockInReminder_);
     clockIn->setToolTip(tr("Shows a reminder when Agent Pet is running. Enable Start Agent Pet at login to get it when you sign in."));
     clockInLayout->addRow(clockIn);
-    connect(clockIn, &QCheckBox::toggled, this, [this](bool enabled) {
+    // The days it asks on, Monday first: one toggle each.
+    auto *days = new QWidget(dialog);
+    days->setObjectName("clockInDays");
+    auto *dayRow = new QHBoxLayout(days);
+    dayRow->setContentsMargins(0, 0, 0, 0); dayRow->setSpacing(4);
+    const QString shortDays[] = {tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")};
+    const QString longDays[] = {tr("Monday"), tr("Tuesday"), tr("Wednesday"), tr("Thursday"), tr("Friday"), tr("Saturday"), tr("Sunday")};
+    QVector<QCheckBox *> dayBoxes;
+    for (int day = 0; day < 7; ++day) {
+        auto *box = new QCheckBox(shortDays[day], days);
+        box->setObjectName(QString("clockInDay%1").arg(day + 1));
+        box->setAccessibleName(longDays[day]);
+        box->setChecked((clockInDays_ >> day) & 1);
+        dayRow->addWidget(box);
+        dayBoxes.append(box);
+    }
+    dayRow->addStretch();
+    clockInLayout->addRow(tr("Days"), days);
+    for (auto *box : dayBoxes)
+        connect(box, &QCheckBox::toggled, this, [this, dayBoxes] {
+            int chosen = 0;
+            for (int day = 0; day < 7; ++day) if (dayBoxes[day]->isChecked()) chosen |= 1 << day;
+            setClockInDays(chosen);
+        });
+    days->setEnabled(clockInReminder_);
+    connect(clockIn, &QCheckBox::toggled, this, [this, days](bool enabled) {
         clockInReminder_ = enabled;
+        days->setEnabled(enabled);
         savePreferences();
     });
+    // The page the reminder's Clock in button, and the menu, open. An address typed without a scheme gets one.
+    auto *clockInPage = new QLineEdit(clockInUrl_, dialog);
+    clockInPage->setObjectName("clockInUrl");
+    clockInPage->setPlaceholderText(tr("https://… (optional)"));
+    clockInPage->setAccessibleName(tr("Clock-in page"));
+    clockInPage->setMaxLength(Preferences::maxClockInUrl);
+    clockInPage->setClearButtonEnabled(true);
+    clockInLayout->addRow(tr("&Page"), clockInPage);
+    auto *clockInPageNote = settingsNote(tr("With a page, the reminder's Clock in button opens it in your browser, and so does "
+                                            "Open clock-in page in the pet's menu."), dialog);
+    clockInLayout->addRow(clockInPageNote);
+    auto *clockInPageError = settingsNote({}, dialog);
+    clockInPageError->setObjectName("clockInUrlError");
+    clockInPageError->hide();
+    clockInLayout->addRow(clockInPageError);
+    const auto applyClockInPage = [this, clockInPage, clockInPageError] {
+        const auto typed = clockInPage->text().trimmed();
+        QString url;
+        if (!typed.isEmpty()) {
+            const auto parsed = QUrl::fromUserInput(typed);
+            url = parsed.isValid() ? parsed.toString(QUrl::FullyEncoded) : typed;
+        }
+        if (!setClockInUrl(url)) {
+            clockInPageError->setText(tr("Enter a web address starting with https:// or http://."));
+            clockInPageError->show();
+            return;
+        }
+        clockInPageError->hide();
+        if (clockInPage->text() != url) clockInPage->setText(url);
+    };
+    connect(clockInPage, &QLineEdit::editingFinished, this, applyClockInPage);
+    connect(dialog, &QDialog::finished, this, applyClockInPage);
     auto *loginShortcut = new QPushButton(tr("Start Agent Pet at login…"), dialog);
     loginShortcut->setAutoDefault(false);
     clockInLayout->addRow(loginShortcut);
