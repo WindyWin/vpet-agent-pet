@@ -158,7 +158,7 @@ private slots:
     }
     void cuesComeFromTheirDataFile() {
         const auto &cues = pet::cues();
-        QCOMPARE(cues.size(), 42);
+        QCOMPARE(cues.size(), 43);
         QVERIFY(std::is_sorted(cues.begin(), cues.end(), [](const pet::Cue &a, const pet::Cue &b) { return a.name < b.name; }));
         auto shape = [](const QString &name) {
             const auto *cue = pet::findCue(name);
@@ -166,6 +166,7 @@ private slots:
         };
         QCOMPARE(shape("idle"), QString("idle:loop/idle")); QVERIFY(pet::findCue("idle")->fixed);
         QCOMPARE(shape("waiting"), QString("idle:loop/idle"));
+        QCOMPARE(shape("attention-seen"), QString("idle:loop/idle"));
         QCOMPARE(shape("start"), QString("starting:once/idle"));
         QCOMPARE(shape("error"), QString("tool_error:once/previous"));
         QCOMPARE(shape("quit-angry"), QString("closing_angry:once/stop"));
@@ -180,7 +181,7 @@ private slots:
         QVERIFY(!pet::findCue("nobody")); QVERIFY(!pet::findCue("turn_finished")); // Cue names use hyphens.
         // Every session aggregate is a state cue of the same name.
         for (const auto *state : {"attention", "exhausted", "error", "turn-finished", "executing", "editing", "delegating",
-                                  "browsing", "searching", "working", "reading", "thinking", "waiting", "idle", "inactive"})
+                                  "browsing", "searching", "working", "reading", "thinking", "attention-seen", "waiting", "idle", "inactive"})
             QVERIFY2(pet::findCue(state) && !pet::findCue(state)->reaction, state);
     }
     void vpetMeetsTheContract() {

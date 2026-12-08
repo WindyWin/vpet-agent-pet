@@ -33,12 +33,12 @@ QString toolActivity(const QString &toolName) {
 QByteArray Sessions::checkpoint() const {
     QByteArray data;
     QDataStream out(&data, QIODevice::WriteOnly); out.setVersion(QDataStream::Qt_6_5);
-    out << quint32(1) << quint32(sessions_.size());
+    out << quint32(2) << quint32(sessions_.size());
     for (const auto &s : sessions_) {
         out << s.provider << s.id << s.parent << s.project << s.state << s.resume << s.reason
             << s.attentionTools << s.interrupted << s.host.adapter << s.host.pids
             << s.host.window.backend << s.host.window.id << s.host.target << s.tools
-            << s.timestamp << s.seen << s.reactionUntil << s.activityUntil << s.turnStarted << s.lastTurnMs;
+            << s.timestamp << s.seen << s.reactionUntil << s.activityUntil << s.turnStarted << s.lastTurnMs << s.acknowledged;
     }
     out << ended_ << events_ << serial_ << quint32(alerts_.size());
     for (const auto &a : alerts_)
@@ -49,7 +49,8 @@ bool Sessions::restore(const QByteArray &data, qint64 now, const std::function<b
     if (data.size() > 8 * 1024 * 1024 || !running) return false;
     QDataStream in(data); in.setVersion(QDataStream::Qt_6_5);
     quint32 version = 0, count = 0; in >> version >> count;
-    if (version != 1 || count > maxSessions) return false;
+    // Version 1 predates seen requests; its sessions restore with none seen.
+    if ((version != 1 && version != 2) || count > maxSessions) return false;
     Sessions restored;
     for (quint32 i = 0; i < count; ++i) {
         Session s;
@@ -57,6 +58,8 @@ bool Sessions::restore(const QByteArray &data, qint64 now, const std::function<b
            >> s.attentionTools >> s.interrupted >> s.host.adapter >> s.host.pids
            >> s.host.window.backend >> s.host.window.id >> s.host.target >> s.tools
            >> s.timestamp >> s.seen >> s.reactionUntil >> s.activityUntil >> s.turnStarted >> s.lastTurnMs;
+        if (version >= 2) in >> s.acknowledged;
+        if (s.state != "attention") s.acknowledged = false;
         if (in.status() != QDataStream::Ok || s.tools.size() > maxTools || s.attentionTools.size() > maxTools) return false;
         if (s.seen <= now && now - s.seen < expiryMs && running(s))
             restored.sessions_.insert(s.provider + QChar(0x1f) + s.id, s);
@@ -180,6 +183,10 @@ bool Sessions::apply(const Event &e, qint64 now) {
                          (s.state == "waiting" && e.reason == "input"))) ||
                          (e.kind == "error" && s.state == "waiting" && !s.tools.contains(e.tool));
     const bool held = s.activityUntil != 0; // Showing a finished tool's activity.
+    // Claude Code reports one permission prompt twice (PermissionRequest, then a Notification without the tool), and an
+    // idle prompt may follow: while a seen request is still open, such a repeat neither raises it again nor re-alerts.
+    const bool repeat = e.kind == "attention" && !ignored && s.state == "attention" && s.acknowledged &&
+                        (e.tool.isEmpty() || s.attentionTools.contains(e.tool));
     if (e.kind != "session_start" && e.kind != "tool_end") s.activityUntil = 0;
     if (e.kind == "session_start") { /* Metadata refresh only for existing sessions. */ }
     else if (ignored) { /* Background waiting ignores idle prompts and unmatched errors. */ }
@@ -198,7 +205,8 @@ bool Sessions::apply(const Event &e, qint64 now) {
             else s.state = next;
         }
     }
-    else if (e.kind == "attention") { s.state = "attention"; s.reason = e.reason;
+    else if (repeat) { /* The seen request is unchanged. */ }
+    else if (e.kind == "attention") { s.state = "attention"; s.reason = e.reason; s.acknowledged = false;
         // Codex permission requests carry no tool identity: the pending tools are those already started.
         s.attentionTools = e.tool.isEmpty() ? QSet<QString>(s.tools.keyBegin(), s.tools.keyEnd()) : QSet<QString>{e.tool}; }
     else if (e.kind == "error") {
@@ -226,10 +234,10 @@ bool Sessions::apply(const Event &e, qint64 now) {
     }
     if (s.state != "attention") {
         if (s.state != "exhausted" && s.state != "error") s.reason.clear();
-        s.attentionTools.clear(); dismiss(k, "attention");
+        s.attentionTools.clear(); s.acknowledged = false; dismiss(k, "attention");
     }
     if (s.state != "exhausted") dismiss(k, "exhausted");
-    if (!ignored && (e.kind == "attention" || e.kind == "error" ||
+    if (!ignored && !repeat && (e.kind == "attention" || e.kind == "error" ||
                      (e.kind == "turn_finished" && !e.waiting) || e.kind == "turn_failed")) {
         // A failed turn is reported as a quota stop, or as an error titled by the reason "turn".
         const QString kind = e.kind != "turn_failed" ? e.kind : e.reason.isEmpty() ? "error" : "exhausted";
@@ -272,11 +280,14 @@ void Sessions::expire(qint64 now) {
     trimOldest(ended_, maxSessions);
     for (auto it = events_.begin(); it != events_.end();) if (now - it.value() >= expiryMs) it = events_.erase(it); else ++it;
 }
+// A seen request is still open, but it no longer outranks work going on elsewhere: it shows as "attention-seen",
+// a calm cue below every active one and above background waiting.
+static QString shownState(const Session &s) { return s.state == "attention" && s.acknowledged ? QStringLiteral("attention-seen") : s.state; }
 QString Sessions::aggregate(qint64) const {
     QStringList priority{"attention", "exhausted", "error", "turn-finished"};
     priority += activityClasses();
-    priority << "thinking" << "waiting" << "idle" << "inactive";
-    for (const auto &state : priority) for (const auto &s : sessions_) if (s.state == state) return state;
+    priority << "thinking" << "attention-seen" << "waiting" << "idle" << "inactive";
+    for (const auto &state : priority) for (const auto &s : sessions_) if (shownState(s) == state) return state;
     return "idle";
 }
 QVector<Alert> Sessions::pending() const {
@@ -286,6 +297,17 @@ QVector<Alert> Sessions::pending() const {
 }
 int Sessions::unresolvedAttention() const {
     return int(std::count_if(sessions_.begin(), sessions_.end(), [](const Session &s) { return s.state == "attention"; }));
+}
+int Sessions::unseenAttention() const {
+    return int(std::count_if(sessions_.begin(), sessions_.end(), [](const Session &s) { return s.state == "attention" && !s.acknowledged; }));
+}
+bool Sessions::acknowledge(const QString &session) {
+    const auto it = sessions_.find(session);
+    if (it == sessions_.end() || it->state != "attention") return false;
+    dismiss(session, "attention");
+    if (it->acknowledged) return false;
+    it->acknowledged = true;
+    return true;
 }
 void Sessions::dismiss(const QString &session, const QString &kind) {
     alerts_.erase(std::remove_if(alerts_.begin(), alerts_.end(), [&](const Alert &a) { return a.session == session && a.kind == kind; }), alerts_.end());

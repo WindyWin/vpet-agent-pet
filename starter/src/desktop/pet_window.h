@@ -66,8 +66,20 @@ public:
     bool hideMessagePreviews() const { return hideMessagePreviews_; }
     bool recapEnabled() const { return recapEnabled_; }
     QString recapPath() const; // recap.json beside the preferences; empty when nothing is persisted.
-    bool clockInReminderDue(QDate day) const { return clockInReminder_ && clockInHandledOn_ != day; }
+    // The clock-in reminder (ADR 0059, 0065): asked once on each chosen day until it is handled.
+    bool clockInReminderDue(QDate day) const {
+        return clockInReminder_ && clockInHandledOn_ != day && Preferences::clockInOn(clockInDays_, day);
+    }
     void finishClockInReminder(QDate day);
+    void setClockInDays(int days); // Preferences::clockInDays bits; saved.
+    int clockInDays() const { return clockInDays_; }
+    bool setClockInUrl(const QString &url); // Saved when valid (Preferences::validClockInUrl); false otherwise.
+    QString clockInUrl() const { return clockInUrl_; }
+    // Opens the clock-in page in the browser and counts today's reminder as handled; false without a page, or when it
+    // could not be opened (the tray or a tooltip says so).
+    bool openClockInPage();
+    // How a page is opened; replaced in tests.
+    std::function<bool(const QUrl &)> openUrl;
     void showTrayMessage(const QString &title, const QString &text); // For a hidden pet's notes.
     // Petting, throwing and hiding at a screen edge; persisted. Off, the pet only drags.
     void setTouchEnabled(bool enabled);
@@ -137,9 +149,11 @@ public:
     QString pendingRestartText(int reasons) const;
     void constrainPosition();
     bool savePreferences();
-    // Unresolved observed requests; independent of whether their alerts were dismissed.
-    void setAttention(int sessions);
+    // Unresolved observed requests; independent of whether their alerts were dismissed. `unseen` of them have not been
+    // seen yet: the badge is orange while any has not, and grey once every open request has been seen (ADR 0063).
+    void setAttention(int sessions, int unseen);
     int attention() const { return attention_; }
+    int unseenAttention() const { return unseenAttention_; }
     void setMuted(bool muted);
     bool muted() const { return muted_; }
     // Snooze (#34): alerts, sounds, reminders and remarks are silent for a while; the badge stays. In memory only.
@@ -254,6 +268,7 @@ private:
     QAction *updateAction_ = nullptr, *updatesItem_ = nullptr;
     QAction *conversationsAction_ = nullptr;
     bool wanderHeld_ = false;
+    QAction *clockInAction_ = nullptr;
     QAction *sessionsAction_ = nullptr, *recapAction_ = nullptr, *settingsAction_ = nullptr, *previewAction_ = nullptr;
     QAction *movementBreakAction_ = nullptr;
     QAction *recoverAction_ = nullptr, *aboutAction_ = nullptr, *quitAction_ = nullptr;
@@ -278,7 +293,7 @@ private:
     Presence presence_;
     QPixmap trayBase_;
     int trayAttention_ = 0; // Badge shown on the tray icon; -1 forces a redraw.
-    bool trayError_ = false;
+    bool trayError_ = false, trayUnseen_ = false;
     QPoint dragOffset_;
     bool dragStarted_ = false, petStarted_ = false;
     bool snoozeShown_ = false, fallbackDrag_ = false, dragging_ = false, clickThrough_ = false, touchEnabled_ = true, wanderEnabled_ = true, recapEnabled_ = true;
@@ -286,8 +301,10 @@ private:
     bool bedtimeAnimations_ = true;
     bool clockInReminder_ = false;
     QDate clockInHandledOn_;
+    int clockInDays_ = Preferences::weekdays;
+    QString clockInUrl_;
     bool persist_ = true, ready_ = false, quitting_ = false, restarting_ = false, muted_ = false, sound_ = false, autostart_ = false;
-    int attention_ = 0, bubbles_ = Preferences::RequestsAndErrors;
+    int attention_ = 0, unseenAttention_ = 0, bubbles_ = Preferences::RequestsAndErrors;
     QPoint pressPointer_;
     QElapsedTimer pressTimer_, flightClock_, walkClock_;
     QString pressTouch_; // What a held press pets, decided where it landed.

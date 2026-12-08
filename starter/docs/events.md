@@ -187,7 +187,9 @@ Limits: 256 sessions, 128 simultaneous tools per session, 4096 recent event IDs,
 dropped until space is available; oldest event IDs/tombstones are evicted.
 
 Aggregate animation priority is attention > exhausted > error > turn-finished > executing >
-editing > delegating > browsing > searching > working > reading > thinking > waiting > idle > inactive. Exhausted plays `out_of_quota`, the pet sick in bed. No observed sessions means idle. The
+editing > delegating > browsing > searching > working > reading > thinking > attention-seen > waiting > idle > inactive.
+A request the user has seen but not answered (see Alert presentation) aggregates as `attention-seen`
+instead of `attention`. Exhausted plays `out_of_quota`, the pet sick in bed. No observed sessions means idle. The
 aggregate feeds playback, including the state restored after dragging. Preview
 is most useful without an active event stream; monitoring takes precedence once
 fresh events have been observed.
@@ -195,7 +197,7 @@ fresh events have been observed.
 The pending queue aggregates alerts by session and reason, saturating counts at
 1,000,000. At capacity the oldest alert is evicted. Selection sorts attention,
 then exhausted, then error, then finished, with FIFO ordering within each priority. Dismissal
-removes the alert only, and never clears session attention. Resolving attention,
+removes the alert only, and never clears session attention; dismissing a request marks it seen. Resolving attention,
 ending a session or expiry clears its relevant alerts.
 
 ## Alert presentation
@@ -209,7 +211,17 @@ appended when another pending alert has the same name for a different path, or
 "Unknown project"); the short ID is the shortest prefix of at least four
 characters not shared with another pending session of the same provider.
 Aggregated repeats show `(×N)`. The badge counts sessions whose state is
-attention, so dismissal never clears it. Mute hides the bubble only; sound is a
+attention, so dismissal never clears it.
+
+A request is **seen** (ADR 0063) when its bubble is dismissed, when its session is brought
+forward, or when its window is the active one: on arrival, or when the user switches to it
+(checked about once a second while an unseen request has a host window). A seen request stays
+open and keeps its badge, but the badge turns grey once every open request is seen, the session
+list says "· seen", and the pet shows `attention-seen` (idle by default) below any session at
+work. The same request reported again while seen (Claude Code's second notification without a
+tool, or the same tool) neither re-raises it nor brings the bubble back; an attention event for
+another tool, or after the request resolved, is a new, unseen request. The flag is kept in the
+session checkpoint (version 2; a version 1 checkpoint restores its requests unseen). Mute hides the bubble only; sound is a
 system beep when a shown alert is raised or re-raised while not muted.
 
 Finished-turn alerts expire 6 seconds after they are raised and error alerts
@@ -218,8 +230,8 @@ limit reached", "Out of credits") until the session leaves that state. A failed 
 without a quota reason raises an error alert titled "Turn failed". The `bubbles`
 preference (0 requests only, 1 requests and errors, which include quota stops, default, 2 everything)
 filters which alerts reach the toast. A newly raised alert whose session window
-is the active X11 window is dismissed on arrival. Bringing a session forward
-from the toast or the session list dismisses that session's alerts; attention
+is the active X11 window is dismissed on arrival (a request is marked seen). Bringing a session forward
+from the toast or the session list dismisses that session's alerts and marks its request seen; attention
 itself remains until the session resolves it.
 
 `sessionRows()` builds the running-sessions list from session records:

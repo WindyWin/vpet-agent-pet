@@ -66,6 +66,8 @@ public:
 signals:
     void bubblesChanged();
 private:
+    static constexpr qint64 lookIntervalMs = 1000;
+    void lookAtRequests(qint64 now);
     void refreshAlerts();
     void withdrawReminders(qint64 now);
     void remind();
@@ -103,12 +105,14 @@ private:
     Nudges nudges_;
     QString reminder_, sessionPath_;
     QDate clockInDay_;
+    bool openClockIn_ = false; // The clock-in reminder was answered with its Clock in button.
     QString restKind_; // "eyes" or "movement" while counting down.
     QPoint lastPointer_;
     int restLeft_ = 0;
     qint64 lastTurnMs_ = 0; // How long the latest finished turn ran, for a long-turn celebration.
     qint64 now_ = 0; // The time of the latest event or update, for what the runtime's outcomes change.
     quint64 heard_ = 0;
+    qint64 looked_ = 0; // When open requests were last checked against the window the user is looking at.
     bool clockInAtStartup_ = true; // On later days, wait for activity if the pet was left running.
     bool observed_ = false, active_ = true;
 };

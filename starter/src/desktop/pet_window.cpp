@@ -35,6 +35,7 @@
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -46,6 +47,7 @@
 #include <QStandardItemModel>
 #include <QScrollBar>
 #include <QTextBrowser>
+#include <QToolTip>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -66,7 +68,9 @@ static void rebuild(QPointer<QDialog> &slot, QObject *context, std::function<QDi
     slot.clear(); dialog->close();
     QTimer::singleShot(0, context, [open = std::move(open), position] { if (auto *fresh = open()) fresh->move(position); });
 }
-// The persistent attention badge, drawn on the pet and on the tray icon.
+// The persistent attention badge, drawn on the pet and on the tray icon: orange while a request is unseen, grey once
+// every open request has been seen.
+static QColor attentionColor(bool unseen) { return unseen ? QColor("#d9480f") : QColor("#868e96"); }
 static void drawBadge(QPainter &painter, const QRect &badge, const QColor &color, const QString &text) {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
@@ -100,6 +104,8 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     connect(&mood_, &Mood::counted, this, [this] { if (ready_) saveTimer_.start(); });
     touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; recapEnabled_ = preferences.recap;
     clockInReminder_ = preferences.clockInReminder; clockInHandledOn_ = preferences.clockInHandledOn;
+    clockInDays_ = preferences.clockInDays & Preferences::everyDay; clockInUrl_ = preferences.clockInUrl;
+    openUrl = [](const QUrl &url) { return QDesktopServices::openUrl(url); };
     agentConversations_ = preferences.agentConversations; hideMessagePreviews_ = preferences.hideMessagePreviews;
     ambient_.setMoveGate([this](const Move &move) { return canWander(move); });
     eggs_.setReminderSchedule(preferences.reminderSchedule);
@@ -137,6 +143,8 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     conversationsAction_ = menu_.addAction(QString(), this, &PetWindow::conversationsRequested);
     conversationsAction_->setVisible(false);
     recapAction_ = menu_.addAction(QString(), this, &PetWindow::recapRequested);
+    clockInAction_ = menu_.addAction(QString(), this, &PetWindow::openClockInPage);
+    clockInAction_->setVisible(!clockInUrl_.isEmpty());
     movementBreakAction_ = menu_.addAction(QString(), this, &PetWindow::movementBreakRequested);
     connect(&menu_, &QMenu::aboutToShow, this, [this] {
         using namespace behavior;
@@ -280,6 +288,7 @@ void PetWindow::retranslate() {
     sessionsAction_->setText(tr("Running sessions…"));
     conversationsAction_->setText(tr("Agent conversations (Beta)…"));
     recapAction_->setText(tr("Today's recap"));
+    clockInAction_->setText(tr("Open clock-in page"));
     muteAction_->setText(tr("Mute alerts"));
     refreshSnoozeMenu();
     onTopAction_->setText(tr("Always on top"));
@@ -437,9 +446,11 @@ void PetWindow::setOnTop(bool enabled) {
     setWindowFlag(Qt::WindowStaysOnTopHint, enabled); showAfterFlagChange(position);
     if (ready_) saveTimer_.start();
 }
-void PetWindow::setAttention(int sessions) {
-    sessions = qMax(0, sessions);
-    if (sessions == attention_) return;
+void PetWindow::setAttention(int sessions, int unseen) {
+    sessions = qMax(0, sessions); unseen = qBound(0, unseen, sessions);
+    if (sessions == attention_ && unseen == unseenAttention_) return;
+    unseenAttention_ = unseen;
+    if (sessions == attention_) { update(); return; }
     attention_ = sessions;
     setAccessibleDescription(sessions == 1 ? tr("1 session waiting for you")
                              : sessions > 1 ? tr("%1 sessions waiting for you").arg(sessions) : QString());
@@ -535,6 +546,31 @@ QString PetWindow::recapPath() const { return persist_ ? QFileInfo(store_.path()
 void PetWindow::finishClockInReminder(QDate day) {
     clockInHandledOn_ = day;
     savePreferences();
+}
+void PetWindow::setClockInDays(int days) {
+    days &= Preferences::everyDay;
+    if (days == clockInDays_) return;
+    clockInDays_ = days;
+    savePreferences();
+}
+bool PetWindow::setClockInUrl(const QString &url) {
+    if (!Preferences::validClockInUrl(url)) return false;
+    if (url != clockInUrl_) { clockInUrl_ = url; savePreferences(); }
+    clockInAction_->setVisible(!clockInUrl_.isEmpty());
+    return true;
+}
+bool PetWindow::openClockInPage() {
+    if (clockInUrl_.isEmpty()) return false;
+    if (!openUrl || !openUrl(QUrl(clockInUrl_))) {
+        const auto message = tr("Cannot open the clock-in page: %1").arg(clockInUrl_);
+        if (tray_.isVisible()) tray_.showMessage(tr("Clock-in"), message, QSystemTrayIcon::Warning);
+        else QToolTip::showText(figure().center(), message);
+        return false;
+    }
+    // Going to the page is clocking in: today's reminder has done its job, if it was due at all.
+    const auto today = eggs_.now().date();
+    if (clockInReminderDue(today)) finishClockInReminder(today);
+    return true;
 }
 void PetWindow::showTrayMessage(const QString &title, const QString &text) {
     if (tray_.isVisible()) tray_.showMessage(title, text, QSystemTrayIcon::NoIcon);
@@ -634,8 +670,8 @@ void PetWindow::setStatus(int sessions, int attention, int errors) {
     if (tray_.toolTip() != text) tray_.setToolTip(text);
     // Redraw only on a change: every icon update is a D-Bus round trip on desktop trays.
     const int badge = qBound(0, attention, 9);
-    if (badge == trayAttention_ && (errors > 0) == trayError_) return;
-    trayAttention_ = badge; trayError_ = errors > 0;
+    if (badge == trayAttention_ && (errors > 0) == trayError_ && (unseenAttention_ > 0) == trayUnseen_) return;
+    trayAttention_ = badge; trayError_ = errors > 0; trayUnseen_ = unseenAttention_ > 0;
     updateTrayIcon();
 }
 void PetWindow::updateTrayIcon() {
@@ -652,7 +688,7 @@ void PetWindow::updateTrayIcon() {
     }
     // Tray icons are tiny: the dot takes the top-right corner, larger than on the pet.
     const QRect badge(size * 9 / 16, 1, size * 7 / 16 - 1, size * 7 / 16 - 1);
-    if (trayAttention_ > 0) drawBadge(painter, badge, QColor("#d9480f"), trayAttention_ > 1 ? QString::number(trayAttention_) : "!");
+    if (trayAttention_ > 0) drawBadge(painter, badge, attentionColor(trayUnseen_), trayAttention_ > 1 ? QString::number(trayAttention_) : "!");
     else if (trayError_) drawBadge(painter, badge, QColor("#c92a2a"), "!");
     else if (snoozeShown_) drawBadge(painter, badge, QColor("#5c7cfa"), "z");
     painter.end();
@@ -852,6 +888,7 @@ bool PetWindow::writePreferences(const std::function<void(Preferences &)> &chang
     preferences.reminderSchedule = eggs_.reminderSchedule();
     preferences.recap = recapEnabled_;
     preferences.clockInReminder = clockInReminder_; preferences.clockInHandledOn = clockInHandledOn_;
+    preferences.clockInDays = clockInDays_; preferences.clockInUrl = clockInUrl_;
     change(preferences);
     autostart_ = preferences.autostart; presence_.setPolicy(preferences.whenIdle);
     return store_.save(preferences);
@@ -874,10 +911,10 @@ void PetWindow::paintEvent(QPaintEvent *) {
     const auto size = player_.pixmap().size().scaled(this->size(), Qt::KeepAspectRatio);
     painter.drawPixmap(QRect(QPoint((width() - size.width()) / 2, (height() - size.height()) / 2), size), player_.pixmap());
     if (attention_ > 0) {
-        // Persistent attention badge: stays until the observed request resolves.
+        // Persistent attention badge: stays until the observed request resolves, greyed once it has been seen.
         const int diameter = qMax(16, width() / 8);
         const QRect badge(width() * 3 / 4 - diameter / 2, height() / 8, diameter, diameter);
-        drawBadge(painter, badge, QColor("#d9480f"), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
+        drawBadge(painter, badge, attentionColor(unseenAttention_ > 0), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
     }
     if (snoozeShown_) {
         // A small "z" beside the attention badge, or in its place.
@@ -1278,15 +1315,73 @@ void PetWindow::showSettings() {
     clockLayout->addRow(settingsNote(tr("These reminders and the daily recap need Special days, late nights and surprises turned on in Pet."), dialog));
     connect(recap, &QCheckBox::toggled, this, &PetWindow::setRecapEnabled);
     auto *clockInLayout = settingsSection(alertsPage, tr("Clock-in"));
-    auto *clockIn = new QCheckBox(tr("Remind me to &clock in daily"), dialog);
+    auto *clockIn = new QCheckBox(tr("Remind me to &clock in"), dialog);
     clockIn->setObjectName("clockInReminder");
     clockIn->setChecked(clockInReminder_);
     clockIn->setToolTip(tr("Shows a reminder when Agent Pet is running. Enable Start Agent Pet at login to get it when you sign in."));
     clockInLayout->addRow(clockIn);
-    connect(clockIn, &QCheckBox::toggled, this, [this](bool enabled) {
+    // The days it asks on, Monday first: one toggle each.
+    auto *days = new QWidget(dialog);
+    days->setObjectName("clockInDays");
+    auto *dayRow = new QHBoxLayout(days);
+    dayRow->setContentsMargins(0, 0, 0, 0); dayRow->setSpacing(4);
+    const QString shortDays[] = {tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")};
+    const QString longDays[] = {tr("Monday"), tr("Tuesday"), tr("Wednesday"), tr("Thursday"), tr("Friday"), tr("Saturday"), tr("Sunday")};
+    QVector<QCheckBox *> dayBoxes;
+    for (int day = 0; day < 7; ++day) {
+        auto *box = new QCheckBox(shortDays[day], days);
+        box->setObjectName(QString("clockInDay%1").arg(day + 1));
+        box->setAccessibleName(longDays[day]);
+        box->setChecked((clockInDays_ >> day) & 1);
+        dayRow->addWidget(box);
+        dayBoxes.append(box);
+    }
+    dayRow->addStretch();
+    clockInLayout->addRow(tr("Days"), days);
+    for (auto *box : dayBoxes)
+        connect(box, &QCheckBox::toggled, this, [this, dayBoxes] {
+            int chosen = 0;
+            for (int day = 0; day < 7; ++day) if (dayBoxes[day]->isChecked()) chosen |= 1 << day;
+            setClockInDays(chosen);
+        });
+    days->setEnabled(clockInReminder_);
+    connect(clockIn, &QCheckBox::toggled, this, [this, days](bool enabled) {
         clockInReminder_ = enabled;
+        days->setEnabled(enabled);
         savePreferences();
     });
+    // The page the reminder's Clock in button, and the menu, open. An address typed without a scheme gets one.
+    auto *clockInPage = new QLineEdit(clockInUrl_, dialog);
+    clockInPage->setObjectName("clockInUrl");
+    clockInPage->setPlaceholderText(tr("https://… (optional)"));
+    clockInPage->setAccessibleName(tr("Clock-in page"));
+    clockInPage->setMaxLength(Preferences::maxClockInUrl);
+    clockInPage->setClearButtonEnabled(true);
+    clockInLayout->addRow(tr("&Page"), clockInPage);
+    auto *clockInPageNote = settingsNote(tr("With a page, the reminder's Clock in button opens it in your browser, and so does "
+                                            "Open clock-in page in the pet's menu."), dialog);
+    clockInLayout->addRow(clockInPageNote);
+    auto *clockInPageError = settingsNote({}, dialog);
+    clockInPageError->setObjectName("clockInUrlError");
+    clockInPageError->hide();
+    clockInLayout->addRow(clockInPageError);
+    const auto applyClockInPage = [this, clockInPage, clockInPageError] {
+        const auto typed = clockInPage->text().trimmed();
+        QString url;
+        if (!typed.isEmpty()) {
+            const auto parsed = QUrl::fromUserInput(typed);
+            url = parsed.isValid() ? parsed.toString(QUrl::FullyEncoded) : typed;
+        }
+        if (!setClockInUrl(url)) {
+            clockInPageError->setText(tr("Enter a web address starting with https:// or http://."));
+            clockInPageError->show();
+            return;
+        }
+        clockInPageError->hide();
+        if (clockInPage->text() != url) clockInPage->setText(url);
+    };
+    connect(clockInPage, &QLineEdit::editingFinished, this, applyClockInPage);
+    connect(dialog, &QDialog::finished, this, applyClockInPage);
     auto *loginShortcut = new QPushButton(tr("Start Agent Pet at login…"), dialog);
     loginShortcut->setAutoDefault(false);
     clockInLayout->addRow(loginShortcut);

@@ -153,6 +153,47 @@ private slots:
         QVERIFY(apply(state, event("claude", "s", "attention")));
         queue.sync(state.pending()); QCOMPARE(queue.current()->count, 1); // Fresh request, fresh alert.
     }
+    void seenRequestsCalmDownUntilANewOne() {
+        pet::Sessions state; pet::AlertQueue queue;
+        const QString key = "claude" + QString(QChar(0x1f)) + "s";
+        QVERIFY(!state.acknowledge(key)); // No session, nothing to see.
+        auto withTool = [&](QString session, QString kind, QString tool, QString reason = {}) {
+            auto e = event("claude", session, kind, "/p", reason); e.tool = tool; return e;
+        };
+        QVERIFY(apply(state, withTool("s", "tool_start", "t1")));
+        QVERIFY(!state.acknowledge(key)); // Working is not a request.
+        QVERIFY(apply(state, withTool("s", "attention", "t1", "approval")));
+        QCOMPARE(state.unseenAttention(), 1); QCOMPARE(state.aggregate(now), "attention");
+        // Seeing it keeps it open but drops its bubble and its urgency.
+        QVERIFY(state.acknowledge(key)); QVERIFY(!state.acknowledge(key));
+        QVERIFY(state.pending().isEmpty());
+        QCOMPARE(state.unresolvedAttention(), 1); QCOMPARE(state.unseenAttention(), 0);
+        QCOMPARE(state.aggregate(now), "attention-seen");
+        QVERIFY(pet::sessionRows(state, now).first().status.endsWith(" · seen"));
+        // Work in another session outranks it; background waiting does not.
+        QVERIFY(apply(state, withTool("w", "tool_start", "x", {})));
+        QCOMPARE(state.aggregate(now), "working");
+        QVERIFY(apply(state, event("claude", "w", "turn_finished")));
+        state.expire(now + seq + pet::Sessions::finishedAlertMs);
+        QCOMPARE(state.aggregate(now), "attention-seen");
+        // The same request reported again, without a tool or for its own tool, stays seen and raises no bubble.
+        QVERIFY(apply(state, withTool("s", "attention", {}, "approval")));
+        QVERIFY(apply(state, withTool("s", "attention", "t1", "approval")));
+        QCOMPARE(state.unseenAttention(), 0);
+        queue.sync(state.pending()); QVERIFY(queue.empty());
+        // A request for another tool is new: urgent again, with a fresh bubble.
+        QVERIFY(apply(state, withTool("s", "tool_start", "t2")));
+        QVERIFY(apply(state, withTool("s", "attention", "t2", "approval")));
+        QCOMPARE(state.unseenAttention(), 1); QCOMPARE(state.aggregate(now), "attention");
+        queue.sync(state.pending()); QCOMPARE(queue.current()->count, 1);
+        // Answering resolves it; the next request starts unseen.
+        QVERIFY(state.acknowledge(key));
+        QVERIFY(apply(state, withTool("s", "tool_end", "t2")));
+        QCOMPARE(state.unresolvedAttention(), 0); QVERIFY(!state.records().value(key).acknowledged);
+        QVERIFY(apply(state, event("claude", "s", "turn_finished")));
+        QVERIFY(apply(state, event("claude", "s", "attention", "/p", "input")));
+        QCOMPARE(state.unseenAttention(), 1); QCOMPARE(state.aggregate(now), "attention");
+    }
     void dismissShowsFollowingAlert() {
         pet::Sessions state; pet::AlertQueue queue;
         for (const auto &id : {"a", "b", "c"}) QVERIFY(apply(state, event("claude", id, "turn_finished")));

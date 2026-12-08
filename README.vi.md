@@ -71,10 +71,13 @@ Cần hướng dẫn kỹ hơn hoặc gặp vấn đề? Xem [hướng dẫn cà
 
 *Hình ảnh đều chụp từ ứng dụng thật; tên dự án chỉ là ví dụ.*
 
-### Nhắc chấm công hằng ngày
+### Nhắc chấm công
 
-Trong **Cài đặt → Cảnh báo và lời nhắc → Chấm công**, bật **Nhắc chấm công hằng ngày**.
-Bật thêm **Mở Agent Pet khi đăng nhập** trong **Chung → Khởi động** để nhận lời nhắc khi vào máy. Chọn **Để sau**
+Trong **Cài đặt → Cảnh báo và lời nhắc → Chấm công**, bật **Nhắc chấm công** và chọn các
+**Ngày** cần nhắc (mặc định Thứ Hai đến Thứ Sáu). Nhập **Trang** chấm công (địa chỉ `https://`
+hoặc `http://`) thì nút **Xong** trên lời nhắc đổi thành **Chấm công**: bấm vào sẽ mở trang
+trong trình duyệt và tính là đã chấm. Mục **Mở trang chấm công** trong menu của thú cưng
+mở trang bất cứ lúc nào. Bật thêm **Mở Agent Pet khi đăng nhập** trong **Chung → Khởi động** để nhận lời nhắc khi vào máy. Chọn **Để sau**
 để được nhắc lại sau 10 phút. Khi bạn xác nhận đã xong hoặc bỏ qua, Agent Pet
 sẽ nhớ lựa chọn đó đến hết ngày, kể cả khi mở lại ứng dụng.
 

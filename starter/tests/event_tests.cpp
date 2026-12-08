@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QProcess>
 #include <QDateTime>
+#include <QDataStream>
 #include <QElapsedTimer>
 #ifdef PET_TEST_POSIX
 #include <sys/socket.h>
@@ -175,7 +176,27 @@ private slots:
         QVERIFY(restored.records().isEmpty());
         original.dismiss("claude" + QString(QChar(0x1f)) + "session", "attention");
         QVERIFY(restored.restore(original.checkpoint(), now + 2, [](const pet::Session &) { return true; }));
-        QCOMPARE(restored.unresolvedAttention(), 1); QVERIFY(restored.pending().isEmpty());
+        QCOMPARE(restored.unresolvedAttention(), 1); QVERIFY(restored.pending().isEmpty());        QCOMPARE(restored.unseenAttention(), 1);
+        // A seen request is still seen after a restart.
+        QVERIFY(original.acknowledge("claude" + QString(QChar(0x1f)) + "session"));
+        QVERIFY(restored.restore(original.checkpoint(), now + 2, [](const pet::Session &) { return true; }));
+        QCOMPARE(restored.unresolvedAttention(), 1); QCOMPARE(restored.unseenAttention(), 0);
+        QCOMPARE(restored.aggregate(now + 2), QString("attention-seen"));
+        // A version 1 checkpoint, written before seen requests (the same layout without the flag), restores them unseen.
+        auto v1 = original.checkpoint();
+        QCOMPARE(original.records().size(), 1);
+        const auto &s = original.records().first();
+        QByteArray fields;
+        QDataStream out(&fields, QIODevice::WriteOnly); out.setVersion(QDataStream::Qt_6_5);
+        out << s.provider << s.id << s.parent << s.project << s.state << s.resume << s.reason
+            << s.attentionTools << s.interrupted << s.host.adapter << s.host.pids
+            << s.host.window.backend << s.host.window.id << s.host.target << s.tools
+            << s.timestamp << s.seen << s.reactionUntil << s.activityUntil << s.turnStarted << s.lastTurnMs;
+        QCOMPARE(v1.at(8 + fields.size()), char(1)); // The flag follows the session's fields.
+        v1.remove(8 + fields.size(), 1); v1[3] = 1;
+        QVERIFY(restored.restore(v1, now + 2, [](const pet::Session &) { return true; }));
+        QCOMPARE(restored.unresolvedAttention(), 1); QCOMPARE(restored.unseenAttention(), 1);
+        v1[3] = 3; QVERIFY(!restored.restore(v1, now + 2, [](const pet::Session &) { return true; })); // Unknown versions are refused.
     }
 #if defined(PET_TEST_NATIVE) && (defined(Q_OS_LINUX) || defined(Q_OS_WIN))
     void checkpointChecksRealAgentProcess() {

@@ -184,6 +184,7 @@ whose state cues cannot all play does not start; Agent Pet logs why and shows VP
 | `thinking` | an agent is thinking with no tool running | same name | phased, then idle |
 | `executing`, `editing`, `delegating`, `browsing`, `searching`, `working`, `reading` | the class of tool an agent is running | same name | phased, then idle |
 | `attention` | a session needs you | `needs_input` | phased, then idle |
+| `attention-seen` | you have seen a session's request but not answered it yet, and nothing else is going on | `idle` | loop, then idle |
 | `exhausted` | the agent's usage limit is reached | `out_of_quota` | loop, then idle |
 | `error` | a tool failed | `tool_error` | once, then back to what was playing |
 | `turn-finished` | a turn finished, when no `celebrate` pool exists | `turn_finished` | once, then idle |

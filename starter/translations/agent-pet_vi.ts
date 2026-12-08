@@ -44,6 +44,11 @@
         <translation>Không có đường dẫn dự án cho phiên này</translation>
     </message>
     <message>
+        <source>%1 · seen</source>
+        <extracomment>A request the user has already seen but not answered, e.g. &quot;Needs approval · seen&quot;</extracomment>
+        <translation>%1 · đã xem</translation>
+    </message>
+    <message>
         <source>Running</source>
         <translation>Đang chạy lệnh</translation>
     </message>
@@ -726,6 +731,14 @@ Nguồn: %6</translation>
         <translation>Bắt đầu nghỉ</translation>
     </message>
     <message>
+        <source>Clock in</source>
+        <translation>Chấm công</translation>
+    </message>
+    <message>
+        <source>Opens %1</source>
+        <translation>Mở %1</translation>
+    </message>
+    <message>
         <source>Move with me, bro. Stretch it out…</source>
         <translation>Dậy đi, vươn vai cái coi…</translation>
     </message>
@@ -1377,6 +1390,10 @@ Nhấp chuột phải để mở menu · Esc để thoát</translation>
         <translation>Bật lại ngay</translation>
     </message>
     <message>
+        <source>Open clock-in page</source>
+        <translation>Mở trang chấm công</translation>
+    </message>
+    <message>
         <source>Always on top</source>
         <translation>Luôn ở trên cùng</translation>
     </message>
@@ -1423,6 +1440,10 @@ Nhấp chuột phải để mở menu · Esc để thoát</translation>
     <message>
         <source>%1 sessions waiting for you</source>
         <translation>%1 phiên đang chờ bạn</translation>
+    </message>
+    <message>
+        <source>Cannot open the clock-in page: %1</source>
+        <translation>Không mở được trang chấm công: %1</translation>
     </message>
     <message>
         <source>Agent Pet — idle</source>
@@ -1773,10 +1794,6 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
         <translation>Không thể thay đổi tùy chọn khởi động khi đăng nhập: %1</translation>
     </message>
     <message>
-        <source>Remind me to &amp;clock in daily</source>
-        <translation>Nhắc &amp;chấm công hằng ngày</translation>
-    </message>
-    <message>
         <source>Now showing %1.</source>
         <translation>Đang hiển thị %1.</translation>
     </message>
@@ -1934,8 +1951,92 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
         <translation>Để dùng các lời nhắc này và tổng kết hằng ngày, hãy bật Ngày đặc biệt, thức khuya và bất ngờ trong mục Thú cưng.</translation>
     </message>
     <message>
+        <source>Remind me to &amp;clock in</source>
+        <translation>Nhắc &amp;chấm công</translation>
+    </message>
+    <message>
         <source>Shows a reminder when Agent Pet is running. Enable Start Agent Pet at login to get it when you sign in.</source>
         <translation>Hiện lời nhắc khi Agent Pet đang chạy. Bật Mở Agent Pet khi đăng nhập để được nhắc khi đăng nhập máy.</translation>
+    </message>
+    <message>
+        <source>Mon</source>
+        <translation>T2</translation>
+    </message>
+    <message>
+        <source>Tue</source>
+        <translation>T3</translation>
+    </message>
+    <message>
+        <source>Wed</source>
+        <translation>T4</translation>
+    </message>
+    <message>
+        <source>Thu</source>
+        <translation>T5</translation>
+    </message>
+    <message>
+        <source>Fri</source>
+        <translation>T6</translation>
+    </message>
+    <message>
+        <source>Sat</source>
+        <translation>T7</translation>
+    </message>
+    <message>
+        <source>Sun</source>
+        <translation>CN</translation>
+    </message>
+    <message>
+        <source>Monday</source>
+        <translation>Thứ Hai</translation>
+    </message>
+    <message>
+        <source>Tuesday</source>
+        <translation>Thứ Ba</translation>
+    </message>
+    <message>
+        <source>Wednesday</source>
+        <translation>Thứ Tư</translation>
+    </message>
+    <message>
+        <source>Thursday</source>
+        <translation>Thứ Năm</translation>
+    </message>
+    <message>
+        <source>Friday</source>
+        <translation>Thứ Sáu</translation>
+    </message>
+    <message>
+        <source>Saturday</source>
+        <translation>Thứ Bảy</translation>
+    </message>
+    <message>
+        <source>Sunday</source>
+        <translation>Chủ Nhật</translation>
+    </message>
+    <message>
+        <source>Days</source>
+        <translation>Ngày</translation>
+    </message>
+    <message>
+        <source>https://… (optional)</source>
+        <translation>https://… (không bắt buộc)</translation>
+    </message>
+    <message>
+        <source>Clock-in page</source>
+        <translation>Trang chấm công</translation>
+    </message>
+    <message>
+        <source>&amp;Page</source>
+        <translation>&amp;Trang</translation>
+    </message>
+    <message>
+        <source>With a page, the reminder&apos;s Clock in button opens it in your browser, and so does Open clock-in page in the pet&apos;s menu.</source>
+        <translation>Khi có trang, nút Chấm công trên lời nhắc sẽ mở trang đó trong trình duyệt; mục Mở trang chấm công trong menu của thú cưng cũng vậy.</translation>
+    </message>
+    <message>
+        <source>Enter a web address starting with https:// or http://.</source>
+        <translation>Nhập địa chỉ web bắt đầu bằng https:// hoặc http://.</translation>
     </message>
     <message>
         <source>Start Agent Pet at login…</source>

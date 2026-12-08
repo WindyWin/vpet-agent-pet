@@ -18,6 +18,8 @@
 #include <QFile>
 #include <QImage>
 #include <QJsonArray>
+#include <QLabel>
+#include <QLineEdit>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
@@ -363,7 +365,7 @@ private slots:
     void sessionStatesAreCues() {
         pet::Player player;
         const QStringList states{"attention", "exhausted", "error", "turn-finished", "executing", "editing", "delegating",
-                                 "browsing", "searching", "working", "reading", "thinking", "waiting", "idle", "inactive"};
+                                 "browsing", "searching", "working", "reading", "thinking", "attention-seen", "waiting", "idle", "inactive"};
         // VPet keeps the default mapping: background waiting looks idle, an exhausted quota has its own loop.
         QCOMPARE(player.stateFor("waiting"), QString("idle"));
         QCOMPARE(player.stateFor("exhausted"), QString("out_of_quota"));
@@ -2923,8 +2925,14 @@ private slots:
             monitor.update(local.toMSecsSinceEpoch());
             QVERIFY(!monitor.note().isVisible());
 
-            // An app left open overnight asks when the user returns, including on weekends.
+            // Weekdays by default: an app left open over the weekend says nothing on Saturday.
             local = local.addDays(1);
+            QCOMPARE(local.date().dayOfWeek(), int(Qt::Saturday));
+            window.wellness().activity(local.toMSecsSinceEpoch());
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(!monitor.note().isVisible());
+            // On Monday it asks when the user returns.
+            local = local.addDays(2);
             monitor.update(local.toMSecsSinceEpoch());
             QVERIFY(!monitor.note().isVisible());
             window.wellness().activity(local.toMSecsSinceEpoch());
@@ -2934,6 +2942,115 @@ private slots:
             QCOMPARE(pet::PreferencesStore(path).load().clockInHandledOn, local.date());
             monitor.update(local.toMSecsSinceEpoch());
             QVERIFY(!monitor.note().isVisible());
+        }
+    }
+    void clockInDaysAndPage() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("preferences.json");
+        QDateTime local(QDate(2026, 10, 10), QTime(9, 0)); // A Saturday.
+        const auto button = [](QWidget &parent, const QString &label) -> QPushButton * {
+            for (auto *candidate : parent.findChildren<QPushButton *>()) if (candidate->text() == label) return candidate;
+            return nullptr;
+        };
+        {
+            pet::PetWindow window(nullptr, path);
+            window.show();
+            window.eggs().setClock([&] { return local; });
+            window.setEasterEggsEnabled(false);
+            QList<QUrl> opened;
+            window.openUrl = [&](const QUrl &url) { opened.append(url); return true; };
+            pet::Monitor monitor(window);
+            monitor.pointer = {};
+            const auto tick = [&] { monitor.update(local.toMSecsSinceEpoch()); };
+
+            window.showSettings();
+            auto *setting = window.findChild<QCheckBox *>("clockInReminder");
+            auto *saturday = window.findChild<QCheckBox *>("clockInDay6");
+            auto *monday = window.findChild<QCheckBox *>("clockInDay1");
+            auto *page = window.findChild<QLineEdit *>("clockInUrl");
+            auto *pageError = window.findChild<QLabel *>("clockInUrlError");
+            QVERIFY(setting && saturday && monday && page && pageError);
+            QVERIFY(monday->isChecked() && !saturday->isChecked());
+            QVERIFY(!saturday->isEnabled());
+            setting->setChecked(true);
+            QVERIFY(saturday->isEnabled());
+            tick();
+            QVERIFY(!monitor.note().isVisible()); // Not a chosen day.
+            saturday->setChecked(true);
+            QCOMPARE(pet::PreferencesStore(path).load().clockInDays, pet::Preferences::weekdays | (1 << 5));
+            tick();
+            QVERIFY(monitor.note().isVisible());
+            // No page: the plain Done.
+            QVERIFY(button(monitor.note(), "Done") && !button(monitor.note(), "Clock in"));
+
+            // A page that is not a web address is refused and kept out of the file.
+            page->setText("ftp://intranet/clock");
+            emit page->editingFinished();
+            QVERIFY(!pageError->isHidden());
+            QVERIFY(pet::PreferencesStore(path).load().clockInUrl.isEmpty());
+            // An address typed without a scheme gets one.
+            page->setText("  hr.example.com/attendance ");
+            emit page->editingFinished();
+            QVERIFY(pageError->isHidden());
+            QCOMPARE(page->text(), QString("http://hr.example.com/attendance"));
+            QCOMPARE(pet::PreferencesStore(path).load().clockInUrl, QString("http://hr.example.com/attendance"));
+
+            // Asked again with the page: Clock in opens it and answers the reminder for today.
+            monitor.note().hide();
+            tick(); // The note went without an answer: it comes back later.
+            local = local.addMSecs(pet::Nudges::laterMs);
+            tick();
+            QVERIFY(monitor.note().isVisible());
+            auto *clockIn = button(monitor.note(), "Clock in");
+            QVERIFY(clockIn);
+            QCOMPARE(clockIn->toolTip(), QString("Opens hr.example.com"));
+            QTest::mouseClick(clockIn, Qt::LeftButton);
+            QCOMPARE(opened, QList<QUrl>{QUrl("http://hr.example.com/attendance")});
+            QCOMPARE(pet::PreferencesStore(path).load().clockInHandledOn, local.date());
+            tick();
+            QVERIFY(!monitor.note().isVisible());
+        }
+        {
+            // The next chosen day, a click on the words is a plain Done; the menu still opens the page.
+            pet::PetWindow window(nullptr, path);
+            window.show();
+            local = local.addDays(2); // Monday.
+            window.eggs().setClock([&] { return local; });
+            window.setEasterEggsEnabled(false);
+            QList<QUrl> opened;
+            window.openUrl = [&](const QUrl &url) { opened.append(url); return true; };
+            pet::Monitor monitor(window);
+            monitor.pointer = {};
+            monitor.update(local.toMSecsSinceEpoch());
+            QVERIFY(monitor.note().isVisible());
+            QTest::mouseClick(&monitor.note(), Qt::LeftButton, {}, QPoint(8, 8));
+            QVERIFY(opened.isEmpty());
+            QCOMPARE(pet::PreferencesStore(path).load().clockInHandledOn, local.date());
+            QVERIFY(window.openClockInPage());
+            QCOMPARE(opened.size(), 1);
+            // Without a page there is nothing to open, and a page that fails to open says so instead of counting.
+            window.openUrl = [](const QUrl &) { return false; };
+            QVERIFY(!window.openClockInPage());
+            QVERIFY(window.setClockInUrl({}));
+            QVERIFY(!window.openClockInPage());
+            QVERIFY(!window.setClockInUrl("javascript:alert(1)"));
+        }
+        // The file keeps the days by number and refuses a day out of range.
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            auto object = QJsonDocument::fromJson(file.readAll()).object();
+            QCOMPARE(object["clock_in_days"].toArray(), (QJsonArray{1, 2, 3, 4, 5, 6}));
+            QVERIFY(!object.contains("clock_in_url"));
+            file.close();
+            object["clock_in_days"] = QJsonArray{QJsonValue(0)};
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QJsonDocument(object).toJson());
+            file.close();
+            pet::PreferencesStore store(path);
+            QCOMPARE(store.load().clockInDays, pet::Preferences::weekdays);
+            QVERIFY(!store.error().isEmpty());
         }
     }
     void configurableClockReminders() {
@@ -3603,7 +3720,8 @@ private slots:
         QTRY_COMPARE(clicks.size(), 1);
         QVERIFY(monitor.sessionList().isVisible());
         QCOMPARE(monitor.sessionList().rowCount(), 3);
-        QVERIFY(monitor.sessionList().rowText(0).startsWith("web — Needs approval\nClaude Code · web · Konsole"));
+        // Opening it counted as seeing the request.
+        QVERIFY(monitor.sessionList().rowText(0).startsWith("web — Needs approval · seen\nClaude Code · web · Konsole"));
         QVERIFY(monitor.sessionList().rowText(1).contains(" — Tool error"));
         focused.clear(); monitor.sessionList().activateRow(0);
         QCOMPARE(focused, QStringList{"web"}); QVERIFY(!monitor.sessionList().isVisible());
@@ -3612,6 +3730,18 @@ private slots:
         // Reports fade on their own; requests stay.
         monitor.update(now + seq + pet::Sessions::errorAlertMs + 1000);
         QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 1);
+        // A request asked in the window the user is looking at is seen at once; one elsewhere is seen when the
+        // user switches to its window.
+        QVERIFY(monitor.apply(event("api", "attention", "vscode", "approval"), now + seq));
+        QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 2); QCOMPARE(window.unseenAttention(), 0);
+        QVERIFY(monitor.apply(event("ops", "attention", "konsole", "approval"), now + seq));
+        monitor.update(now + seq + pet::Sessions::errorAlertMs + 2000);
+        QVERIFY(monitor.bubble().isVisible()); QCOMPARE(window.unseenAttention(), 1);
+        QCOMPARE(monitor.sessions().aggregate(now), "attention");
+        looking << "ops";
+        monitor.update(now + seq + pet::Sessions::errorAlertMs + 4000);
+        QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 3); QCOMPARE(window.unseenAttention(), 0);
+        QCOMPARE(monitor.sessions().aggregate(now), "attention-seen");
         window.requestQuit(); QVERIFY(!monitor.sessionList().isVisible());
     }
     void bubblePlacementNearEdges() {
@@ -3760,11 +3890,17 @@ private slots:
 
         window.setMuted(true); QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.attention(), 1);
         window.setMuted(false); QVERIFY(monitor.bubble().isVisible());
+        QCOMPARE(window.unseenAttention(), 1);
         emit monitor.bubble().dismissRequested();
         QCOMPARE(monitor.bubble().title(), "Turn finished"); QCOMPARE(monitor.bubble().footer(), QString());
-        QCOMPARE(window.attention(), 1); // Dismissal never resolves the request.
+        // Dismissal never resolves the request: it marks it seen, so the badge greys and the pet calms down.
+        QCOMPARE(window.attention(), 1); QCOMPARE(window.unseenAttention(), 0);
         emit monitor.bubble().dismissRequested(); QVERIFY(!monitor.bubble().isVisible());
-        QCOMPARE(monitor.sessions().aggregate(now), "attention");
+        monitor.update(now + seq + 5000); // The other session's finished turn has been shown.
+        QCOMPARE(monitor.sessions().aggregate(now), "attention-seen"); QCOMPARE(window.player().requestedState(), "idle");
+        // The same request asked again (Claude Code's second notification) stays seen and quiet.
+        QVERIFY(monitor.apply(event("a1b2", "attention"), now + seq));
+        QVERIFY(!monitor.bubble().isVisible()); QCOMPARE(window.unseenAttention(), 0);
         window.setBubbles(pet::Preferences::RequestsAndErrors);
 
         window.showSettings();

@@ -42,6 +42,9 @@ struct Session {
     QString reason; // Reason of the current attention request or quota stop, if any.
     QSet<QString> attentionTools; // Tools awaiting the user's answer; the first to finish resolves the attention.
     bool interrupted = false; // Set by an interrupt; tool callbacks of that turn are stale until the next prompt.
+    // The user has seen the current request (dismissed its bubble, opened its window, or was looking at it) but has
+    // not answered yet. The request stays unresolved; the pet only stops treating it as urgent. A new request clears it.
+    bool acknowledged = false;
     hosts::HostContext host; // Null until an event identifies the host; kept until another one does.
     QMap<QString, QString> tools;
     qint64 timestamp = 0, seen = 0, reactionUntil = 0, activityUntil = 0;
@@ -82,7 +85,10 @@ public:
     QString aggregate(qint64 now) const;
     QVector<Alert> pending() const;
     void dismiss(const QString &session, const QString &kind);
+    // Marks the session's open request as seen and drops its bubble; false when it has none, or it was already seen.
+    bool acknowledge(const QString &session);
     int unresolvedAttention() const; // Sessions waiting on the user, regardless of dismissal.
+    int unseenAttention() const;     // Of those, the ones whose request the user has not seen yet.
     const QMap<QString, Session> &records() const { return sessions_; }
 private:
     QMap<QString, Session> sessions_;

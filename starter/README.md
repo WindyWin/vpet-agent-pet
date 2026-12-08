@@ -129,11 +129,17 @@ stays, hides or quits once no sessions remain; see [install guide](docs/install.
 
 ## Daily clock-in reminder
 
-In **Settings → Alerts and reminders → Clock-in**, turn on **Remind me to clock in
-daily**. Turn on **Start Agent Pet at login** under **General → Startup** to get the reminder when you
+In **Settings → Alerts and reminders → Clock-in**, turn on **Remind me to clock
+in** and tick the **Days** it should ask on (Monday to Friday by default). Turn on
+**Start Agent Pet at login** under **General → Startup** to get the reminder when you
 sign in. If the pet stays open overnight, it waits for activity on the next day.
 **Later** asks again after 10 minutes. **Done** and **Skip today** clear the
 reminder for the current local date, even after a restart.
+
+Add your attendance **Page** (an `https://` or `http://` address) and the reminder's
+**Done** becomes **Clock in**: it opens the page in your browser and counts as done.
+A click on the reminder's words is still a plain Done. **Open clock-in page** in the
+pet's menu opens it any time ([ADR 0065](docs/adr/0065-clock-in-days-and-page.md)).
 
 ## Local pet folders
 
@@ -496,7 +502,10 @@ a classic console window). When no console window is found, it falls back to the
 that owns the agent's parent processes. tmux and herdr are not used on Windows.
 
 An orange badge stays on the pet while any observed session waits for approval
-or input, even after its alert is dismissed. It clears on that session's next
+or input. Dismissing its alert, opening the session, or switching to its window
+marks the request as seen: the pet stops looking urgent and calms down, the badge
+turns grey and the session list says "seen", but the badge stays until you answer.
+A new request turns it orange again. The badge clears on that session's next
 prompt, tool start, interruption, stop or end. Right-click → Mute alerts hides
 bubbles (the badge remains). Settings also offer an optional sound for new
 alerts and show each integration's status with Enable/Disable (or Update, for a
