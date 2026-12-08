@@ -3041,10 +3041,10 @@ private slots:
             QFile file(path);
             QVERIFY(file.open(QIODevice::ReadOnly));
             auto object = QJsonDocument::fromJson(file.readAll()).object();
-            QCOMPARE(object["clock_in_days"].toArray(), QJsonArray({1, 2, 3, 4, 5, 6}));
+            QCOMPARE(object["clock_in_days"].toArray(), (QJsonArray{1, 2, 3, 4, 5, 6}));
             QVERIFY(!object.contains("clock_in_url"));
             file.close();
-            object["clock_in_days"] = QJsonArray({0});
+            object["clock_in_days"] = QJsonArray{QJsonValue(0)};
             QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
             file.write(QJsonDocument(object).toJson());
             file.close();
