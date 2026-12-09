@@ -1,6 +1,7 @@
 #include "providers/adapters.h"
 #include "providers/integrations.h"
 #include "providers/registry.h"
+#include "sessions/alerts.h"
 #include "sessions/state.h"
 #include "ipc/local.h"
 #include <QTest>
@@ -93,6 +94,57 @@ private slots:
         QCOMPARE(pet::normalizeHook("antigravity", ag, now)["kind"].toString(), QString("prompt"));
         ag["invocationNum"] = 1;
         QVERIFY(pet::normalizeHook("antigravity", ag, now).isEmpty());
+    }
+    void codexSubagentCallbacks() {
+        // Codex sends the session tree's ID as session_id; Stop, Interrupt and SessionStart carry no agent_id, so the
+        // thread's own rollout file tells a subagent's callback from its parent's. The path never leaves the hook.
+        const QString root = "01a255d7-0b17-7c30-bbf1-9a9d6231c4ad", child = "01a25a0b-bc0c-7c12-9e96-b4bd4bd0c42a";
+        auto codex = [&](const QString &name, const QString &thread) {
+            auto in = payload(name); in["session_id"] = root;
+            in["transcript_path"] = "/home/u/.codex/sessions/2026/12/09/rollout-2026-12-09T16-04-08-" + thread + ".jsonl";
+            return in;
+        };
+        auto out = pet::normalizeHook("codex", codex("Stop", child), now);
+        QCOMPARE(out["session_id"].toString(), child); QCOMPARE(out["parent_id"].toString(), root);
+        QCOMPARE(out["kind"].toString(), QString("session_end")); // A child's stop never finishes its parent's turn.
+        QVERIFY(!QJsonDocument(out).toJson().contains("rollout"));
+        out = pet::normalizeHook("codex", codex("Interrupt", child), now);
+        QCOMPARE(out["session_id"].toString(), child); QCOMPARE(out["kind"].toString(), QString("interrupt"));
+        out = pet::normalizeHook("codex", codex("Stop", root), now);
+        QCOMPARE(out["session_id"].toString(), root); QVERIFY(!out.contains("parent_id"));
+        QCOMPARE(out["kind"].toString(), QString("turn_finished"));
+        // An unrecognised path changes nothing; Claude's transcripts are not read this way.
+        auto odd = codex("Stop", child); odd["transcript_path"] = "/tmp/notes.jsonl";
+        QVERIFY(!pet::normalizeHook("codex", odd, now).contains("parent_id"));
+        QVERIFY(!pet::normalizeHook("claude", codex("Stop", child), now).contains("parent_id"));
+        // agent_id still names the child where Codex sends it; one equal to the session is no child at all.
+        auto request = codex("PermissionRequest", child); request["agent_id"] = child;
+        out = pet::normalizeHook("codex", request, now);
+        QCOMPARE(out["session_id"].toString(), child); QCOMPARE(out["parent_id"].toString(), root);
+        request["agent_id"] = root; request["transcript_path"] = QJsonValue();
+        out = pet::normalizeHook("codex", request, now);
+        QCOMPARE(out["session_id"].toString(), root); QVERIFY(!out.contains("parent_id"));
+        auto self = payload("SubagentStart"); self["agent_id"] = "parent";
+        QVERIFY(pet::normalizeHook("claude", self, now).isEmpty());
+        // Through Sessions: the child's request and stop leave the parent working.
+        pet::Sessions sessions; qint64 stamp = now;
+        auto apply = [&](QJsonObject in) { const auto e = event("codex", in, ++stamp); return sessions.apply(e, stamp); };
+        auto prompt = codex("UserPromptSubmit", root);
+        QVERIFY(apply(prompt));
+        request = codex("PermissionRequest", child); request["agent_id"] = child;
+        QVERIFY(apply(request)); QCOMPARE(sessions.records().size(), 2);
+        QCOMPARE(sessions.aggregate(stamp), QString("attention"));
+        QVERIFY(apply(codex("Stop", child))); QCOMPARE(sessions.records().size(), 1);
+        QCOMPARE(sessions.aggregate(stamp), QString("thinking"));
+    }
+    void selfParentIgnored() {
+        // A session named as its own parent (a normalized event from another source) stays top-level.
+        pet::Sessions sessions;
+        pet::Event e; QString error;
+        QVERIFY(pet::Event::parse(R"({"version":1,"provider":"codex","session_id":"a","event_id":"1","kind":"prompt","timestamp_ms":1791072000000,"parent_id":"a"})", e, error));
+        QVERIFY(sessions.apply(e, now));
+        QVERIFY(sessions.records().first().parent.isEmpty());
+        QCOMPARE(pet::sessionRows(sessions, now).size(), 1);
     }
     void backgroundWaitingStops() {
         auto input = payload("Stop");

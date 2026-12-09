@@ -60,6 +60,7 @@ bool Sessions::restore(const QByteArray &data, qint64 now, const std::function<b
            >> s.timestamp >> s.seen >> s.reactionUntil >> s.activityUntil >> s.turnStarted >> s.lastTurnMs;
         if (version >= 2) in >> s.acknowledged;
         if (s.state != "attention") s.acknowledged = false;
+        if (s.parent == s.id) s.parent.clear(); // Older builds could record a session as its own child.
         if (in.status() != QDataStream::Ok || s.tools.size() > maxTools || s.attentionTools.size() > maxTools) return false;
         if (s.seen <= now && now - s.seen < expiryMs && running(s))
             restored.sessions_.insert(s.provider + QChar(0x1f) + s.id, s);
@@ -176,7 +177,7 @@ bool Sessions::apply(const Event &e, qint64 now) {
     auto &s = sessions_[k];
     if (e.kind == "tool_start" && !s.tools.contains(e.tool) && s.tools.size() >= maxTools) return false;
     s.provider = e.provider; s.id = e.session; s.timestamp = e.timestamp; s.seen = now;
-    if (!e.parent.isEmpty()) s.parent = e.parent;
+    if (!e.parent.isEmpty() && e.parent != e.session) s.parent = e.parent; // Never its own child.
     if (!e.project.isEmpty()) s.project = e.project;
     if (!e.host.isEmpty()) s.host = hosts::fromV1(e.host, e.hostPids, e.hostWindow, e.hostTarget);
     const bool ignored = (e.kind == "attention" && (s.state == "exhausted" ||

@@ -309,6 +309,22 @@ private slots:
             QCOMPARE(f.service.focus(daemon, "/work/web", "codex", "s-1").resolution, Resolution::Ambiguous);
             QCOMPARE(runner->commands.size(), 1);
         }
+        {   // Herdr 0.9 names the session as an object; Codex's value is the session tree's root thread.
+            const auto runner = std::make_shared<Runner>();
+            auto named = [](const QString &pane, const QString &session) {
+                return QJsonObject{{"agent", "codex"}, {"cwd", "/work/web"}, {"pane_id", pane}, {"tab_id", "w1:t1"},
+                                   {"agent_session", QJsonObject{{"agent", "codex"}, {"kind", "id"}, {"source", "herdr:codex"}, {"value", session}}}};
+            };
+            runner->clients = QJsonDocument(QJsonObject{{"result", QJsonObject{{"agents", QJsonArray{named("w1:p3", "root-a"), named("w1:p8", "root-b")}}}}})
+                                  .toJson(QJsonDocument::Compact);
+            Fixture f(Outcome::TargetNotFound, Outcome::Confirmed); setup(f, runner);
+            QCOMPARE(f.service.focus(daemon, "/work/web", "codex", "root-b").resolution, Resolution::Resolved);
+            QCOMPARE(runner->commands.last().arguments, (QStringList{"agent", "focus", "w1:p8"}));
+            // A subagent's own thread is named nowhere: Open asks for the root (Monitor::focusSession).
+            runner->commands.clear();
+            f.service.focus(daemon, "/work/web", "codex", "child-of-b");
+            QCOMPARE(runner->commands.size(), 1); // Only the lookup: no pane is selected for it.
+        }
         {   // The reported case: the daemon inherited Project B's pane; the session runs in Project A.
             const auto runner = std::make_shared<Runner>();
             runner->clients = agents({{"codex", "/work/api", "w2:pB"}, {"codex", "/work/web", "w1:p8"}});

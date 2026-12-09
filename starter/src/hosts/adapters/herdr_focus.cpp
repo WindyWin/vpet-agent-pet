@@ -49,10 +49,12 @@ private:
 struct Agent {
     QString provider, cwd, tab, pane, session;
 };
-// The provider's own session ID, when herdr reports one: a string, or an object naming it.
+// The provider's own session ID, when herdr reports one: a string, or an object naming it. Herdr 0.9 reports
+// {"agent", "kind": "id", "source", "value"}; Codex's value is the session tree's ID (its root thread).
 QString agentSession(const QJsonValue &value) {
     if (value.isString()) return value.toString();
     const auto object = value.toObject();
+    if (object.value("value").isString() && object.value("kind").toString("id") == "id") return object.value("value").toString();
     for (const auto *key : {"id", "session_id"})
         if (object.value(key).isString()) return object.value(key).toString();
     return {};

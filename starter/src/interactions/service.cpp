@@ -156,6 +156,9 @@ bool Service::registerConversation(int connection, const QJsonObject &entry, Con
     c.link = Conversation::Link::Connected;
     c.capabilities = capabilities;
     c.title = entry.value("title").toString().left(128);
+    // Optional: Open goes to the parent's pane when the thread has no session of its own. Ignored when malformed.
+    const auto parent = entry.value("parent_session_id").toString();
+    c.parent = parent.size() <= 256 && parent != key.sessionId ? parent : QString();
     c.ready = entry.value("ready").toBool(false);
     c.lastActivity = now();
     changed(c);

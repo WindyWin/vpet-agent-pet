@@ -43,7 +43,7 @@ Bridge → service:
 
 | Type | Fields |
 | --- | --- |
-| `hello` | `version` or `versions`, `provider`, `generation`, `conversations`: `[{conversation, title, ready, capabilities}]`. Must be first; sent once. |
+| `hello` | `version` or `versions`, `provider`, `generation`, `conversations`: `[{conversation, title, ready, capabilities, parent_session_id?}]`. Must be first; sent once. `parent_session_id` (optional) names a subagent thread's parent session; Open goes there when the thread has no session of its own. |
 | `conversation_open` | One conversation entry's fields at the top level, to register more later. |
 | `message` | `conversation`, `message {message_id, sequence, role, text, created_at, history}` (`history` marks a message that predates the bridge; it starts read) |
 | `request` | `conversation`, `request {request_id, revision, question, options[{id,label}], custom_answer, state, expires_at}` |
@@ -209,7 +209,7 @@ with `capabilities.experimentalApi` (questions need it), then `initialized`.
 
 | Pet concept | Codex |
 | --- | --- |
-| Conversation | A thread: ID, and `createdAt` as the epoch. The working folder's name is the title. |
+| Conversation | A thread: ID, and `createdAt` as the epoch. The working folder's name is the title. A subagent thread names its parent (`parentThreadId`, or the spawn source's `parent_thread_id`) as `parent_session_id`. |
 | Message | A `userMessage` item (its text parts) or an `agentMessage` item whose phase is `final_answer` or unset; `commentary` narration, reasoning, commands and tool items are skipped. Sequence numbers count messages from the start of the thread; only the newest 50 are sent in a snapshot. Text is shortened with `…` to fit a frame. Streaming deltas are ignored, and the last agent message of a running turn waits until the thread is idle. |
 | Request | `item/tool/requestUserInput` with exactly one question that is not `isSecret`. `options[].label` is the option ID and label; free text is a custom answer when there are no options or `isOther` is set. The item ID is the request ID. Several questions, secret input and duplicate labels stay in the terminal. A question too large for the pet (over 16 KiB, more than 20 options, an option over 256 characters, or 20 KiB in all) stays there too. |
 | Ready | Thread status `idle` with no open question and a live daemon connection. `active` (with or without `waitingOnUserInput` / `waitingOnApproval`), `notLoaded` and `systemError` are not ready. |

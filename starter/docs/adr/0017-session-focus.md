@@ -213,3 +213,32 @@ against conda-forge Qt 6.8.4 (`pack-updates` fails there on main too, since it r
 as root). Not checked here: a real Herdr 0.9.5 with a shared Codex daemon (herdr is
 not installable in the container, and its socket API documentation was
 unreachable, so the `agent_session` shape is read leniently), KDE Wayland.
+
+### Codex session trees and herdr's session object — 2026-12-09
+
+Open often failed for Codex under herdr. Checked against a live Codex 0.174 CLI with its
+0.175 managed app-server daemon and herdr 0.9.5:
+
+- `herdr agent list` reports `agent_session` as `{"agent", "kind": "id", "source", "value"}`.
+  `agentSession()` read only `id` or `session_id`, so no session was ever matched natively
+  and two Codex panes in one project were always `Ambiguous`. It now reads `value`; the
+  `focus` suite has a case in herdr's real shape.
+- The app-server's `Thread` has `sessionId`, "shared by threads that belong to the same
+  session tree": a subagent thread `01a25a0b…` has `sessionId` and `parentThreadId` equal to
+  its root `01a255d7…`, the only ID herdr lists for the pane. Codex's hook schemas
+  (from the 0.174 binary) give `agent_id` on PermissionRequest, Pre/PostToolUse,
+  UserPromptSubmit and Subagent*, not on Stop, Interrupt or SessionStart.
+- Decision: `Monitor::focusSession` walks `parent` to the top of the tree and asks the
+  host for the root session (the root's host and project, or the child's where the root has
+  none; a root the pet never saw is still named). A subagent's request therefore opens the
+  pane that shows it, for Claude as well as Codex. The Codex bridge names a subagent
+  thread's parent as `parent_session_id`, so Open from the conversation panel falls back to
+  it. Codex callbacks without `agent_id` take the child from the thread ID in
+  `transcript_path`, so a subagent's Stop no longer finishes its parent's turn; a session
+  named as its own parent is kept top-level (also when restored).
+- Tests: `providers` (`codexSubagentCallbacks`, `selfParentIgnored`), `focus`
+  (`herdrLocatesAgentBehindSharedDaemon`), `prototype` (`focusSubagentGoesToRoot`),
+  `interactions` and `codex-bridge`; the whole suite passed on Arch Linux with Qt 6.
+  Not observed: a real subagent Stop payload (the rollout-path rule is read from the
+  schema and the rollout file names), and a forked thread's `sessionId`.
+

@@ -129,7 +129,11 @@ Codex hosted tools can lack tool hooks. There is no universal input-request even
 | Unknown event or notification | Silent no-op |
 
 A callback carrying `agent_id` uses that child identity; a child Stop or StopFailure
-cannot finish or fail its parent's turn. Concurrent tools retain their own IDs. A tool name is mapped
+cannot finish or fail its parent's turn. An `agent_id` equal to `session_id` names no child. Codex sends the session
+tree's ID (its root thread) as `session_id`, and its Stop, Interrupt and SessionStart carry no `agent_id`: there the
+thread ID at the end of `transcript_path` (`rollout-<time>-<thread>.jsonl`) names the child when it differs from
+`session_id`. The path is read in the hook and never sent. Open on a subagent goes to the root of its tree, whose
+pane shows it (ADR 0017). Concurrent tools retain their own IDs. A tool name is mapped
 case-insensitively to an activity class (`Bash` runs, `Edit` edits, `Task` delegates, `WebFetch` browses,
 `Grep` searches, `Read` reads); anything unrecognized, MCP tools included, is working. The one argument examined is a tool start's
 `tool_input.command` (a string, or a list of strings; Antigravity's `CommandLine`). For a shell tool the

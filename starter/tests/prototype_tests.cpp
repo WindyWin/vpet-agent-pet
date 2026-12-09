@@ -3680,6 +3680,40 @@ private slots:
             pet::PreferencesStore invalid(path); QCOMPARE(invalid.load().eyeMinutes, 20); QVERIFY(!invalid.save(pet::Preferences{}));
         }
     }
+    void focusSubagentGoesToRoot() {
+        // A subagent's request opens its parent's pane: the multiplexer names only the root session there.
+        QTemporaryDir directory;
+        pet::PetWindow window(nullptr, directory.path() + "/preferences.json"); window.show();
+        pet::Monitor monitor(window);
+        QList<pet::Session> asked;
+        monitor.bringForward = [&](const pet::Session &s) {
+            asked << s;
+            pet::hosts::FocusResult result; result.activation = pet::platform::Outcome::Requested; return result;
+        };
+        monitor.hostActive = [](const pet::Session &) { return pet::platform::ActiveState::Inactive; };
+        const qint64 now = QDateTime::currentMSecsSinceEpoch(); qint64 seq = 0;
+        auto event = [&](QString session, QString kind, QString parent = {}, QString host = "herdr") {
+            ++seq; pet::Event e{"codex", session, QString::number(seq), kind, {}, parent, "/work/web", {}, now + seq, {}};
+            e.host = host; e.hostTarget = host == "herdr" ? "w1:t1|w1:p8|/run/h.sock" : QString(); return e;
+        };
+        QVERIFY(monitor.apply(event("root", "prompt", {}, "terminal"), now + seq));
+        auto request = event("child", "attention", "root"); request.reason = "approval";
+        QVERIFY(monitor.apply(request, now + seq));
+        QCOMPARE(monitor.queue().current()->session, QString("codex") + QChar(0x1f) + "child");
+        emit monitor.bubble().focusRequested();
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.last().id, QString("root")); QVERIFY(asked.last().parent.isEmpty());
+        QCOMPARE(asked.last().host.adapter, QString("terminal")); // The root's own host is kept.
+        QVERIFY(monitor.sessions().records().value(QString("codex") + QChar(0x1f) + "child").acknowledged);
+        // A root the pet never saw is still named, with the child's host.
+        QVERIFY(monitor.apply(event("orphan", "attention", "gone"), now + seq));
+        QVERIFY(monitor.focusSession(QString("codex") + QChar(0x1f) + "orphan"));
+        QCOMPARE(asked.last().id, QString("gone")); QCOMPARE(asked.last().host.adapter, QString("herdr"));
+        // A conversation's thread without a session of its own falls back to the parent named by the bridge.
+        QVERIFY(monitor.focusSession(QString("codex") + QChar(0x1f) + "untracked", QString("codex") + QChar(0x1f) + "root"));
+        QCOMPARE(asked.last().id, QString("root"));
+        QVERIFY(!monitor.focusSession(QString("codex") + QChar(0x1f) + "untracked"));
+    }
     void focusSessionListAndQuietHosts() {
         QTemporaryDir directory;
         pet::PetWindow window(nullptr, directory.path() + "/preferences.json"); window.show();

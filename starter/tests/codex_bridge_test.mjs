@@ -10,7 +10,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { FakeCodex } from "./fake_codex.mjs";
 import {
-  OP, WsDecoder, connectCodex, isSubAgent, itemMessage, requestFromQuestions, run, threadMessages, wsFrame,
+  OP, WsDecoder, connectCodex, isSubAgent, parentOf, itemMessage, requestFromQuestions, run, threadMessages, wsFrame,
 } from "../src/providers/codex-bridge.mjs";
 import { FrameDecoder, encodeFrame } from "../src/providers/opencode-bridge.mjs";
 
@@ -183,6 +183,10 @@ describe("mapping", () => {
     assert.equal(isSubAgent({ parentThreadId: "p" }), true);
     assert.equal(isSubAgent({ source: { subAgent: { thread_spawn: {} } } }), true);
     assert.equal(isSubAgent({ source: "cli", parentThreadId: null }), false);
+    assert.equal(parentOf({ id: "c", parentThreadId: "p" }), "p");
+    assert.equal(parentOf({ id: "c", source: { subAgent: { thread_spawn: { parent_thread_id: "p", depth: 1 } } } }), "p");
+    assert.equal(parentOf({ id: "c", source: { subAgent: "review" } }), undefined);
+    assert.equal(parentOf({ id: "c", parentThreadId: "c" }), undefined);
   });
 });
 
@@ -296,6 +300,10 @@ describe("registration and snapshots", () => {
     assert.equal(opened(), false);
     const q = daemon.ask(child, { question: "Child asks?" });
     await until(opened, "conversation_open");
+    // It names its parent, whose pane shows it; the parent itself names none.
+    assert.equal(pet.of("conversation_open").find((f) => f.conversation.session_id === child.id).parent_session_id, parent.id);
+    assert.ok(![...pet.of("hello").flatMap((h) => h.conversations), ...pet.of("conversation_open")]
+      .some((f) => f.conversation.session_id === parent.id && "parent_session_id" in f));
     const snapshot = await until(() => snapshotOf(child), "child snapshot");
     assert.equal(snapshot.requests[0].request_id, q.itemId);
     assert.deepEqual(snapshot.messages.map((m) => m.text), ["child task"]);

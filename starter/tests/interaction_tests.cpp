@@ -166,7 +166,15 @@ private slots:
         rig.bridge.send({{"type", "conversation_open"}, {"conversation", key("s2").toJson()}, {"title", "second"}, {"ready", true},
                          {"capabilities", QJsonArray{"messages"}}});
         QVERIFY(rig.service.find(key("s2")));
+        QVERIFY(rig.service.find(key("s2"))->parent.isEmpty());
         QVERIFY(!rig.bridge.lastOfType("resync").isEmpty());
+        // A subagent thread names its parent session; one naming itself names none.
+        rig.bridge.send({{"type", "conversation_open"}, {"conversation", key("s3").toJson()}, {"title", "child"}, {"ready", true},
+                         {"capabilities", QJsonArray{"messages"}}, {"parent_session_id", "s2"}});
+        QCOMPARE(rig.service.find(key("s3"))->parent, QString("s2"));
+        rig.bridge.send({{"type", "conversation_open"}, {"conversation", key("s4").toJson()}, {"title", "self"}, {"ready", true},
+                         {"capabilities", QJsonArray{"messages"}}, {"parent_session_id", "s4"}});
+        QVERIFY(rig.service.find(key("s4"))->parent.isEmpty());
     }
 
     // ---- Answers ---------------------------------------------------------------------------------
