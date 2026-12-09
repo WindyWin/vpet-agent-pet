@@ -211,8 +211,11 @@ int main(int argc, char **argv) {
                     if (widget->isVisible()) taken.append(widget->geometry());
                 return taken;
             };
-            conversations->focusHost = [&monitor](const pet::interactions::ConversationKey &key) {
-                return monitor.focusSession(key.provider + QChar(0x1f) + key.sessionId);
+            conversations->focusHost = [&monitor, &interactionService](const pet::interactions::ConversationKey &key) {
+                const auto *conversation = interactionService ? interactionService->find(key) : nullptr;
+                const auto parent = conversation && !conversation->parent.isEmpty()
+                    ? key.provider + QChar(0x1f) + conversation->parent : QString();
+                return monitor.focusSession(key.provider + QChar(0x1f) + key.sessionId, parent);
             };
             // The packaged OpenCode and Codex bridges; Claude Code reaches the pet through its own hooks.
             bridges = std::make_unique<pet::interactions::BridgeLauncher>();

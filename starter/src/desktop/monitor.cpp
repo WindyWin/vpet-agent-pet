@@ -36,7 +36,7 @@ Monitor::Monitor(PetWindow &window, std::shared_ptr<hosts::FocusService> focus)
     connect(&bubble_, &AlertBubble::focusRequested, this, &Monitor::focusCurrent);
     connect(&bubble_, &AlertBubble::listRequested, this, &Monitor::toggleSessions);
     connect(&bubble_, &AlertBubble::dismissRequested, this, &Monitor::dismiss);
-    connect(&list_, &SessionList::focusRequested, this, &Monitor::focusSession);
+    connect(&list_, &SessionList::focusRequested, this, [this](const QString &key) { focusSession(key); });
     connect(&list_, &SessionList::sizeChanged, this, &Monitor::layoutBubbles);
     // A reminder keeps clear of the alert bubble and the session list, which share the pet's sides with it.
     note_.setAvoid([this] {
@@ -543,14 +543,30 @@ static QString focusFailure(const Session &session, const hosts::FocusResult &re
     else text << Monitor::tr("Could not focus this session's window. Check that its terminal is attached.");
     return (text + result.requirements).join(' ');
 }
-bool Monitor::focusSession(const QString &key) {
-    const auto it = sessions_.records().find(key);
-    if (it == sessions_.records().end()) {
+bool Monitor::focusSession(const QString &key, const QString &parentKey) {
+    const auto &records = sessions_.records();
+    auto it = records.find(key);
+    // A conversation's subagent thread may have no session of its own: its parent's pane shows it.
+    if (it == records.end() && !parentKey.isEmpty()) it = records.find(parentKey);
+    if (it == records.end()) {
         QToolTip::showText(window_.figure().center(), tr("Could not focus this session's window. Check that its terminal is attached."));
         return false;
     }
-    // A copy: focusing can process events, and new hook events may change the session map.
-    const Session session = *it;
+    // Copies: focusing can process events, and new hook events may change the session map.
+    const QString found = it.key();
+    Session session = *it;
+    // A subagent runs in its parent's pane, and a multiplexer names only the root session there (herdr lists the
+    // Codex session tree by its root thread), so Open asks for the top of the tree. The child's host and project
+    // stand in where the root has none; a root the pet never saw is still named, so the pane can be matched.
+    for (int hops = 0; hops < 8 && !session.parent.isEmpty() && session.parent != session.id; ++hops) {
+        const auto up = records.find(session.provider + QChar(0x1f) + session.parent);
+        if (up == records.end()) { session.id = session.parent; break; }
+        const Session child = session;
+        session = *up;
+        if (session.host.isNull()) session.host = child.host;
+        if (session.project.isEmpty()) session.project = child.project;
+    }
+    session.parent.clear();
     hosts::FocusResult result;
     result.activation = platform::Outcome::Unsupported;
     if (!session.host.isNull() && bringForward) result = bringForward(session);
@@ -559,8 +575,8 @@ bool Monitor::focusSession(const QString &key) {
         return false;
     }
     // Going there answers its bubbles and counts as seeing its request; the request keeps the badge until it resolves.
-    sessions_.acknowledge(key);
-    for (const auto *kind : {"attention", "exhausted", "error", "turn_finished"}) sessions_.dismiss(key, kind);
+    sessions_.acknowledge(found);
+    for (const auto *kind : {"attention", "exhausted", "error", "turn_finished"}) sessions_.dismiss(found, kind);
     checkpointSessions();
     refreshAlerts();
     return true;

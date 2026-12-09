@@ -118,7 +118,7 @@ QVector<SessionRow> sessionRows(const Sessions &sessions, qint64 now, const host
     const auto &records = sessions.records();
     const auto parentOf = [&](const Session &s) {
         const auto key = s.provider + QChar(0x1f) + s.parent;
-        return !s.parent.isEmpty() && records.contains(key) ? key : QString();
+        return !s.parent.isEmpty() && s.parent != s.id && records.contains(key) ? key : QString();
     };
     // One pseudo-alert per listed session keeps short IDs and names unambiguous.
     QVector<Alert> context;

@@ -244,6 +244,10 @@ export const statusOf = (status) => ({
 });
 
 // Sub-agent threads are not conversations the user opened; they appear only when they ask something.
+export const parentOf = (thread) => {
+  const id = thread?.parentThreadId ?? thread?.source?.subAgent?.thread_spawn?.parent_thread_id;
+  return typeof id === "string" && id && id !== thread?.id ? id : undefined;
+};
 export const isSubAgent = (thread) => Boolean(thread?.parentThreadId) || (typeof thread?.source === "object" && thread.source !== null && "subAgent" in thread.source);
 
 // One thread item → the message it shows, or null. Reasoning, commands, tool calls and commentary
@@ -327,7 +331,9 @@ export function createBridge({ send, log = () => {}, tail = TAIL, maxTracked = M
   const keyOf = (c) => ({ provider: PROVIDER, session_id: c.id, conversation_epoch: c.epoch });
   const pendingRequests = (c) => [...c.requests.values()].filter((e) => e.state === "pending");
   const readyOf = (c) => !c.ended && rpc !== null && c.status === "idle" && pendingRequests(c).length === 0;
-  const entryOf = (c) => ({ conversation: keyOf(c), title: c.title, ready: readyOf(c), capabilities: CAPABILITIES });
+  // A subagent thread names its parent, whose pane shows it.
+  const entryOf = (c) => ({ conversation: keyOf(c), title: c.title, ready: readyOf(c), capabilities: CAPABILITIES,
+    ...(c.parent ? { parent_session_id: c.parent } : {}) });
   const emit = (frame) => (linked ? send({ version: 1, ...frame }) : false);
   // Tells the service when readiness changed since it last heard (a snapshot or hello counts as hearing).
   const syncReady = (c) => {
@@ -346,7 +352,7 @@ export function createBridge({ send, log = () => {}, tail = TAIL, maxTracked = M
 
   const newConversation = (thread) => ({
     id: thread.id, epoch: String(thread.createdAt ?? "1") + (revived.has(thread.id) ? `.${revived.get(thread.id)}` : ""), title: basename(thread.cwd) || thread.name || thread.id,
-    sub: isSubAgent(thread), status: statusOf(thread.status).type, waiting: statusOf(thread.status).waiting,
+    sub: isSubAgent(thread), parent: parentOf(thread), status: statusOf(thread.status).type, waiting: statusOf(thread.status).waiting,
     registered: false, opening: false, ended: false, synced: false, attached: 0, lastReady: undefined,
     known: new Map(), last: 0, window: [], requests: new Map(), resolved: new Map(), commands: new Map(),
   });

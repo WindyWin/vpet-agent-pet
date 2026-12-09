@@ -239,13 +239,27 @@ QString commandActivity(const QString &command) {
     }
     return best < 0 ? QString("executing") : activityClasses()[best];
 }
+// The thread ID at the end of a Codex rollout file name (rollout-<time>-<thread>.jsonl), or empty.
+static QString codexRolloutThread(const QString &path) {
+    static const QRegularExpression rollout(R"(^rollout-.+-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.jsonl$)");
+    const auto match = rollout.match(path.section('/', -1).section('\\', -1));
+    return match.hasMatch() ? match.captured(1).toLower() : QString();
+}
 QJsonObject normalizeLegacyHook(const QString &provider, const QJsonObject &in, qint64 now) {
     const auto name = in.value("hook_event_name").toString();
     if (!hookEvents(provider).contains(name)) return {};
     const auto kind = provider == "claude" ? claudeKind(in) : codexKind(in);
     auto session = in.value("session_id").toString();
     if (kind.isEmpty() || session.isEmpty()) return {};
-    const auto agent = in.value("agent_id").toString();
+    auto agent = in.value("agent_id").toString();
+    if (agent == session) agent.clear(); // A session is never its own child.
+    // Codex names a subagent's thread on some callbacks only (Stop, Interrupt and SessionStart carry no agent_id),
+    // and its session_id is the session tree's: the thread's own rollout file tells a subagent's callback apart,
+    // so a child's stop cannot finish its parent's turn. The path itself is never sent.
+    if (provider == "codex" && agent.isEmpty()) {
+        const auto thread = codexRolloutThread(in.value("transcript_path").toString());
+        if (!thread.isEmpty() && thread != session) agent = thread;
+    }
     if (name.startsWith("Subagent") && agent.isEmpty()) return {};
     QJsonObject out{{"version", 1}, {"provider", provider}, {"session_id", session}, {"kind", kind}, {"timestamp_ms", now}};
     if (!agent.isEmpty()) {

@@ -44,7 +44,8 @@ public:
     void dismiss();
     void toggleSessions();
     // Brings the session's terminal or editor forward; false when its window was not raised.
-    bool focusSession(const QString &key);
+    // Raises the session's pane; parentKey is tried when key has no session (a conversation's subagent thread).
+    bool focusSession(const QString &key, const QString &parentKey = {});
     void focusCurrent();
     // Replaceable for tests. Defaults use the focus service given at construction.
     // Is the user already looking at this session? Only Active suppresses its new alerts.

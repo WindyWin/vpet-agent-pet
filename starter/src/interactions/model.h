@@ -148,6 +148,7 @@ struct CommandRecord {
 struct Conversation {
     ConversationKey key;
     QString title;               // Project or label supplied by the bridge.
+    QString parent;              // Parent session ID of a subagent thread, from the bridge; empty otherwise.
     unsigned capabilities = 0;
     enum class Link { Connected, Disconnected, Ended } link = Link::Disconnected;
     bool ready = false;          // Bridge says a new turn may start.
