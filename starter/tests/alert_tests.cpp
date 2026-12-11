@@ -291,6 +291,18 @@ private slots:
         QCOMPARE(host["host"].toString(), "vscode");
         QVERIFY(!host.contains("host_target")); QVERIFY(!host.contains("host_window"));
         QCOMPARE(capture(code, {50, 40}, {"bash", "herdr"})["host"].toString(), "herdr"); // herdr inside VS Code.
+        // Dolphin started from a herdr pane: its terminal panel inherits the pane, but Dolphin runs nearer.
+        QProcessEnvironment panel;
+        panel.insert("HERDR_PANE_ID", "w1:p1"); panel.insert("HERDR_TAB_ID", "w1:t1"); panel.insert("HERDR_SOCKET_PATH", "/run/h.sock");
+        panel.insert("KONSOLE_DBUS_SERVICE", ":1.146"); panel.insert("KONSOLE_DBUS_SESSION", "/Sessions/1");
+        host = capture(panel, {61, 60, 50, 40, 30}, {"codex", "bash", "dolphin", "bash", "herdr"});
+        QCOMPARE(host["host"].toString(), "konsole"); QCOMPARE(host["host_pids"].toString(), "61,60,50,40,30");
+        // The embedded panel has no Konsole window to select a tab in: Dolphin's window is raised instead.
+        QVERIFY(!pet::hosts::konsole::decode(host["host_target"].toString(), konsole));
+        // herdr run inside Dolphin's panel is the nearer host.
+        QCOMPARE(capture(panel, {61, 60, 50, 40}, {"codex", "herdr", "bash", "dolphin"})["host"].toString(), "herdr");
+        // Without a program among the ancestors, inherited Konsole variables are not Konsole's.
+        QCOMPARE(capture(panel, {61, 60}, {"codex", "bash"})["host"].toString(), "terminal");
         QVERIFY(capture({}, {}, {}).isEmpty());
 #ifdef PET_TEST_NATIVE
         const auto processes = pet::platform::createProcessServices();

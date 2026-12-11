@@ -36,11 +36,16 @@ event boundary (`hosts::fromV1`/`toV1`); a non-X11 window is never written into
 `host_window`. `Event::parse` asks the registry which host IDs exist, and the
 session list asks it for labels. Sessions store the descriptor and know no host names.
 
-Capture order is registration order: herdr, tmux, Konsole, VS Code, then any
-terminal (needs ancestors). Programs inherit their terminal's variables, so a
-`Capture` may name its program: herdr, tmux and Konsole count only when one of the
-hook's ancestors has that kernel name (`/proc/<pid>/comm`; any name is accepted when
-the ancestry is unreadable), and VS Code never takes `$WINDOWID`. `FocusService::focus` copies the context (the monitor
+Programs inherit their terminal's variables, so a `Capture` may name its programs:
+herdr, tmux and Konsole count only when one of the hook's ancestors has one of those
+kernel names (`/proc/<pid>/comm`; any name is accepted when the ancestry is
+unreadable), and of the hosts found, the one whose program is the nearest ancestor
+wins. Konsole's programs include the apps that embed its terminal part (Dolphin,
+Kate, KWrite, Yakuake, KDevelop), which set `KONSOLE_DBUS_SERVICE` and
+`KONSOLE_DBUS_SESSION` but no window path: nothing is selected there, and the app's
+window is raised. Registration order (herdr, tmux, Konsole, VS Code, then any
+terminal, which needs ancestors) breaks ties and decides when names are unreadable;
+hosts without programs rank after every named one. VS Code never takes `$WINDOWID`. `FocusService::focus` copies the context (the monitor
 copies the session, because KWin's callback processes events), checks the target
 with the adapter's codec before any side effect, selects, then offers each window
 the adapter names to each backend in order until one raises it. Selection and
@@ -74,6 +79,14 @@ project and the provider's own session ID (`FocusSubject`), and the answer is a
 | `Unavailable` | The host could not be asked, and the capture cannot be trusted alone | Nothing is selected or raised |
 | `Stale` | The captured pane is gone or shows another session, and no other pane fits | Nothing is selected or raised |
 | `Ambiguous` | Several panes fit, or several claim the same session | Nothing is selected or raised |
+
+The daemon-client locator runs first. For a shared-daemon provider (`codex`) it
+finds the provider's interactive clients whose working directory is the session's
+project and captures each one's host from its own environment and ancestry, so a
+Codex in Dolphin's terminal panel, or in a plain terminal, is raised there even
+when the daemon was started from a herdr pane. One client is `Resolved`, several
+are `Ambiguous`; a client inside herdr, or none at all, leaves the decision to the
+herdr locator (`Captured`), which knows the sessions of its panes.
 
 The herdr locator applies to `terminal` and `herdr` hosts of a session with a
 provider. It runs `herdr agent list` against the captured target's own API socket
@@ -242,3 +255,26 @@ Open often failed for Codex under herdr. Checked against a live Codex 0.174 CLI 
   Not observed: a real subagent Stop payload (the rollout-path rule is read from the
   schema and the rollout file names), and a forked thread's `sessionId`.
 
+### Codex in an app's embedded terminal — 2026-12-11
+
+Open did nothing for a Codex session in Dolphin's terminal panel when Dolphin had been
+started from a herdr pane. Checked live on Plasma with Codex 0.174 and herdr 0.9.5:
+
+- The Codex client (`codex`, stdin on a pty) runs no hooks; it talks to the shared
+  app-server daemon over its socket, and that daemon was started from another herdr pane.
+  Hooks captured that pane, herdr showed another Codex session there, and the session was
+  `Stale`.
+- The client's own environment carried the herdr pane Dolphin was launched from
+  (`HERDR_PANE_ID`, inherited) and Dolphin's Konsole part variables
+  (`KONSOLE_DBUS_SERVICE=:1.146`, `KONSOLE_DBUS_SESSION=/Sessions/1`, no
+  `KONSOLE_DBUS_WINDOW`), with ancestry `codex → bash → dolphin → bash → herdr`. First
+  match in registration order picked herdr.
+- Decision: capture picks the host nearest the hook among those found, Konsole accepts
+  the apps that embed its part, and a daemon-client locator runs before herdr's. A probe
+  of the locator against the live processes resolved the Dolphin session to Konsole with
+  hints starting `codex, bash, dolphin`, which KWin raises as Dolphin's window, and left a
+  project whose Codex runs in herdr to the herdr locator.
+- Tests: `alerts` (`hostCaptureAndTargets`), `focus` (`daemonClientLocatesSessionTerminal`);
+  the whole suite passed on Arch Linux with Qt 6. Not done: the panel is not opened when
+  hidden, the session list labels it "Konsole", and macOS reports no working directory for
+  clients, so the locator does not apply there.

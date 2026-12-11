@@ -45,7 +45,7 @@ QVector<ProcessInfo> LinuxProcesses::terminalClients(const QString &executable) 
             const auto equals = pair.indexOf('=');
             if (equals > 0) env.insert(QString::fromLocal8Bit(pair.left(equals)), QString::fromLocal8Bit(pair.mid(equals + 1)));
         }
-        clients.append({pid, args, env});
+        clients.append({pid, args, env, QFileInfo(base + "/cwd").symLinkTarget()});
     }
     return clients;
 }
