@@ -1,5 +1,6 @@
 #include "platform/native.h"
 #include "platform/posix/commands.h"
+#include "hosts/adapters/daemon_clients.h"
 #include "hosts/adapters/herdr.h"
 #include "hosts/adapters/konsole.h"
 #include "hosts/adapters/tmux.h"
@@ -16,7 +17,9 @@ std::unique_ptr<hosts::FocusService> createFocusService() {
     service->addActivation(hosts::konsole::activation());
     service->addActivation(hosts::tmux::activation(commands, processes));
     service->addActivation(hosts::herdr::activation(commands, processes));
-    // Codex hooks run in a shared daemon, outside the pane; its pane is found through herdr.
+    // Codex hooks run in a shared daemon, outside the terminal: the session's own client is
+    // found first (a Dolphin panel, a plain terminal), then its pane through herdr.
+    service->addLocator(hosts::daemon_clients::locator(processes));
     service->addLocator(hosts::herdr::locator(commands, hosts::herdr::clientSocket(QProcessEnvironment::systemEnvironment(), {})));
     // Backends are chosen by what the session offers, not by distribution: X11/XWayland
     // first, then KWin's scripting API for native Wayland windows on Plasma 6.

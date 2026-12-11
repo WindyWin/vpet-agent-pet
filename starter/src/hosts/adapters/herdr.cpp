@@ -56,6 +56,6 @@ Capture capture() {
                 return true;
             },
             [](const QString &target) { Target decoded; return decode(target, decoded); },
-            "herdr"};
+            {"herdr"}};
 }
 }

@@ -8,6 +8,7 @@ struct ProcessInfo {
     qint64 pid = 0;
     QStringList arguments; // Without the program itself.
     QProcessEnvironment environment;
+    QString workingDirectory; // Empty where the platform does not report it.
 };
 // The limited process inspection host adapters need.
 class ProcessServices {

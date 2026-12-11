@@ -63,7 +63,8 @@ qt_add_library(pet_host_capture STATIC src/hosts/context.cpp src/hosts/registry.
 target_include_directories(pet_host_capture PUBLIC src)
 target_link_libraries(pet_host_capture PUBLIC Qt6::Core)
 qt_add_library(pet_hosts STATIC src/hosts/focus_service.cpp
-    src/hosts/adapters/tmux_focus.cpp src/hosts/adapters/herdr_focus.cpp src/platform/desktop/window_match.cpp)
+    src/hosts/adapters/tmux_focus.cpp src/hosts/adapters/herdr_focus.cpp src/hosts/adapters/daemon_clients.cpp
+    src/platform/desktop/window_match.cpp)
 target_include_directories(pet_hosts PUBLIC src)
 target_link_libraries(pet_hosts PUBLIC pet_host_capture)
 qt_add_library(pet_core STATIC

@@ -1,3 +1,4 @@
+#include "hosts/adapters/daemon_clients.h"
 #include "hosts/adapters/generic.h"
 #include "hosts/adapters/herdr.h"
 #include "hosts/adapters/konsole.h"
@@ -70,7 +71,7 @@ struct Runner : pet::platform::CommandRunner {
 };
 struct Processes : pet::platform::ProcessServices {
     QMap<qint64, QVector<qint64>> parents;
-    QVector<pet::platform::ProcessInfo> clients;
+    QVector<pet::platform::ProcessInfo> clients, codexClients;
     QMap<qint64, QString> comm;
     QVector<qint64> ancestors(qint64 pid, int) const override { return parents.value(pid); }
     QStringList names(const QVector<qint64> &pids) const override {
@@ -80,7 +81,7 @@ struct Processes : pet::platform::ProcessServices {
         return list;
     }
     QVector<pet::platform::ProcessInfo> terminalClients(const QString &executable) const override {
-        return executable == "herdr" ? clients : QVector<pet::platform::ProcessInfo>{};
+        return executable == "herdr" ? clients : executable == "codex" ? codexClients : QVector<pet::platform::ProcessInfo>{};
     }
 };
 // A service with two fake backends, standing in for X11 then KWin.
@@ -414,6 +415,64 @@ private slots:
         processes->comm.clear(); f.first->requests.clear();
         f.service.focus({"herdr", {700}, {}, "|p_3|/run/h.sock"}, {});
         QCOMPARE(f.first->requests[0].window, (pet::platform::WindowRef{"x11", "77"})); // Detected as tmux.
+    }
+    void daemonClientLocatesSessionTerminal() {
+        // Codex hooks ran in the shared daemon, which a herdr pane started; the session's own client
+        // runs in Dolphin's terminal panel, and Dolphin itself was started from a herdr pane.
+        using pet::hosts::Resolution;
+        const HostContext daemon{"herdr", {900, 800}, {}, "w1:t1|w1:pR|/run/h.sock"};
+        QProcessEnvironment panel;
+        panel.insert("HERDR_PANE_ID", "w1:p1"); panel.insert("HERDR_TAB_ID", "w1:t1"); panel.insert("HERDR_SOCKET_PATH", "/run/h.sock");
+        panel.insert("KONSOLE_DBUS_SERVICE", ":1.146"); panel.insert("KONSOLE_DBUS_SESSION", "/Sessions/1");
+        QProcessEnvironment pane;
+        pane.insert("HERDR_PANE_ID", "w1:p8"); pane.insert("HERDR_TAB_ID", "w1:t1"); pane.insert("HERDR_SOCKET_PATH", "/run/h.sock");
+        const auto tree = [](Processes &processes) {
+            processes.parents = {{61, {61, 60, 50, 40, 30}}, {71, {71, 70, 30}}, {81, {81, 80}}};
+            processes.comm = {{61, "codex"}, {60, "bash"}, {50, "dolphin"}, {40, "bash"}, {30, "herdr"},
+                              {71, "codex"}, {70, "bash"}, {81, "codex"}, {80, "bash"}};
+        };
+        const auto setup = [&](Fixture &f, const std::shared_ptr<Runner> &runner, const std::shared_ptr<Processes> &processes) {
+            tree(*processes);
+            f.service.addActivation(pet::hosts::herdr::activation(runner, processes));
+            f.service.addLocator(pet::hosts::daemon_clients::locator(processes));
+            f.service.addLocator(pet::hosts::herdr::locator(runner, "/run/h.sock"));
+        };
+        {   // The one client in the project is the session's: Dolphin's window is raised, herdr is not asked.
+            const auto runner = std::make_shared<Runner>(); const auto processes = std::make_shared<Processes>();
+            processes->codexClients = {{61, {}, panel, "/work/logo"}, {71, {"resume", "s-0"}, pane, "/work/web"}};
+            Fixture f(Outcome::TargetNotFound, Outcome::Confirmed); setup(f, runner, processes);
+            const auto result = f.service.focus(daemon, "/work/logo/", "codex", "s-1");
+            QCOMPARE(result.resolution, Resolution::Resolved); QVERIFY(result.raised());
+            QCOMPARE(result.selection, Outcome::Unsupported); // No Konsole adapter in this fixture; still raised.
+            QVERIFY(runner->commands.isEmpty());
+            QCOMPARE(f.second->requests.last().pids, (QVector<qint64>{61, 60, 50, 40, 30}));
+        }
+        {   // A client inside herdr in the project: herdr knows which pane runs the session.
+            const auto runner = std::make_shared<Runner>(); const auto processes = std::make_shared<Processes>();
+            processes->codexClients = {{61, {}, panel, "/work/web"}, {71, {}, pane, "/work/web"}};
+            Fixture f(Outcome::TargetNotFound, Outcome::Confirmed); setup(f, runner, processes);
+            f.service.focus(daemon, "/work/web", "codex", "s-1");
+            QVERIFY(!runner->commands.isEmpty());
+            QCOMPARE(runner->commands[0].arguments, (QStringList{"agent", "list"}));
+        }
+        {   // Two clients outside herdr in the project: focus never breaks the tie.
+            const auto runner = std::make_shared<Runner>(); const auto processes = std::make_shared<Processes>();
+            processes->codexClients = {{61, {}, panel, "/work/logo"}, {81, {}, {}, "/work/logo"}};
+            Fixture f(Outcome::TargetNotFound, Outcome::Confirmed); setup(f, runner, processes);
+            const auto result = f.service.focus(daemon, "/work/logo", "codex", "s-1");
+            QCOMPARE(result.resolution, Resolution::Ambiguous); QVERIFY(!result.raised());
+            QVERIFY(runner->commands.isEmpty()); QVERIFY(f.first->requests.isEmpty());
+        }
+        {   // No client in the project, another provider or no project: the next locator decides, as before.
+            const auto processes = std::make_shared<Processes>();
+            processes->codexClients = {{61, {}, panel, "/work/logo"}};
+            tree(*processes);
+            const auto locator = pet::hosts::daemon_clients::locator(processes);
+            QCOMPARE(locator->locate(daemon, {"codex", "/work/api", "s-1"}).resolution, Resolution::Captured);
+            QCOMPARE(locator->locate(daemon, {"claude", "/work/logo", "s-1"}).resolution, Resolution::Captured);
+            QCOMPARE(locator->locate(daemon, {"codex", {}, "s-1"}).resolution, Resolution::Captured);
+            QCOMPARE(locator->locate(daemon, {"codex", "/work/logo", "s-1"}).resolution, Resolution::Resolved);
+        }
     }
     void activeObservation() {
         Fixture f;

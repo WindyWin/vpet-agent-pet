@@ -20,6 +20,8 @@ Capture capture() {
                 return true;
             },
             [](const QString &target) { Target decoded; return decode(target, decoded); },
-            "konsole"};
+            // Apps that embed Konsole's terminal part set KONSOLE_DBUS_* too, without a
+            // window path: nothing is selected there, and their window is raised.
+            {"konsole", "dolphin", "kate", "kwrite", "yakuake", "kdevelop"}};
 }
 }
