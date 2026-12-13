@@ -254,6 +254,7 @@ pet has no art for, and no pack answers, is skipped, as before.
 | `reminder-done` | surprise | the user answered a water or lunch reminder, or finished an eye or movement break | `reminder-done` |
 | `celebrate` | celebration | a turn finished, with nothing more particular to celebrate | `celebrate` |
 | `snack`, `milestone` | celebration | a treat after a long productive stretch; every hundredth turn | `snack`, `milestone` |
+| `todo-done` | celebration | a task was ticked in the [todo list](../README.md#todo-lists); ticks within 10 seconds play it once | `todo-done`, then `celebrate` |
 | `long-turn`, `friday-evening`, `birthday` | celebration | a turn of 15 minutes or more; from Friday 17:00; the first turn of the birthday | the cue of the same name |
 | `may20`, `birthday-greeting`, `late-night` | fidget | special days, and 01:00–05:00, among the idle fidgets | `may20`, `birthday`, `late-night` |
 | `monday`, `lunch`, `leave-work`, `sleep` | reminder | the configured clock reminders | the cue of the same name; `lunch` falls back to `snack`, then `celebrate` |

@@ -81,6 +81,7 @@ static int topLevelSessions(const Sessions &sessions) {
 }
 void Monitor::listen(std::unique_ptr<Receiver> receiver) {
     receiver->received = [this](const Event &event) { apply(event, QDateTime::currentMSecsSinceEpoch()); };
+    receiver->todo = [this](const QString &command) { if (active_ && todoCommand) todoCommand(command); };
     receiver_ = std::move(receiver);
 }
 void Monitor::restoreSessions(const QString &path) {
@@ -114,6 +115,7 @@ bool Monitor::apply(const Event &event, qint64 now) {
     const bool subagentStart = event.kind == "prompt" && !event.parent.isEmpty();
     if (!(locked && locked())) window_.wellness().activity(now, event.kind == "prompt" && !subagentStart);
     checkpointSessions();
+    if (projectSeen && !event.project.isEmpty()) projectSeen(event);
     // A snooze "until this turn finishes" ends with the last turn going on, not with whichever session finishes first.
     if (event.kind == "turn_finished" && !event.waiting) {
         const auto &records = sessions_.records();
@@ -160,6 +162,22 @@ bool Monitor::react(const QString &trigger, qint64 stamp, qint64 now) {
     if (submitted != Submission::Admitted) return false;
     rules.commit(*reaction, now);
     return true;
+}
+// A Celebration like a finished turn's: the catalog's `todo-done` pool, else `celebrate`, or a pack's rule. The
+// remark comes with it, alone for a pet with no art, and never replaces a reminder waiting for its answer.
+void Monitor::todoDone(const QString &remark) {
+    if (!active_) return;
+    const auto reaction = window_.player().rules().draw("todo-done", random);
+    const bool free = reminder_.isEmpty() && restLeft_ == 0 && !quiet() && !window_.petHidden();
+    const auto text = reaction && !reaction->say.isEmpty() ? reaction->say : remark;
+    if (!reaction || reaction->state.isEmpty()) {
+        if (free && sessions_.unresolvedAttention() == 0) say(text);
+        return;
+    }
+    using namespace behavior;
+    auto &runtime = window_.stage().runtime();
+    runtime.submit({"todo", "done", "todo-done", Policy::Celebration, Lifetime::OneShot, runtime.now() + EasterEggs::surpriseMs,
+                    {}, reaction->state, free ? text : QString()});
 }
 void Monitor::update(qint64 now) {
     if (!active_) return;

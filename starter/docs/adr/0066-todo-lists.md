@@ -1,6 +1,6 @@
 # 0066. Todo lists in Markdown, one per project
 
-- Status: Proposed
+- Status: Accepted; phase 1 built
 - Date: 2026-12-13
 
 ## Context
@@ -49,4 +49,18 @@ repository root.
 
 ## Validation
 
-None yet. Each phase appends its dated evidence here.
+Each phase appends its dated evidence here.
+
+2026-12-13, phase 1, Linux (Arch, Qt 6.12.1):
+
+- `ctest`: all 37 suites pass, including the new `todo` (round trips, line-preserving edits, git and worktree
+  matching, store, undo, and `agent-pet todo` against a temporary data folder and a real receiver) and `todo-ui`
+  (offscreen: chip, link prompt, ticking, undo, keyboard, Markdown saving, outside changes, the pet's remark).
+- A `AGENT_PET_PORTABLE_CORE` build of `todo-tests` passes without the application.
+- Parsing a file of 5,000 tasks with notes took 5 ms.
+- The panel, chip and project prompt were looked at in offscreen renders. Not yet tried on a desktop: placement,
+  closing on an outside click (X11 and layer-shell Wayland), dragging rows and the folder dialog. Not built on
+  macOS or Windows.
+
+The counter chip is painted inside the pet's own window rather than a second one, so it follows the pet, walks
+and hides with it without extra surface handling; click-through makes it unclickable like the rest of the pet.

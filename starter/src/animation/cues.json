@@ -44,6 +44,7 @@
     "eye-break": { "kind": "reaction" },
     "water": { "kind": "reaction" },
     "reminder-done": { "kind": "reaction" },
+    "todo-done": { "kind": "reaction" },
     "plugin-event": { "kind": "reaction" }
   }
 }

@@ -48,6 +48,7 @@
 #include <QScrollBar>
 #include <QTextBrowser>
 #include <QToolTip>
+#include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -84,6 +85,28 @@ static void drawBadge(QPainter &painter, const QRect &badge, const QColor &color
 static behavior::Intent edgeIntent(const QString &state) {
     return {"touch", "edge", state, behavior::Policy::Ambient, behavior::Lifetime::Persistent};
 }
+// A checklist mark and the number of open tasks; the mark alone with nothing open.
+static void drawTodoChip(QPainter &painter, const QRect &chip, int open) {
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    const qreal h = chip.height();
+    painter.setPen(QPen(QColor("#453324"), 1.4)); painter.setBrush(QColor("#fff7e3"));
+    painter.drawRoundedRect(QRectF(chip).adjusted(1, 1, -1, -1), h / 3, h / 3);
+    const QRectF icon(chip.left() + h * 0.28, chip.top() + h * 0.26, h * 0.6, h * 0.48);
+    painter.setPen(QPen(QColor("#453324"), qMax(1.2, h / 14), Qt::SolidLine, Qt::RoundCap));
+    for (int row = 0; row < 3; ++row) {
+        const qreal y = icon.top() + row * icon.height() / 2;
+        painter.drawPoint(QPointF(icon.left(), y));
+        painter.drawLine(QPointF(icon.left() + icon.width() * 0.34, y), QPointF(icon.right(), y));
+    }
+    if (open > 0) {
+        QFont font = painter.font(); font.setBold(true); font.setPixelSize(qMax(10, int(h * 0.62)));
+        painter.setFont(font);
+        painter.drawText(QRectF(icon.right(), chip.top(), chip.right() - icon.right(), h), Qt::AlignCenter,
+                         open > 99 ? QString("99+") : QString::number(open));
+    }
+    painter.restore();
+}
 PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     : QWidget(parent), player_(this), stage_(player_, [this] { return eggs_.now().toMSecsSinceEpoch(); }, this),
       ambient_(player_, this), activity_(player_, this), mood_(player_, this), eggs_(player_, this), store_(path), menu_(this), tray_(this), persist_(persist) {
@@ -102,7 +125,7 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     activity_.setStyle(ActivityStyle(qBound(0, preferences.activity, 2)));
     mood_.setSetting(MoodSetting(qBound(0, preferences.mood, 2))); mood_.setTurns(preferences.turns);
     connect(&mood_, &Mood::counted, this, [this] { if (ready_) saveTimer_.start(); });
-    touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; recapEnabled_ = preferences.recap;
+    touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; todoCounter_ = preferences.todoCounter; recapEnabled_ = preferences.recap;
     clockInReminder_ = preferences.clockInReminder; clockInHandledOn_ = preferences.clockInHandledOn;
     clockInDays_ = preferences.clockInDays & Preferences::everyDay; clockInUrl_ = preferences.clockInUrl;
     openUrl = [](const QUrl &url) { return QDesktopServices::openUrl(url); };
@@ -140,6 +163,7 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     connect(showAction_, &QAction::toggled, this, [this](bool shown) { setPetHidden(!shown); });
     menu_.addSeparator();
     sessionsAction_ = menu_.addAction(QString(), this, &PetWindow::sessionsRequested);
+    todoAction_ = menu_.addAction(QString(), this, &PetWindow::todoRequested); todoAction_->setVisible(false);
     conversationsAction_ = menu_.addAction(QString(), this, &PetWindow::conversationsRequested);
     conversationsAction_->setVisible(false);
     recapAction_ = menu_.addAction(QString(), this, &PetWindow::recapRequested);
@@ -286,6 +310,7 @@ void PetWindow::retranslate() {
     showAction_->setText(tr("Show pet"));
     showAction_->setToolTip(showAction_->isEnabled() ? QString() : tr("Hiding needs a system tray to show the pet again"));
     sessionsAction_->setText(tr("Running sessions…"));
+    todoAction_->setText(tr("Todo"));
     conversationsAction_->setText(tr("Agent conversations (Beta)…"));
     recapAction_->setText(tr("Today's recap"));
     clockInAction_->setText(tr("Open clock-in page"));
@@ -335,7 +360,31 @@ void PetWindow::setLanguage(const QString &language) {
     writePreferences([this](Preferences &preferences) { preferences.language = language_; });
     i18n::install(i18n::fromName(language_));
 }
+void PetWindow::setTodoCount(int open) {
+    open = qMax(-1, open);
+    todoAction_->setVisible(open >= 0);
+    if (open == todoCount_) return;
+    todoCount_ = open;
+    update();
+}
+void PetWindow::setTodoCounterShown(bool shown) {
+    if (shown == todoCounter_) return;
+    todoCounter_ = shown;
+    if (ready_) saveTimer_.start();
+    update();
+}
+// Left of the feet: the sprite's figure is the middle half of the window.
+QRect PetWindow::todoChip() const {
+    if (todoCount_ < 0 || !todoCounter_) return {};
+    const int h = qMax(18, width() / 8);
+    const int w = todoCount_ > 99 ? h * 5 / 2 : todoCount_ > 0 ? h * 2 : h * 5 / 4;
+    return QRect(qMax(2, width() / 4 - w / 2), height() - h - 3, w, h);
+}
 bool PetWindow::event(QEvent *event) {
+    if (event->type() == QEvent::ToolTip) {
+        auto *help = static_cast<QHelpEvent *>(event);
+        if (todoChip().contains(help->pos())) { QToolTip::showText(help->globalPos(), tr("Todo"), this, todoChip()); return true; }
+    }
     if (event->type() == QEvent::ScreenChangeInternal && ready_)
         QTimer::singleShot(0, this, [this] { player_.setRenderSize(qRound(width() * devicePixelRatioF())); });
     return QWidget::event(event);
@@ -881,7 +930,7 @@ bool PetWindow::writePreferences(const std::function<void(Preferences &)> &chang
     preferences.onTop = windowFlags().testFlag(Qt::WindowStaysOnTopHint);
     preferences.muted = muted_; preferences.sound = sound_; preferences.bubbles = bubbles_;
     preferences.ambient = ambientLevel(); preferences.activity = activityStyle(); preferences.mood = moodLevel(); preferences.turns = mood_.turns();
-    preferences.touch = touchEnabled_; preferences.wander = wanderEnabled_; preferences.easterEggs = easterEggsEnabled(); preferences.birthday = birthday();
+    preferences.touch = touchEnabled_; preferences.wander = wanderEnabled_; preferences.todoCounter = todoCounter_; preferences.easterEggs = easterEggsEnabled(); preferences.birthday = birthday();
     preferences.bedtimeAnimations = bedtimeAnimations_;
     preferences.eyeMinutes = wellness_.eyeMinutes(); preferences.waterMinutes = wellness_.waterMinutes();
     preferences.movementMinutes = wellness_.movementMinutes();
@@ -916,6 +965,7 @@ void PetWindow::paintEvent(QPaintEvent *) {
         const QRect badge(width() * 3 / 4 - diameter / 2, height() / 8, diameter, diameter);
         drawBadge(painter, badge, attentionColor(unseenAttention_ > 0), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
     }
+    if (const auto chip = todoChip(); !chip.isEmpty()) drawTodoChip(painter, chip, todoCount_);
     if (snoozeShown_) {
         // A small "z" beside the attention badge, or in its place.
         const int diameter = qMax(14, width() / 10);
@@ -950,6 +1000,8 @@ void PetWindow::closeEvent(QCloseEvent *event) { event->ignore(); requestQuit();
 void PetWindow::contextMenuEvent(QContextMenuEvent *event) { menu_.popup(event->globalPos()); }
 void PetWindow::mousePressEvent(QMouseEvent *event) {
     if (event->button() != Qt::LeftButton || quitting_) return;
+    // The chip is a button of its own: pressing it neither drags nor pets.
+    if (todoChip().contains(event->position().toPoint())) { chipPressed_ = true; return; }
     if (!tapTouch_.isEmpty()) endDrag();
     if (flight_) land(); // Caught in mid-air.
     slide_.stop(); // Caught on its way to the edge.
@@ -1047,7 +1099,7 @@ void PetWindow::setConversationsAvailable(bool available) { conversationsAction_
 bool PetWindow::canWander(const Move &move) const {
     // Native Wayland leaves window placement to the compositor, so the pet could not go anywhere,
     // unless it is a layer-shell surface that places itself.
-    if (!wanderEnabled_ || wanderHeld_ || quitting_ || petHidden() || !isVisible() || hiding() || dragging_ || flight_ || sliding()
+    if (!wanderEnabled_ || !wanderHolds_.isEmpty() || quitting_ || petHidden() || !isVisible() || hiding() || dragging_ || flight_ || sliding()
         || (QGuiApplication::platformName().startsWith("wayland") && !platform::layerShellActive()))
         return false;
     if (!move.mood.isEmpty() && move.mood != player_.mood()) return false;
@@ -1103,7 +1155,14 @@ void PetWindow::entered(const QString &state) {
     // Into hiding, or back out because something else is showing. A drag in progress owns the position.
     if (!dragging_) constrainPosition();
 }
-void PetWindow::mouseReleaseEvent(QMouseEvent *event) { if (event->button() == Qt::LeftButton) endDrag(true); }
+void PetWindow::mouseReleaseEvent(QMouseEvent *event) {
+    if (event->button() != Qt::LeftButton) return;
+    if (std::exchange(chipPressed_, false)) {
+        if (todoChip().contains(event->position().toPoint())) emit todoRequested();
+        return;
+    }
+    endDrag(true);
+}
 void PetWindow::keyPressEvent(QKeyEvent *event) {
     if (eggs_.key(event->key()) && !quitting_) eggs_.surprise("konami");
     QWidget::keyPressEvent(event);
@@ -1174,6 +1233,11 @@ void PetWindow::showSettings() {
     auto *top = new QCheckBox(tr("Always on &top"), dialog); top->setChecked(onTopAction_->isChecked()); layout->addRow(top);
     connect(top, &QCheckBox::toggled, this, &PetWindow::setOnTop);
     connect(onTopAction_, &QAction::toggled, top, &QCheckBox::setChecked);
+    auto *todoCounter = new QCheckBox(tr("Show to&do counter"), dialog);
+    todoCounter->setObjectName("todoCounter"); todoCounter->setChecked(todoCounter_);
+    todoCounter->setToolTip(tr("The number of open tasks at the pet's feet. Click it to open the todo list."));
+    layout->addRow(todoCounter);
+    connect(todoCounter, &QCheckBox::toggled, this, &PetWindow::setTodoCounterShown);
     // Shown once there is a choice; the chosen pet appears on the next start.
     if (const auto pets = PetLibrary::shared().pets(); pets.size() > 1 || pet_ != PetLibrary::shared().active()) {
         auto *picker = new PetPicker(pets, pet_, library.active(), dialog, [this](const QString &id) { return choosePet(id); });

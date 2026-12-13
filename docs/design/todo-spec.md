@@ -1,6 +1,6 @@
 # Todo lists: spec
 
-- Status: agreed concept, not built. 2026-12-13.
+- Status: phase 1 built (2026-12-13); phases 2 and 3 not built.
 - UI concept: [`todo-panel-mockup-v4.png`](todo-panel-mockup-v4.png).
 - Decisions: [ADR 0066](../../starter/docs/adr/0066-todo-lists.md). When a phase ships, its evidence is
   appended there, and the user guide goes into `starter/README.md`.
@@ -216,7 +216,7 @@ Agents can run it from their own shell tool, so a session can add a task with no
 | Target | Change |
 | --- | --- |
 | `pet_todo` (new, Qt Core only) | `src/todo/`: `document` (line-preserving model; parse, edit, serialize), `due` (`parseDue(text, now)`, labels), `projects` (git root, worktree, remote normalization, matching, `projects.json`), `store` (folder layout, `QSaveFile` writes, `QFileSystemWatcher`, `state.json`, archive, images), `schedule` (next due time, overdue, morning summary; clock injected) |
-| `pet_ui` | `desktop/todo_panel.*` (panel, checklist view, markdown view, link prompt, linked folders), `desktop/todo_chip.*`; `PetWindow` places the chip, adds menu and tray entries; Settings toggles |
+| `pet_ui` | `desktop/todo_panel.*` (panel, checklist view, markdown view, link prompt, linked folders), `desktop/todos.*` (follows the session, watches the files, opens the panel); `PetWindow` paints the chip in its own window, adds the menu and tray entry; Settings toggle |
 | `main.cpp` | `todo` subcommand, linking `pet_todo` and `pet_events` only |
 | `ipc` | a `todo` control message (`reload`, `open`) beside the event datagrams; protocol v1 events unchanged |
 | `animation` | triggers `todo-done`, `todo-due` in `triggers.json`; cues of the same names in `cues.json`, optional for pets |

@@ -140,6 +140,12 @@ crash. The persistent lock file is intentionally not unlinked. This channel trus
 processes running as the same user. Each GUI notification drains at most 64
 messages; oversized datagrams and invalid envelopes are dropped.
 
+### Todo control messages
+
+`agent-pet todo` writes the list files itself and then tells a running pet on the same endpoint:
+`{"todo":"open"}` toggles the panel and `{"todo":"reload"}` reads the files again. They are not events of
+protocol v1, carry no task text, and an older pet drops them as invalid events.
+
 ## State and ordering
 
 - Session keys are `(provider, session_id)`; children and identical IDs from

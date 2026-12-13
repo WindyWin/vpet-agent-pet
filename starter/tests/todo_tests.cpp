@@ -1,0 +1,352 @@
+#include "todo/store.h"
+#ifdef PET_TEST_NATIVE
+#include "ipc/local.h"
+#include <QProcess>
+#endif
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+using pet::todo::Document;
+using pet::todo::Store;
+
+namespace {
+const QDate day(2026, 12, 13);
+void writeFile(const QString &path, const QByteArray &data) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(data);
+}
+QByteArray readFile(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+int lineOf(const Document &document, const QString &title) {
+    for (const auto &group : document.groups())
+        for (const auto &task : group.tasks)
+            if (task.title == title) return task.line;
+    return -1;
+}
+QStringList titles(const Document &document, const QString &group) {
+    QStringList found;
+    for (const auto &g : document.groups())
+        if (g.name == group)
+            for (const auto &task : g.tasks) found << task.title;
+    return found;
+}
+// A repository as git lays it out, without running git.
+void repository(const QString &root, const QString &origin) {
+    writeFile(root + "/.git/config", origin.isEmpty() ? QByteArray("[core]\n\tbare = false\n")
+              : ("[remote \"upstream\"]\n\turl = https://example.com/other/thing\n[remote \"origin\"]\n\turl = " + origin + "\n").toUtf8());
+}
+}
+
+class TodoTests : public QObject {
+    Q_OBJECT
+private slots:
+    void everyLineSurvivesARoundTrip_data() {
+        QTest::addColumn<QByteArray>("file");
+        QTest::newRow("empty") << QByteArray();
+        QTest::newRow("new list") << QByteArray("## Now\n\n## Next\n");
+        QTest::newRow("no final newline") << QByteArray("- [ ] a\n- [x] b");
+        QTest::newRow("crlf") << QByteArray("## Now\r\n- [ ] a\r\n  note\r\n");
+        QTest::newRow("bom") << QByteArray("\xef\xbb\xbf# Title\n\n- [ ] a\n");
+        QTest::newRow("front matter") << QByteArray("---\ntags: [x]\n- [ ] not a task\n---\n\n- [ ] real\n");
+        QTest::newRow("mixed") << QByteArray("# Plan\n\nSome text.\n\n* [X] star\n\n```\n- [ ] in code\n```\n- plain item\n"
+                                             "  - [ ] nested\n\n\n## Done\n");
+        QTest::newRow("not utf-8") << QByteArray("- [ ] a\n\xff\xfe\n");
+    }
+    void everyLineSurvivesARoundTrip() {
+        QFETCH(QByteArray, file);
+        QCOMPARE(Document(file).bytes(), file);
+    }
+    void onlyTaskLinesAreTasks() {
+        const Document document("---\n- [ ] front\n---\n```\n- [ ] code\n```\n- [ ] one\n  - [ ] nested\n-[ ] no\n- [] no\n"
+                                "* [X] two \xe2\x9c\x93""2026-12-01\n## Later ##\n- [ ] three\n");
+        QCOMPARE(titles(document, ""), QStringList({"one", "two"}));
+        QCOMPARE(titles(document, "Later"), QStringList({"three"}));
+        QCOMPARE(document.openCount(), 2);
+        QCOMPARE(document.groups()[0].tasks[0].lines, 2); // The nested line moves with it.
+        QCOMPARE(document.groups()[0].tasks[1].doneOn, QDate(2026, 12, 1));
+    }
+    void addingGoesToTheFirstGroup() {
+        Document fresh("## Now\n\n## Next\n");
+        QVERIFY(fresh.add("  Review PR \n now "));
+        QVERIFY(!fresh.add("   "));
+        QCOMPARE(fresh.bytes(), QByteArray("## Now\n- [ ] Review PR   now\n\n## Next\n"));
+        Document loose("# Title\n\n- [ ] a\n\n## Now\n- [ ] b\n");
+        loose.add("c");
+        QCOMPARE(loose.bytes(), QByteArray("# Title\n\n- [ ] a\n- [ ] c\n\n## Now\n- [ ] b\n"));
+        Document empty;
+        empty.add("first");
+        QCOMPARE(empty.bytes(), QByteArray("- [ ] first\n"));
+        Document intro("Notes.\n## Done\n");
+        intro.add("x");
+        QCOMPARE(intro.bytes(), QByteArray("Notes.\n- [ ] x\n\n## Done\n"));
+    }
+    void tickingMovesToDoneAndBack() {
+        const QByteArray before = "# Kept\r\n## Now\r\n- [ ] Fix bug\r\n  with a note\r\n\r\n  and more\r\n- [ ] Other\r\n";
+        Document document(before);
+        QVERIFY(document.setDone(lineOf(document, "Fix bug"), true, day));
+        QCOMPARE(document.bytes(), QByteArray("# Kept\r\n## Now\r\n- [ ] Other\r\n\r\n## Done\r\n"
+                                              "- [x] Fix bug \xe2\x9c\x93""2026-12-13\r\n  with a note\r\n\r\n  and more\r\n"));
+        QVERIFY(!document.setDone(lineOf(document, "Fix bug"), true, day));
+        QVERIFY(document.setDone(lineOf(document, "Fix bug"), false, day));
+        QCOMPARE(titles(document, "Now"), QStringList({"Other", "Fix bug"}));
+        QCOMPARE(titles(document, "Done"), QStringList());
+    }
+    void aBoxTickedElsewhereIsUntickedInPlace() {
+        Document document("## Now\n- [x] a\n- [ ] b\n");
+        QVERIFY(document.setDone(lineOf(document, "a"), false, day));
+        QCOMPARE(document.bytes(), QByteArray("## Now\n- [ ] a\n- [ ] b\n"));
+    }
+    void editsTouchOnlyTheirTask() {
+        Document document("intro\n## Now\n* [ ] a\n- [ ] b\n  note\n- [ ] c");
+        QVERIFY(document.rename(lineOf(document, "a"), "A!"));
+        QVERIFY(!document.rename(lineOf(document, "A!"), " "));
+        QVERIFY(document.remove(lineOf(document, "b")));
+        QCOMPARE(document.bytes(), QByteArray("intro\n## Now\n* [ ] A!\n- [ ] c"));
+    }
+    void movingWithinAndBetweenGroups() {
+        const QByteArray start = "## Now\n- [ ] a\n- [ ] b\n  note\n- [ ] c\n\n## Next\n";
+        Document document(start);
+        QVERIFY(document.move(lineOf(document, "c"), 1, 0, day));
+        QCOMPARE(titles(document, "Now"), QStringList({"c", "a", "b"}));
+        QVERIFY(document.move(lineOf(document, "c"), 1, -1, day));
+        QCOMPARE(document.bytes(), start);
+        QVERIFY(!document.move(lineOf(document, "a"), 1, 0, day)); // Onto itself.
+        QVERIFY(!document.move(lineOf(document, "a"), 1, 1, day));
+        QVERIFY(document.move(lineOf(document, "b"), 2, -1, day));
+        QCOMPARE(document.bytes(), QByteArray("## Now\n- [ ] a\n- [ ] c\n\n## Next\n- [ ] b\n  note\n"));
+    }
+    void movingIntoDoneTicks() {
+        Document document("## Now\n- [ ] a\n## Done\n- [x] z\n");
+        QVERIFY(document.move(lineOf(document, "a"), 2, 0, day));
+        QCOMPARE(document.bytes(), QByteArray("## Now\n## Done\n- [x] a \xe2\x9c\x93""2026-12-13\n- [x] z\n"));
+        QVERIFY(document.move(lineOf(document, "a"), 1, -1, day));
+        QCOMPARE(document.bytes(), QByteArray("## Now\n- [ ] a\n## Done\n- [x] z\n"));
+    }
+    void clearingDoneTakesTheSection() {
+        Document document("## Now\n- [ ] a\n\n## Done\n- [x] b\n  note\n");
+        QCOMPARE(document.takeDone(), QByteArray("## Done\n- [x] b\n  note\n"));
+        QCOMPARE(document.bytes(), QByteArray("## Now\n- [ ] a\n"));
+        QCOMPARE(document.takeDone(), QByteArray());
+    }
+    void mergingKeepsGroups() {
+        Document into("## Now\n- [ ] a\n\n## Done\n- [x] d\n");
+        into.merge(Document("## Now\n- [ ] b\n## Someday\n- [ ] c\n## Done\n- [x] e\n"));
+        QCOMPARE(titles(into, "Now"), QStringList({"a", "b"}));
+        QCOMPARE(titles(into, "Someday"), QStringList({"c"}));
+        QCOMPARE(titles(into, "Done"), QStringList({"d", "e"}));
+        QCOMPARE(into.groups().last().name, QString("Done"));
+    }
+    void remotesNormalize_data() {
+        QTest::addColumn<QString>("url"); QTest::addColumn<QString>("expected");
+        QTest::newRow("scp") << "git@github.com:you/x.git" << "github.com/you/x";
+        QTest::newRow("https") << "https://GitHub.com/you/x" << "github.com/you/x";
+        QTest::newRow("ssh port") << "ssh://git@host.example:2222/a/b.git/" << "host.example/a/b";
+        QTest::newRow("token") << "https://user:secret@github.com/you/x.git" << "github.com/you/x";
+        QTest::newRow("local path") << "/srv/git/x.git" << "";
+        QTest::newRow("file url") << "file:///srv/git/x.git" << "";
+        QTest::newRow("windows path") << "C:\\git\\x" << "";
+        QTest::newRow("relative") << "../x" << "";
+    }
+    void remotesNormalize() {
+        QFETCH(QString, url); QFETCH(QString, expected);
+        QCOMPARE(pet::todo::normalizeRemote(url), expected);
+    }
+    void repositoriesAndWorktreesAreRead() {
+        QTemporaryDir temp;
+        const auto root = QFileInfo(temp.path()).canonicalFilePath();
+        repository(root + "/main", "git@github.com:you/x.git");
+        QDir().mkpath(root + "/main/src/deep");
+        const auto inside = pet::todo::inspect(root + "/main/src/deep");
+        QCOMPARE(inside.root, root + "/main");
+        QCOMPARE(inside.main, root + "/main");
+        QCOMPARE(inside.remote, QString("github.com/you/x"));
+        writeFile(root + "/main/.git/worktrees/fix/commondir", "../..\n");
+        writeFile(root + "/fix/.git", ("gitdir: " + root + "/main/.git/worktrees/fix\n").toUtf8());
+        const auto worktree = pet::todo::inspect(root + "/fix");
+        QCOMPARE(worktree.root, root + "/fix");
+        QCOMPARE(worktree.main, root + "/main");
+        QCOMPARE(worktree.remote, QString("github.com/you/x"));
+        QDir().mkpath(root + "/plain");
+        const auto plain = pet::todo::inspect(root + "/plain");
+        QVERIFY(plain.remote.isEmpty());
+        QCOMPARE(plain.home(), root + "/plain");
+        QVERIFY(pet::todo::inspect("relative/path").folder.isEmpty());
+        QVERIFY(pet::todo::inspect("").folder.isEmpty());
+    }
+    void matchingOrder() {
+        QTemporaryDir temp;
+        const auto root = QFileInfo(temp.path()).canonicalFilePath();
+        repository(root + "/mono", "https://github.com/you/mono");
+        QDir().mkpath(root + "/mono/packages/api/src");
+        repository(root + "/local", "");
+        QDir().mkpath(root + "/local/sub");
+        pet::todo::Index index;
+        index.lists = {{"by-remote", "r", "github.com/you/mono", {}},
+                       {"package", "p", {}, {root + "/mono/packages/api"}},
+                       {"parent", "q", {}, {root + "/mono/packages"}},
+                       {"local", "l", {}, {root + "/local"}}};
+        const auto match = [&](const QString &folder) { return pet::todo::match(index, pet::todo::inspect(folder)); };
+        QCOMPARE(match(root + "/mono/packages/api/src"), QString("package")); // The deepest linked folder.
+        QCOMPARE(match(root + "/mono/packages"), QString("parent"));
+        QCOMPARE(match(root + "/mono"), QString("by-remote"));
+        QCOMPARE(match(root + "/local/sub"), QString("local"));
+        QCOMPARE(match(root), QString());
+        // The home folder matches only itself, so a stray link to it does not claim every project.
+        index.lists = {{"home", "h", {}, {QDir::homePath()}}};
+        QCOMPARE(match(QDir::homePath() + "/no-such-project"), QString());
+        QCOMPARE(match(QDir::homePath()), QString("home"));
+    }
+    void storeMakesAndListsLists() {
+        QTemporaryDir temp;
+        const auto root = QFileInfo(temp.path()).canonicalFilePath();
+        Store store(root + "/todo");
+        repository(root + "/work/api", "https://github.com/work/api");
+        repository(root + "/oss/api", "https://github.com/oss/api");
+        const auto first = store.create("api", pet::todo::inspect(root + "/work/api"));
+        const auto second = store.create("api", pet::todo::inspect(root + "/oss/api"));
+        QCOMPARE(first, QString("api"));
+        QCOMPARE(second, QString("api-2"));
+        QCOMPARE(store.match(root + "/work/api"), first);
+        QCOMPARE(store.match(root + "/oss/api"), second);
+        QCOMPARE(store.create("inbox"), QString("inbox-2"));
+        QCOMPARE(store.create("../up/con"), QString("-up-con"));
+        QVERIFY(!Store::validSlug("con"));
+        QVERIFY(!Store::validSlug("../x"));
+        QCOMPARE(store.create("  "), QString());
+        QCOMPARE(readFile(store.path(first)), QByteArray("## Now\n\n## Next\n"));
+        writeFile(store.path("by-hand"), "- [ ] a\n");
+        QCOMPARE(store.find("BY-HAND"), QString("by-hand"));
+        QVERIFY(store.rename("by-hand", "My list"));
+        QCOMPARE(store.name("by-hand"), QString("My list"));
+        QCOMPARE(store.find("my list"), QString("by-hand"));
+        // A folder has one answer: linking it elsewhere takes it away.
+        QVERIFY(store.link("by-hand", root + "/work/api"));
+        QCOMPARE(store.match(root + "/work/api"), QString("by-hand"));
+        QVERIFY(store.ignore(root + "/plain"));
+        QVERIFY(pet::todo::ignored(store.index(), pet::todo::inspect(root + "/plain")));
+    }
+    void aNewerProjectsFileIsLeftAlone() {
+        QTemporaryDir temp;
+        Store store(temp.path());
+        const QByteArray newer = "{\"schema_version\": 2, \"lists\": []}";
+        writeFile(store.indexPath(), newer);
+        QCOMPARE(store.create("a"), QString());
+        QVERIFY(!store.error().isEmpty());
+        QCOMPARE(readFile(store.indexPath()), newer);
+    }
+    void changesAreUndoneOnlyWhileNothingElseChanged() {
+        QTemporaryDir temp;
+        Store store(temp.path());
+        pet::todo::Undo undo;
+        QVERIFY(store.edit(Store::inbox, [](Document &d) { return d.add("a"); }, &undo));
+        QVERIFY(store.undo(undo));
+        QVERIFY(!QFile::exists(store.path(Store::inbox)));
+        QVERIFY(store.edit(Store::inbox, [](Document &d) { return d.add("a"); }, &undo));
+        writeFile(store.path(Store::inbox), "- [ ] theirs\n");
+        QVERIFY(!store.undo(undo));
+        QCOMPARE(readFile(store.path(Store::inbox)), QByteArray("- [ ] theirs\n"));
+        const QByteArray stale = "- [ ] mine\n";
+        QVERIFY(!store.write(Store::inbox, "- [ ] overwritten\n", &stale));
+        QVERIFY(store.error().isEmpty());
+        QCOMPARE(readFile(store.path(Store::inbox)), QByteArray("- [ ] theirs\n"));
+    }
+    void clearedAndRemovedTasksGoToTheArchive() {
+        QTemporaryDir temp;
+        Store store(temp.path());
+        const auto slug = store.create("p");
+        writeFile(store.path(slug), "## Now\n- [ ] a\n## Done\n- [x] b\n");
+        pet::todo::Undo undo;
+        QVERIFY(store.clearDone(slug, &undo));
+        QCOMPARE(readFile(temp.path() + "/archive/p.md"), QByteArray("## Done\n- [x] b\n"));
+        QVERIFY(store.undo(undo));
+        QVERIFY(!QFile::exists(temp.path() + "/archive/p.md"));
+        const auto before = readFile(store.path(slug));
+        QVERIFY(store.remove(slug, &undo));
+        QVERIFY(store.index().lists.isEmpty());
+        QCOMPARE(readFile(temp.path() + "/archive/p.md"), before);
+        QVERIFY(store.undo(undo));
+        QCOMPARE(readFile(store.path(slug)), before);
+        QCOMPARE(store.index().lists.size(), 1);
+    }
+    void mergingMovesTasksAndFolders() {
+        QTemporaryDir temp;
+        const auto root = QFileInfo(temp.path()).canonicalFilePath();
+        repository(root + "/a", "https://github.com/you/a");
+        Store store(root + "/todo");
+        const auto from = store.create("from", pet::todo::inspect(root + "/a"));
+        const auto into = store.create("into");
+        QVERIFY(store.edit(from, [](Document &d) { return d.add("moved"); }));
+        QVERIFY(store.merge(from, into));
+        QVERIFY(!QFile::exists(store.path(from)));
+        QCOMPARE(titles(store.load(into), "Now"), QStringList({"moved"}));
+        QCOMPARE(store.match(root + "/a"), into);
+        QCOMPARE(store.index().lists.size(), 1);
+    }
+    void thousandsOfTasksLoadQuickly() {
+        QByteArray data = "## Now\n";
+        for (int i = 0; i < 5000; ++i) data += "- [ ] task " + QByteArray::number(i) + "\n  with a note\n";
+        QElapsedTimer timer; timer.start();
+        const Document document(data);
+        const auto elapsed = timer.elapsed();
+        QCOMPARE(document.openCount(), 5000);
+        qInfo("5000 tasks parsed in %lld ms", static_cast<long long>(elapsed));
+        QVERIFY(elapsed < 2000);
+    }
+#if defined(PET_TEST_NATIVE) && defined(Q_OS_LINUX)
+    void theCommandWritesTheFilesAndTellsThePet() {
+        QTemporaryDir temp;
+        const auto root = QFileInfo(temp.path()).canonicalFilePath();
+        // Its own data and runtime folders: neither the user's lists nor a running pet are touched.
+        qputenv("XDG_DATA_HOME", (root + "/data").toUtf8());
+        qputenv("XDG_RUNTIME_DIR", root.toUtf8());
+        QDir().mkpath(root + "/project");
+        pet::Receiver receiver;
+        QStringList commands;
+        receiver.todo = [&](const QString &command) { commands << command; };
+        QString error;
+        QVERIFY2(receiver.start(error), qPrintable(error));
+        QString output;
+        const auto run = [&](QStringList arguments) {
+            QProcess process;
+            process.setWorkingDirectory(root + "/project");
+            process.start(APP_PATH, QStringList{"todo"} + arguments);
+            if (!process.waitForFinished(10000)) return -1;
+            output = QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
+            return process.exitCode();
+        };
+        const auto folder = root + "/data/agent-pet/todo";
+        QCOMPARE(run({"add", "Write", "the notes"}), 0);
+        QCOMPARE(readFile(folder + "/inbox.md"), QByteArray("## Now\n- [ ] Write the notes\n\n## Next\n"));
+        QTRY_COMPARE(commands, QStringList({"reload"}));
+        Store store(folder);
+        const auto list = store.create("Project", pet::todo::inspect(root + "/project"));
+        QCOMPARE(run({"add", "Review PR"}), 0); // Matched from the current folder.
+        QCOMPARE(run({"add", "Review docs"}), 0);
+        QCOMPARE(titles(store.load(list), "Now"), QStringList({"Review PR", "Review docs"}));
+        QCOMPARE(run({"list"}), 0);
+        QVERIFY2(output.contains("2. Review docs"), qPrintable(output));
+        QCOMPARE(run({"done", "review"}), 1); // Two tasks match.
+        QCOMPARE(run({"done", "2"}), 0);
+        QCOMPARE(run({"done", "Review PR"}), 0);
+        QCOMPARE(store.load(list).openCount(), 0);
+        QCOMPARE(run({"done", "nothing"}), 1);
+        QCOMPARE(run({"add", "--list", "inbox", "--", "--flags"}), 0);
+        QCOMPARE(run({"list", "--all", "--json"}), 0);
+        QVERIFY2(output.contains("\"--flags\""), qPrintable(output));
+        QCOMPARE(run({"add", "--list", "nope", "x"}), 1);
+        QCOMPARE(run({"add"}), 1);
+        QCOMPARE(run({"open"}), 0);
+        QTRY_VERIFY(commands.contains("open"));
+        QCOMPARE(commands.count("open"), 1);
+    }
+#endif
+};
+QTEST_GUILESS_MAIN(TodoTests)
+#include "todo_tests.moc"

@@ -7,6 +7,7 @@
 #include "platform/headless.h"
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QUuid>
 #include <cstdio>
 
@@ -15,6 +16,8 @@ Receiver::Receiver(QObject *parent) : Receiver(platform::createEventTransport(),
 Receiver::Receiver(std::unique_ptr<platform::EventTransport> transport, QObject *parent)
     : QObject(parent), transport_(std::move(transport)) {
     transport_->received = [this](const QByteArray &data) {
+        const auto command = QJsonDocument::fromJson(data).object().value("todo").toString();
+        if (command == "open" || command == "reload") { if (todo) todo(command); return; }
         Event event; QString error;
         if (Event::parse(data, event, error) && received) received(event);
     };

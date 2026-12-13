@@ -57,6 +57,12 @@ public:
     std::function<bool(const QString &)> conversationQuestion;
     // Whether the screen is locked; while it is, nothing counts as activity and no reminder shows. Unset: never.
     std::function<bool()> locked;
+    // Each accepted agent event that says which folder it runs in, so the todo list can follow the project.
+    std::function<void(const Event &)> projectSeen;
+    // A `agent-pet todo open|reload` message.
+    std::function<void(const QString &)> todoCommand;
+    // Tasks were ticked: the pet's `todo-done` moment with the remark, unless a session needs the user.
+    void todoDone(const QString &remark);
     static QString bedtimeNote(); // Shown once a night when a turn finishes late.
     void remark(const QString &text) { say(text); } // A note in the pet's voice, such as what a restart applied.
     // The reminder whose note is showing, until it is answered or another note replaces it.

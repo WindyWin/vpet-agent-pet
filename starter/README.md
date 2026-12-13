@@ -127,6 +127,36 @@ Settings → General → Startup (or `agent-pet autostart enable [--when-idle ke
 lets a connected agent's session start launch the pet, and chooses whether it
 stays, hides or quits once no sessions remain; see [install guide](docs/install.md#autostart).
 
+## Todo lists
+
+The pet keeps a todo list for each project you work on with an agent. The chip at its feet shows the open
+tasks of the current list; click it to open the panel (also **Todo** in the pet's and tray menus, or
+`agent-pet todo open`, which you can bind to a desktop shortcut). The panel closes on a click elsewhere unless
+you pin it. **Settings → Pet → Show todo counter** hides the chip.
+
+- **Projects.** The first time you open the panel after a session starts somewhere new, it asks whether to make
+  a list for that folder or add it to one you have. Folders with the same `origin` remote, and Git worktrees,
+  share a list. **⋯ → Linked folders…** adds or removes folders; a folder inside a repository can have its own
+  list.
+- **Checklist.** Type in the box and press Enter to add. Ticking moves a task to Done, and the pet celebrates.
+  Click a title to edit it, drag to reorder or move between groups. Space ticks, F2 edits, Delete deletes,
+  Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc closes.
+- **Markdown.** The same list as text (Ctrl+Tab), saved as you type. Each list is a plain file in the todo
+  folder (`~/.local/share/agent-pet/todo/` on Linux, **⋯ → Open folder**): GitHub task lists under `##` headings,
+  with anything else in the file left as it is. Edit, sync or commit the files elsewhere; the panel reloads them
+  and never overwrites a change made outside without asking.
+
+From a shell, or from an agent's own shell tool:
+
+```bash
+agent-pet todo add "Update the changelog"     # the current folder's list, else the inbox
+agent-pet todo add --list api "Deploy"
+agent-pet todo list [--list NAME | --all] [--json]
+agent-pet todo done 2                         # or part of the title
+```
+
+Task text stays on your machine: it is never part of hooks, events, logs or the daily recap.
+
 ## Daily clock-in reminder
 
 In **Settings → Alerts and reminders → Clock-in**, turn on **Remind me to clock
