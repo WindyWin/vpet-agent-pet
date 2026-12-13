@@ -63,12 +63,16 @@ void Document::parse() {
         Task task;
         task.line = i;
         task.done = m.captured(2) != " ";
-        task.title = m.captured(3);
+        task.text = m.captured(3);
         if (task.done)
-            if (const auto date = ticked.match(task.title); date.hasMatch()) {
+            if (const auto date = ticked.match(task.text); date.hasMatch()) {
                 task.doneOn = QDate::fromString(date.captured(1), Qt::ISODate);
-                if (task.doneOn.isValid()) task.title.truncate(date.capturedStart());
+                if (task.doneOn.isValid()) task.text.truncate(date.capturedStart());
             }
+        const auto parts = tokens(task.text);
+        task.title = parts.title;
+        task.important = parts.important;
+        task.due = parts.due;
         // Indented lines under a task are its note; blank ones count only when more of the note follows.
         int end = i + 1;
         for (int j = end; j < lines_.size(); ++j) {
@@ -128,26 +132,40 @@ QVector<Document::Line> Document::take(int line, int lines) {
     lines_.remove(line, lines);
     return block;
 }
-void Document::mark(QByteArray &line, const QString &title, bool done, QDate doneOn) const {
-    QString made = QString(line.startsWith('*') ? "*" : "-") + (done ? " [x] " : " [ ] ") + title;
+void Document::mark(QByteArray &line, const QString &text, bool done, QDate doneOn) const {
+    QString made = QString(line.startsWith('*') ? "*" : "-") + (done ? " [x] " : " [ ] ") + text;
     if (done && doneOn.isValid()) made += QString(" ") + tick + doneOn.toString(Qt::ISODate);
     line = made.toUtf8();
 }
-bool Document::add(const QString &title) {
-    const auto name = clean(title);
+bool Document::add(const QString &text) {
+    const auto name = canonical(clean(text));
     if (name.isEmpty()) return false;
     addBlock(firstGroup(), {made(("- [ ] " + name).toUtf8())});
     return true;
 }
-bool Document::rename(int line, const QString &title) {
+bool Document::rename(int line, const QString &text) {
     int group, index;
-    const auto name = clean(title);
+    const auto name = canonical(clean(text));
     if (name.isEmpty() || !find(line, group, index)) return false;
     const auto task = groups_[group].tasks[index];
-    if (task.title == name) return false;
+    if (canonical(task.text) == name) return false;
     mark(lines_[line].text, name, task.done, task.doneOn);
     settle();
     return true;
+}
+bool Document::expand(const QDateTime &now, const std::function<bool(int)> &which) {
+    bool changed = false;
+    for (const auto &group : std::as_const(groups_))
+        for (const auto &task : group.tasks) {
+            if (task.done || !which(task.line)) continue;
+            const auto expanded = expandShorthands(task.text, now);
+            if (expanded == task.text) continue;
+            auto &line = lines_[task.line].text;
+            line.replace(line.lastIndexOf(task.text.toUtf8()), task.text.toUtf8().size(), expanded.toUtf8());
+            changed = true;
+        }
+    if (changed) settle();
+    return changed;
 }
 int Document::groupNamed(const QString &name) {
     for (int i = name.isEmpty() ? 0 : 1; i < groups_.size(); ++i)
@@ -173,7 +191,7 @@ bool Document::setDone(int line, bool done, QDate today) {
     const auto task = groups_[group].tasks[index];
     if (task.done == done) return false;
     const bool wasInDone = groups_[group].done;
-    mark(lines_[line].text, task.title, done, done ? today : QDate());
+    mark(lines_[line].text, task.text, done, done ? today : QDate());
     if (done ? wasInDone : !wasInDone) { settle(); return true; } // Already where it belongs.
     const auto block = take(line, task.lines);
     settle();
@@ -197,7 +215,7 @@ bool Document::move(int line, int group, int before, QDate today) {
     const bool onItself = from == group && (at == line || at == line + task.lines);
     if (onItself) return false;
     const bool beforeHeading = target.heading < 0 && target.tasks.isEmpty() && groups_.size() > 1;
-    if (done != task.done) mark(lines_[line].text, task.title, done, done ? today : QDate());
+    if (done != task.done) mark(lines_[line].text, task.text, done, done ? today : QDate());
     const auto block = take(line, task.lines);
     if (at > line) at -= task.lines;
     insert(at, block);

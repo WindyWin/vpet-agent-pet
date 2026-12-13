@@ -1,6 +1,6 @@
 # 0066. Todo lists in Markdown, one per project
 
-- Status: Accepted; phase 1 built
+- Status: Accepted; phases 1 and 2 built
 - Date: 2026-12-13
 
 ## Context
@@ -64,3 +64,25 @@ Each phase appends its dated evidence here.
 
 The counter chip is painted inside the pet's own window rather than a second one, so it follows the pet, walks
 and hides with it without extra surface handling; click-through makes it unclickable like the rest of the pet.
+
+2026-12-13, phase 2, Linux (Arch, Qt 6.12.1):
+
+- `ctest`: all 37 suites pass. `todo` adds word-boundary cases for `!` and `@`, the shorthand table with a fixed
+  clock (English and Vietnamese, month and year ends, a leap day, a clock change), the schedule (ringing, snooze
+  across a restart, a gap, pruning, the morning counts) and dates through the CLI. `todo-ui` adds sorting and
+  labels, the amber chip, shorthand entry in the add box, inline editor and Markdown view, and the reminder through
+  the monitor (Done, Snooze, a click on the words, a waiting session, the setting, the morning line alone and with
+  the clock-in question).
+- Offscreen renders of the rows, the chip and the reminder bubble were looked at. Not yet tried on a desktop.
+
+Decisions made while building it:
+
+- A reminder comes back like the water one: ignored for a minute it asks again after 10 minutes, three times in
+  all, then stays overdue in the list.
+- Only **Done** ticks the task. A click on the words opens the list, since a stray click must not finish work.
+- **Tomorrow** snoozes to the task's own time the next day; 06:00 would mostly pass with the computer off.
+- Times pass the schedule only while it watches: a check more than a minute after the last one rings nothing
+  that fell due between them.
+- The Markdown view converts shorthands only on lines typed there, and leaves the cursor's line until the cursor
+  leaves it, so `@1h` is not converted before `30m` follows.
+- One setting turns off both the reminders and the morning line.

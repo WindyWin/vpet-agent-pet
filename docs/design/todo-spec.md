@@ -1,6 +1,6 @@
 # Todo lists: spec
 
-- Status: phase 1 built (2026-12-13); phases 2 and 3 not built.
+- Status: phases 1 and 2 built (2026-12-13); phase 3 not built.
 - UI concept: [`todo-panel-mockup-v4.png`](todo-panel-mockup-v4.png).
 - Decisions: [ADR 0066](../../starter/docs/adr/0066-todo-lists.md). When a phase ships, its evidence is
   appended there, and the user guide goes into `starter/README.md`.

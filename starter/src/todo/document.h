@@ -1,8 +1,10 @@
 #pragma once
+#include "due.h"
 #include <QByteArray>
 #include <QDate>
 #include <QString>
 #include <QVector>
+#include <functional>
 
 // A todo list as a Markdown file (docs/adr/0066-todo-lists.md). The file is the only stored copy of the tasks, so
 // the model keeps every line: an edit rewrites only the lines of the task it touches, and everything the parser
@@ -11,7 +13,10 @@ namespace pet::todo {
 struct Task {
     int line = 0;  // Index of the task's own line; how edits name a task.
     int lines = 1; // With the indented lines under it (its note), which move with it.
-    QString title;
+    QString title; // Without its tokens.
+    QString text;  // With them, as the line has it.
+    bool important = false;
+    Due due;
     bool done = false;
     QDate doneOn;
 };
@@ -29,9 +34,13 @@ public:
     // The unnamed group first (it may be empty), then one per `##` heading.
     const QVector<Group> &groups() const { return groups_; }
     int openCount() const;
-    // Adds an open task to the first group that is not Done. False for an empty title.
+    // Adds an open task to the first group that is not Done, its tokens at the end. False for an empty one.
     bool add(const QString &title);
-    bool rename(int line, const QString &title);
+    bool rename(int line, const QString &text);
+    // Makes the shorthands of the open tasks `which` picks into dates, where they stand. True when any changed.
+    bool expand(const QDateTime &now, const std::function<bool(int line)> &which);
+    QByteArray lineText(int line) const { return lines_.value(line).text; }
+    int lineCount() const { return int(lines_.size()); }
     // Ticking moves the task to the end of `## Done`, made on first use, and dates it; unticking moves it back
     // to the first group. A box ticked outside Done is only unticked where it is.
     bool setDone(int line, bool done, QDate today);
@@ -56,7 +65,7 @@ private:
     void insert(int at, const QVector<Line> &block);
     void addBlock(int group, const QVector<Line> &block);
     QVector<Line> take(int line, int lines);
-    void mark(QByteArray &line, const QString &title, bool done, QDate doneOn) const;
+    void mark(QByteArray &line, const QString &text, bool done, QDate doneOn) const;
     void settle(); // Line endings, then parse again.
     void parse();
     QVector<Line> lines_;

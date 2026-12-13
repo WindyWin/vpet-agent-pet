@@ -1,6 +1,7 @@
 #include "todo_panel.h"
 #include "desktop/overlay.h"
 #include "i18n/contexts.h"
+#include "i18n/language.h"
 #include <QApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -19,6 +20,7 @@
 #include <QStackedWidget>
 #include <QStringDecoder>
 #include <QStyledItemDelegate>
+#include <QTextBlock>
 #include <QTreeWidgetItemIterator>
 #include <QToolButton>
 #include <QUrl>
@@ -30,18 +32,48 @@ const QString TodoPanel::allLists = QStringLiteral("*");
 namespace {
 constexpr int box = 15, boxLeft = 4, textLeft = 26, rowPadding = 5, maxUndos = 20;
 const QColor ink("#453324"), muted("#7a6450"), accent("#8a4b12"), soft("#f3e3c3"), paper("#fff7e3");
+// The important mark is orange, not red: red is the session badge.
+const QColor important("#e8741a"), todayInk("#9a4a00"), todayFill("#ffe0bd"), lateInk("#b3261e"), lateFill("#ffdcd6"), laterFill("#ece6da");
+constexpr int chipGap = 6, markSize = 16;
+
+// "Today 15:00", "Yesterday", "Fri", "18 Dec", in the interface's language.
+QString dueLabel(const todo::Due &due, QDate today) {
+    if (!due.isValid()) return {};
+    const QLocale locale(i18n::installed() == i18n::Language::Vietnamese ? QLocale::Vietnamese : QLocale::English);
+    const auto days = today.daysTo(due.date);
+    const QString day = days == 0 ? ::Todo::tr("Today")
+        : days == -1 ? ::Todo::tr("Yesterday")
+        : days == 1 ? ::Todo::tr("Tomorrow")
+        : days > 1 && days < 7 ? locale.dayName(due.date.dayOfWeek(), QLocale::ShortFormat)
+        : locale.toString(due.date, due.date.year() == today.year() ? QStringLiteral("d MMM") : QStringLiteral("d MMM yyyy"));
+    return due.time.isValid() ? day + ' ' + due.time.toString("HH:mm") : day;
+}
 
 class Delegate : public QStyledItemDelegate {
 public:
     explicit Delegate(TodoTree *tree) : QStyledItemDelegate(tree), tree_(tree) {}
     static bool header(const QModelIndex &index) { return index.data(TodoTree::HeaderRole).toBool(); }
-    int textWidth(const QModelIndex &index) const {
+    static QFont chipFont(const QFont &base) {
+        auto font = base;
+        if (font.pointSizeF() > 0) font.setPointSizeF(font.pointSizeF() * 0.88);
+        font.setBold(true);
+        return font;
+    }
+    // The room the "!" and the due label take at the end of a row.
+    static int chipsWidth(const QFont &base, const QModelIndex &index) {
+        int width = 0;
+        if (index.data(TodoTree::ImportantRole).toBool()) width += markSize + chipGap;
+        const auto due = index.data(TodoTree::DueRole).toString();
+        if (!due.isEmpty()) width += QFontMetrics(chipFont(base)).horizontalAdvance(due) + 14 + chipGap;
+        return width;
+    }
+    int textWidth(const QFont &font, const QModelIndex &index) const {
         const int depth = index.parent().isValid() ? tree_->indentation() : 0;
-        return qMax(60, tree_->viewport()->width() - depth - textLeft - 4);
+        return qMax(60, tree_->viewport()->width() - depth - textLeft - 4 - chipsWidth(font, index));
     }
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         if (header(index)) return {100, option.fontMetrics.height() + 2 * rowPadding};
-        const auto text = option.fontMetrics.boundingRect(QRect(0, 0, textWidth(index), 10000), Qt::TextWordWrap,
+        const auto text = option.fontMetrics.boundingRect(QRect(0, 0, textWidth(option.font, index), 10000), Qt::TextWordWrap,
                                                           index.data(Qt::DisplayRole).toString());
         return {100, qMax(box, text.height()) + 2 * rowPadding};
     }
@@ -77,7 +109,29 @@ public:
                                                 {check.right() - 3, check.top() + 4}});
             }
             painter->setFont(font); painter->setPen(done ? muted : ink);
-            painter->drawText(row.adjusted(textLeft, rowPadding, -4, 0), Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, text);
+            painter->drawText(row.adjusted(textLeft, rowPadding, -4 - chipsWidth(option.font, index), 0),
+                              Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, text);
+            int right = row.right() - 4;
+            const int top = row.top() + rowPadding;
+            if (const auto due = index.data(TodoTree::DueRole).toString(); !due.isEmpty()) {
+                const auto urgency = index.data(TodoTree::UrgencyRole).toInt();
+                painter->setFont(chipFont(option.font));
+                const int width = painter->fontMetrics().horizontalAdvance(due) + 14;
+                const QRectF chip(right - width, top - 1, width, markSize + 3);
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(urgency == TodoTree::Overdue ? lateFill : urgency == TodoTree::Today ? todayFill : laterFill);
+                painter->drawRoundedRect(chip, 6, 6);
+                painter->setPen(urgency == TodoTree::Overdue ? lateInk : urgency == TodoTree::Today ? todayInk : muted);
+                painter->drawText(chip, Qt::AlignCenter, due);
+                right -= width + chipGap;
+            }
+            if (index.data(TodoTree::ImportantRole).toBool()) {
+                const QRectF mark(right - markSize, top, markSize, markSize);
+                painter->setPen(Qt::NoPen); painter->setBrush(important);
+                painter->drawEllipse(mark);
+                painter->setFont(chipFont(option.font)); painter->setPen(Qt::white);
+                painter->drawText(mark, Qt::AlignCenter, QStringLiteral("!"));
+            }
         }
         painter->restore();
     }
@@ -90,7 +144,7 @@ public:
         if (header(index)) { item->setExpanded(!item->isExpanded()); return true; }
         const int x = mouse->position().toPoint().x() - option.rect.left();
         if (x < textLeft) { emit tree_->toggled(item); return true; }
-        const auto words = option.fontMetrics.boundingRect(QRect(0, 0, textWidth(index), 10000), Qt::TextWordWrap,
+        const auto words = option.fontMetrics.boundingRect(QRect(0, 0, textWidth(option.font, index), 10000), Qt::TextWordWrap,
                                                            index.data(Qt::DisplayRole).toString());
         if (x <= textLeft + words.width() + 4) { tree_->edit(item); return true; }
         return false;
@@ -104,7 +158,7 @@ public:
         editor->setGeometry(option.rect.adjusted(textLeft - 4, 1, 0, -1));
     }
     void setEditorData(QWidget *editor, const QModelIndex &index) const override {
-        static_cast<QLineEdit *>(editor)->setText(index.data(TodoTree::TitleRole).toString());
+        static_cast<QLineEdit *>(editor)->setText(index.data(TodoTree::TextRole).toString());
     }
     void setModelData(QWidget *editor, QAbstractItemModel *, const QModelIndex &index) const override {
         emit tree_->renamed(tree_->itemFromIndex(index), static_cast<QLineEdit *>(editor)->text());
@@ -212,7 +266,7 @@ void TodoTree::closeEditor(QWidget *editor, QAbstractItemDelegate::EndEditHint h
 }
 
 TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), store_(store) {
-    today = [] { return QDate::currentDate(); };
+    now = [] { return QDateTime::currentDateTime(); };
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_MacAlwaysShowToolWindow);
@@ -296,13 +350,19 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
     action_->hide(); otherAction_->hide();
 
     saveTimer_.setSingleShot(true); saveTimer_.setInterval(600);
-    connect(&saveTimer_, &QTimer::timeout, this, [this] { flush(); });
+    connect(&saveTimer_, &QTimer::timeout, this, [this] { flush(false); });
     statusTimer_.setSingleShot(true); statusTimer_.setInterval(8000);
     connect(&statusTimer_, &QTimer::timeout, this, [this] { setStatus(markdown_ ? tr("%1 · saved").arg(list_ + ".md") : QString()); });
     connect(editor_, &QPlainTextEdit::textChanged, this, [this] {
         if (loading_) return;
         dirty_ = true;
         if (!conflicted_) { setStatus(QString()); saveTimer_.start(); }
+    });
+    // A shorthand left on the line being typed is converted once the cursor leaves it.
+    connect(editor_, &QPlainTextEdit::cursorPositionChanged, this, [this] {
+        if (loading_ || !unexpanded_ || conflicted_) return;
+        const auto line = editor_->textCursor().block().text();
+        if (todo::expandShorthands(line, now()) == line) { dirty_ = true; saveTimer_.start(); }
     });
     connect(checklistTab_, &QPushButton::clicked, this, [this] { setMarkdown(false); });
     connect(markdownTab_, &QPushButton::clicked, this, [this] { setMarkdown(true); });
@@ -392,8 +452,8 @@ void TodoPanel::retranslate() {
     setWindowTitle(::Todo::tr("Todo"));
     setAccessibleName(::Todo::tr("Todo"));
     checklistTab_->setText(tr("Checklist")); markdownTab_->setText("Markdown");
-    add_->setPlaceholderText(tr("Add a task…"));
-    add_->setAccessibleName(tr("Add a task…"));
+    add_->setPlaceholderText(tr("Add a task… (@2d, !)"));
+    add_->setAccessibleName(tr("Add a task… (@2d, !)"));
     editor_->setAccessibleName("Markdown");
     tree_->setAccessibleName(tr("Tasks"));
     pin_->setToolTip(tr("Keep open")); pin_->setAccessibleName(tr("Keep open"));
@@ -555,6 +615,8 @@ void TodoPanel::rebuild() {
         read(todo::Store::inbox);
     } else read(list_);
     all += tr("Done").toUtf8(); // The headings' words are part of what is shown.
+    const auto time = now();
+    all += QByteArray::number(time.toSecsSinceEpoch() / 60); // So are the due labels, which follow the clock.
     if (all == shown_) return; // Keep the selection and the scroll position.
     shown_ = all;
 
@@ -588,16 +650,36 @@ void TodoPanel::rebuild() {
             QTreeWidgetItem *parent = listItem;
             if (!every && group.heading >= 0)
                 parent = header(slug, group.name, group.done ? tr("Done") : group.name, group.done, int(group.tasks.size()));
+            // Within a group: overdue, then due today, then important, then as the file has them. The file is not
+            // reordered, and Done stays in the order things were finished.
+            const auto rank = [&](const todo::Task &task) {
+                if (task.done) return 3;
+                if (task.due.overdue(time)) return 0;
+                if (task.due.isValid() && task.due.date == time.date()) return 1;
+                return task.important ? 2 : 3;
+            };
+            QVector<std::pair<todo::Task, int>> rows; // With its place among the tasks of the same title.
             QHash<QString, int> seen;
-            for (const auto &task : group.tasks) {
-                const int nth = seen[(task.done ? "x" : " ") + task.title]++;
+            for (const auto &task : group.tasks) rows.append({task, seen[(task.done ? "x" : " ") + task.title]++});
+            if (!group.done)
+                std::stable_sort(rows.begin(), rows.end(), [&](const auto &a, const auto &b) { return rank(a.first) < rank(b.first); });
+            for (const auto &[task, nth] : std::as_const(rows)) {
                 if (every && task.done) continue;
                 auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree_);
                 item->setText(0, task.title);
                 item->setData(0, TodoTree::SlugRole, slug); item->setData(0, TodoTree::GroupRole, group.name);
                 item->setData(0, TodoTree::TitleRole, task.title); item->setData(0, TodoTree::DoneRole, task.done);
                 item->setData(0, TodoTree::NthRole, nth);
-                item->setData(0, Qt::AccessibleTextRole, task.done ? tr("Done: %1").arg(task.title) : task.title);
+                item->setData(0, TodoTree::TextRole, task.text);
+                const auto label = task.done ? QString() : dueLabel(task.due, time.date());
+                item->setData(0, TodoTree::ImportantRole, !task.done && task.important);
+                item->setData(0, TodoTree::DueRole, label);
+                item->setData(0, TodoTree::UrgencyRole, task.due.overdue(time) ? TodoTree::Overdue
+                              : task.due.date == time.date() ? TodoTree::Today : TodoTree::Later);
+                auto spoken = task.done ? tr("Done: %1").arg(task.title) : task.title;
+                if (!task.done && task.important) spoken += ", " + tr("important");
+                if (!label.isEmpty()) spoken += ", " + (task.due.overdue(time) ? tr("overdue: %1") : tr("due: %1")).arg(label);
+                item->setData(0, Qt::AccessibleTextRole, spoken);
                 item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | (every ? Qt::NoItemFlags : Qt::ItemIsDragEnabled));
                 // Only where it was: following a ticked task into Done would unfold it.
                 if (keepSelection && selected.slug == slug && selected.group == group.name && selected.title == task.title
@@ -629,7 +711,8 @@ void TodoPanel::add() {
     const auto title = add_->text().trimmed();
     if (title.isEmpty() || list_ == allLists) return;
     todo::Undo undo;
-    if (!store_.edit(list_, [&](todo::Document &document) { return document.add(title); }, &undo)) {
+    const auto text = todo::expandShorthands(title, now());
+    if (!store_.edit(list_, [&](todo::Document &document) { return document.add(text); }, &undo)) {
         report(tr("Could not add the task."));
         return;
     }
@@ -644,7 +727,7 @@ void TodoPanel::toggle(QTreeWidgetItem *item) {
     int left = 0;
     const bool changedFile = store_.edit(ref.slug, [&](todo::Document &document) {
         const int line = locate(document, ref);
-        if (line < 0 || !document.setDone(line, done, today())) return false;
+        if (line < 0 || !document.setDone(line, done, now().date())) return false;
         left = document.openCount();
         return true;
     }, &undo);
@@ -663,13 +746,16 @@ void TodoPanel::removeTask(QTreeWidgetItem *item) {
     remember(undo, tr("Task deleted"));
     refresh(); emit changed();
 }
-void TodoPanel::renameTask(QTreeWidgetItem *item, const QString &title) {
+void TodoPanel::renameTask(QTreeWidgetItem *item, const QString &text) {
     const auto ref = refOf(item);
-    if (title.trimmed().isEmpty() || title.trimmed() == ref.title) return;
+    const auto before = item->data(0, TodoTree::TextRole).toString();
+    if (text.trimmed().isEmpty() || text.trimmed() == before) return;
+    const auto entered = todo::expandShorthands(text, now());
+    if (todo::canonical(entered.trimmed()) == todo::canonical(before)) return;
     todo::Undo undo;
     if (!store_.edit(ref.slug, [&](todo::Document &document) {
             const int line = locate(document, ref);
-            return line >= 0 && document.rename(line, title);
+            return line >= 0 && document.rename(line, entered);
         }, &undo)) { report(tr("Could not change the task.")); return; }
     remember(undo, {});
     stale_ = true; // Rebuilt once the editor has closed.
@@ -696,7 +782,7 @@ void TodoPanel::moveTask(QTreeWidgetItem *item, QTreeWidgetItem *target, bool be
                     if (tasks[i].line == at) before = below ? i + 1 : i;
                 if (before >= tasks.size()) before = -1;
             }
-            return document.move(line, group, before, today());
+            return document.move(line, group, before, now().date());
         }, &undo)) return;
     remember(undo, {});
     refresh(); emit changed();
@@ -754,7 +840,7 @@ void TodoPanel::setMarkdown(bool markdown) {
     }
 }
 void TodoPanel::loadMarkdown() {
-    loaded_ = store_.read(list_);
+    loaded_ = typedSince_ = store_.read(list_);
     auto data = loaded_;
     bom_ = data.startsWith("\xef\xbb\xbf");
     if (bom_) data.remove(0, 3);
@@ -770,13 +856,38 @@ void TodoPanel::loadMarkdown() {
     moved.setPosition(qMin(cursor, editor_->document()->characterCount() - 1));
     editor_->setTextCursor(moved);
     loading_ = false;
-    dirty_ = conflicted_ = false;
+    dirty_ = conflicted_ = unexpanded_ = false;
     saveTimer_.stop();
 }
-bool TodoPanel::flush() {
+// Only lines the user wrote or changed: a shorthand that came with the file from elsewhere is left as it is.
+void TodoPanel::expandTyped(bool all) {
+    QSet<QByteArray> known;
+    const todo::Document before(typedSince_);
+    for (int i = 0; i < before.lineCount(); ++i) known.insert(before.lineText(i));
+    todo::Document typed(editor_->toPlainText().toUtf8());
+    const int cursor = all ? -1 : editor_->textCursor().blockNumber();
+    if (!typed.expand(now(), [&](int line) { return line != cursor && !known.contains(typed.lineText(line)); })) return;
+    // Change just those lines, so that the cursor and the editor's own undo stay.
+    loading_ = true;
+    for (int i = 0; i < typed.lineCount(); ++i) {
+        const auto block = editor_->document()->findBlockByNumber(i);
+        const auto line = QString::fromUtf8(typed.lineText(i));
+        if (!block.isValid() || block.text() == line) continue;
+        QTextCursor change(block);
+        change.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        change.insertText(line);
+    }
+    loading_ = false;
+}
+bool TodoPanel::flush(bool all) {
     saveTimer_.stop();
-    if (!dirty_) return true;
+    // Closing or switching views also converts what was left on the cursor's line.
+    if (unexpanded_ && !dirty_ && store_.read(list_) != loaded_) unexpanded_ = false; // Changed since: not ours to redo.
+    if (!dirty_ && !(all && unexpanded_)) return true;
     if (conflicted_) return false;
+    if (!editor_->isReadOnly()) expandTyped(all);
+    const auto typing = editor_->textCursor().block().text();
+    unexpanded_ = !all && todo::expandShorthands(typing, now()) != typing;
     auto text = editor_->toPlainText();
     if (crlf_) text.replace('\n', "\r\n");
     const auto data = (bom_ ? QByteArray("\xef\xbb\xbf") : QByteArray()) + text.toUtf8();
@@ -786,6 +897,7 @@ bool TodoPanel::flush() {
         return false;
     }
     loaded_ = data; dirty_ = false;
+    if (all) typedSince_ = data;
     undos_.clear();
     setStatus(tr("%1 · saved").arg(list_ + ".md"));
     emit changed();

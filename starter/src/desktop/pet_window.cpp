@@ -85,12 +85,12 @@ static void drawBadge(QPainter &painter, const QRect &badge, const QColor &color
 static behavior::Intent edgeIntent(const QString &state) {
     return {"touch", "edge", state, behavior::Policy::Ambient, behavior::Lifetime::Persistent};
 }
-// A checklist mark and the number of open tasks; the mark alone with nothing open.
-static void drawTodoChip(QPainter &painter, const QRect &chip, int open) {
+// A checklist mark and the number of open tasks; the mark alone with nothing open. Amber with one overdue.
+static void drawTodoChip(QPainter &painter, const QRect &chip, int open, bool overdue) {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     const qreal h = chip.height();
-    painter.setPen(QPen(QColor("#453324"), 1.4)); painter.setBrush(QColor("#fff7e3"));
+    painter.setPen(QPen(QColor("#453324"), 1.4)); painter.setBrush(QColor(overdue ? "#ffc94d" : "#fff7e3"));
     painter.drawRoundedRect(QRectF(chip).adjusted(1, 1, -1, -1), h / 3, h / 3);
     const QRectF icon(chip.left() + h * 0.28, chip.top() + h * 0.26, h * 0.6, h * 0.48);
     painter.setPen(QPen(QColor("#453324"), qMax(1.2, h / 14), Qt::SolidLine, Qt::RoundCap));
@@ -125,7 +125,7 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     activity_.setStyle(ActivityStyle(qBound(0, preferences.activity, 2)));
     mood_.setSetting(MoodSetting(qBound(0, preferences.mood, 2))); mood_.setTurns(preferences.turns);
     connect(&mood_, &Mood::counted, this, [this] { if (ready_) saveTimer_.start(); });
-    touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; todoCounter_ = preferences.todoCounter; recapEnabled_ = preferences.recap;
+    touchEnabled_ = preferences.touch; wanderEnabled_ = preferences.wander; todoCounter_ = preferences.todoCounter; todoReminders_ = preferences.todoReminders; recapEnabled_ = preferences.recap;
     clockInReminder_ = preferences.clockInReminder; clockInHandledOn_ = preferences.clockInHandledOn;
     clockInDays_ = preferences.clockInDays & Preferences::everyDay; clockInUrl_ = preferences.clockInUrl;
     openUrl = [](const QUrl &url) { return QDesktopServices::openUrl(url); };
@@ -360,12 +360,17 @@ void PetWindow::setLanguage(const QString &language) {
     writePreferences([this](Preferences &preferences) { preferences.language = language_; });
     i18n::install(i18n::fromName(language_));
 }
-void PetWindow::setTodoCount(int open) {
+void PetWindow::setTodoCount(int open, bool overdue) {
     open = qMax(-1, open);
     todoAction_->setVisible(open >= 0);
-    if (open == todoCount_) return;
-    todoCount_ = open;
+    if (open == todoCount_ && overdue == todoOverdue_) return;
+    todoCount_ = open; todoOverdue_ = overdue;
     update();
+}
+void PetWindow::setTodoReminders(bool enabled) {
+    if (enabled == todoReminders_) return;
+    todoReminders_ = enabled;
+    if (ready_) saveTimer_.start();
 }
 void PetWindow::setTodoCounterShown(bool shown) {
     if (shown == todoCounter_) return;
@@ -930,7 +935,7 @@ bool PetWindow::writePreferences(const std::function<void(Preferences &)> &chang
     preferences.onTop = windowFlags().testFlag(Qt::WindowStaysOnTopHint);
     preferences.muted = muted_; preferences.sound = sound_; preferences.bubbles = bubbles_;
     preferences.ambient = ambientLevel(); preferences.activity = activityStyle(); preferences.mood = moodLevel(); preferences.turns = mood_.turns();
-    preferences.touch = touchEnabled_; preferences.wander = wanderEnabled_; preferences.todoCounter = todoCounter_; preferences.easterEggs = easterEggsEnabled(); preferences.birthday = birthday();
+    preferences.touch = touchEnabled_; preferences.wander = wanderEnabled_; preferences.todoCounter = todoCounter_; preferences.todoReminders = todoReminders_; preferences.easterEggs = easterEggsEnabled(); preferences.birthday = birthday();
     preferences.bedtimeAnimations = bedtimeAnimations_;
     preferences.eyeMinutes = wellness_.eyeMinutes(); preferences.waterMinutes = wellness_.waterMinutes();
     preferences.movementMinutes = wellness_.movementMinutes();
@@ -965,7 +970,7 @@ void PetWindow::paintEvent(QPaintEvent *) {
         const QRect badge(width() * 3 / 4 - diameter / 2, height() / 8, diameter, diameter);
         drawBadge(painter, badge, attentionColor(unseenAttention_ > 0), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
     }
-    if (const auto chip = todoChip(); !chip.isEmpty()) drawTodoChip(painter, chip, todoCount_);
+    if (const auto chip = todoChip(); !chip.isEmpty()) drawTodoChip(painter, chip, todoCount_, todoOverdue_);
     if (snoozeShown_) {
         // A small "z" beside the attention badge, or in its place.
         const int diameter = qMax(14, width() / 10);
@@ -1568,6 +1573,11 @@ QWidget *PetWindow::reminderSettings(QWidget *parent) {
                            "You can also start one from the right-click menu. Click the countdown to end it early."));
     layout->addRow(tr("&Movement break"), movement);
     connect(movement, &QComboBox::currentIndexChanged, this, [this, movement] { setMovementMinutes(movement->currentData().toInt()); });
+    auto *tasks = new QCheckBox(tr("Remind me when tas&ks are due"), box);
+    tasks->setObjectName("todoReminders"); tasks->setChecked(todoReminders_);
+    tasks->setToolTip(tr("A task with a time in the todo list asks then, and the day's first activity says what is due today."));
+    layout->addRow(tasks);
+    connect(tasks, &QCheckBox::toggled, this, &PetWindow::setTodoReminders);
     return box;
 }
 QWidget *PetWindow::startupSettings(QWidget *parent) {

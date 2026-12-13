@@ -723,6 +723,11 @@ Nguồn: %6</translation>
         <translation>Khuya rồi đấy. Làm nốt rồi ngủ đi, nghe chưa?</translation>
     </message>
     <message>
+        <source>%1 is due.</source>
+        <extracomment>%1 = the task&apos;s title</extracomment>
+        <translation>Đến hạn việc “%1” rồi.</translation>
+    </message>
+    <message>
         <source>Have you clocked in today?</source>
         <translation>Bạn đã chấm công hôm nay chưa?</translation>
     </message>
@@ -872,6 +877,31 @@ Nguồn: %6</translation>
         <source>All done!</source>
         <translation>Xong hết rồi!</translation>
     </message>
+    <message>
+        <source>1 task due today.</source>
+        <translation>Hôm nay có 1 việc đến hạn.</translation>
+    </message>
+    <message>
+        <source>%1 tasks due today.</source>
+        <translation>Hôm nay có %1 việc đến hạn.</translation>
+    </message>
+    <message>
+        <source>1 task overdue.</source>
+        <translation>Có 1 việc quá hạn.</translation>
+    </message>
+    <message>
+        <source>%1 tasks overdue.</source>
+        <translation>Có %1 việc quá hạn.</translation>
+    </message>
+    <message>
+        <source>1 task due today, %1 overdue.</source>
+        <extracomment>%1 = the number due today, %2 = the number overdue</extracomment>
+        <translation>Hôm nay có 1 việc đến hạn, %1 việc quá hạn.</translation>
+    </message>
+    <message>
+        <source>%1 tasks due today, %2 overdue.</source>
+        <translation>Hôm nay có %1 việc đến hạn, %2 việc quá hạn.</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -909,6 +939,18 @@ Nguồn: %6</translation>
 </context>
 <context>
     <name>Todo</name>
+    <message>
+        <source>Today</source>
+        <translation>Hôm nay</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>Hôm qua</translation>
+    </message>
+    <message>
+        <source>Tomorrow</source>
+        <translation>Ngày mai</translation>
+    </message>
     <message>
         <source>Todo</source>
         <translation>Việc cần làm</translation>
@@ -1257,6 +1299,26 @@ Nguồn: %6</translation>
         <translation>Bỏ qua hôm nay</translation>
     </message>
     <message>
+        <source>Snooze</source>
+        <translation>Tạm hoãn</translation>
+    </message>
+    <message>
+        <source>15 min</source>
+        <translation>15 phút</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 giờ</translation>
+    </message>
+    <message>
+        <source>Tomorrow</source>
+        <translation>Ngày mai</translation>
+    </message>
+    <message>
+        <source>Remind me at this task&apos;s time tomorrow</source>
+        <translation>Nhắc lại vào giờ này của việc đó ngày mai</translation>
+    </message>
+    <message>
         <source>Remind me again in 10 minutes</source>
         <translation>Nhắc lại sau 10 phút</translation>
     </message>
@@ -1275,6 +1337,10 @@ Nguồn: %6</translation>
     <message>
         <source>Click to start the break</source>
         <translation>Nhấp để bắt đầu nghỉ</translation>
+    </message>
+    <message>
+        <source>Click to open the list</source>
+        <translation>Bấm để mở danh sách</translation>
     </message>
 </context>
 <context>
@@ -2080,6 +2146,14 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
     <message>
         <source>&amp;Restart now</source>
         <translation>&amp;Khởi động lại ngay</translation>
+    </message>
+    <message>
+        <source>Remind me when tas&amp;ks are due</source>
+        <translation>Nhắc khi việc đến hạ&amp;n</translation>
+    </message>
+    <message>
+        <source>A task with a time in the todo list asks then, and the day&apos;s first activity says what is due today.</source>
+        <translation>Việc có hẹn giờ trong danh sách sẽ nhắc đúng lúc đó, và hoạt động đầu tiên trong ngày sẽ báo hôm nay có gì đến hạn.</translation>
     </message>
     <message>
         <source>When no sessions remain</source>
@@ -2906,8 +2980,8 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
         <translation>Danh sách</translation>
     </message>
     <message>
-        <source>Add a task…</source>
-        <translation>Thêm việc…</translation>
+        <source>Add a task… (@2d, !)</source>
+        <translation>Thêm việc… (@2d, !)</translation>
     </message>
     <message>
         <source>Tasks</source>
@@ -2985,6 +3059,18 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
     <message>
         <source>Done: %1</source>
         <translation>Đã xong: %1</translation>
+    </message>
+    <message>
+        <source>important</source>
+        <translation>quan trọng</translation>
+    </message>
+    <message>
+        <source>overdue: %1</source>
+        <translation>quá hạn: %1</translation>
+    </message>
+    <message>
+        <source>due: %1</source>
+        <translation>hạn: %1</translation>
     </message>
     <message>
         <source>Could not add the task.</source>

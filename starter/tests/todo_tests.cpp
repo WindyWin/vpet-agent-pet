@@ -1,4 +1,6 @@
+#include "todo/schedule.h"
 #include "todo/store.h"
+#include <QTimeZone>
 #ifdef PET_TEST_NATIVE
 #include "ipc/local.h"
 #include <QProcess>
@@ -47,6 +49,140 @@ void repository(const QString &root, const QString &origin) {
 class TodoTests : public QObject {
     Q_OBJECT
 private slots:
+    void onlyWholeWordsAreTokens_data() {
+        QTest::addColumn<QString>("text"); QTest::addColumn<QString>("title");
+        QTest::addColumn<bool>("important"); QTest::addColumn<QString>("due");
+        QTest::newRow("both") << "Review PR ! @2026-12-13 15:00" << "Review PR" << true << "@2026-12-13 15:00";
+        QTest::newRow("anywhere") << "! @2026-12-18 Release  notes" << "Release  notes" << true << "@2026-12-18";
+        QTest::newRow("exclaim") << "Fix!" << "Fix!" << false << "";
+        QTest::newRow("handles") << "mail me@mail.com about @nam" << "mail me@mail.com about @nam" << false << "";
+        QTest::newRow("glued") << "see@2026-12-13 @2026-12-13." << "see@2026-12-13 @2026-12-13." << false << "";
+        QTest::newRow("no such day") << "x @2026-02-30" << "x @2026-02-30" << false << "";
+        QTest::newRow("no such time") << "x @2026-12-13 25:00" << "x 25:00" << false << "@2026-12-13";
+        QTest::newRow("last date wins") << "a @2026-01-01 b @2026-02-02" << "a @2026-01-01 b" << false << "@2026-02-02";
+        QTest::newRow("only tokens") << "! @2026-12-13" << "! @2026-12-13" << false << "";
+        QTest::newRow("short hour") << "x @2026-12-13 9:05" << "x" << false << "@2026-12-13 09:05";
+    }
+    void onlyWholeWordsAreTokens() {
+        QFETCH(QString, text); QFETCH(QString, title); QFETCH(bool, important); QFETCH(QString, due);
+        const auto parts = pet::todo::tokens(text);
+        QCOMPARE(parts.title, title);
+        QCOMPARE(parts.important, important);
+        QCOMPARE(parts.due.token(), due);
+    }
+    void shorthandsBecomeDates_data() {
+        QTest::addColumn<QString>("entered"); QTest::addColumn<QString>("written");
+        const auto row = [](const char *entered, const char *written) { QTest::newRow(entered) << QString(entered) << QString(written); };
+        // The clock: Sunday 2026-12-13, 14:30.
+        row("@30m", "@2026-12-13 15:00"); row("@2h", "@2026-12-13 16:30"); row("@1h30m", "@2026-12-13 16:00");
+        row("@45min", "@2026-12-13 15:15"); row("@1hour", "@2026-12-13 15:30"); row("@2hours", "@2026-12-13 16:30");
+        row("@1d", "@2026-12-14"); row("@2d", "@2026-12-15"); row("@1w", "@2026-12-20"); row("@2w", "@2026-12-27");
+        row("@today", "@2026-12-13"); row("@Tomorrow", "@2026-12-14"); row("@tmr", "@2026-12-14");
+        row("@mon", "@2026-12-14"); row("@fri", "@2026-12-18"); row("@sun", "@2026-12-20");
+        row("@15:00", "@2026-12-13 15:00"); row("@9am", "@2026-12-14 09:00"); row("@3pm", "@2026-12-13 15:00");
+        row("@12am", "@2026-12-14 00:00"); row("@fri 15:00", "@2026-12-18 15:00"); row("@2d 9:00", "@2026-12-15 09:00");
+        row("@tmr 9:30pm", "@2026-12-14 21:30"); row("@nay", "@2026-12-13"); row("@mai", "@2026-12-14");
+        row("@t2", "@2026-12-14"); row("@t7", "@2026-12-19"); row("@cn", "@2026-12-20"); row("@5p", "@2026-12-13 14:35");
+        row("@2g", "@2026-12-13 16:30"); row("@3ng", "@2026-12-16"); row("@1tuan", "@2026-12-20");
+        row("call @mai ! @nam now", "call @2026-12-14 ! @nam now");
+        row("fri 3 me@2d @mai. @", "fri 3 me@2d @mai. @");
+        row("@fri 3 cats", "@2026-12-18 3 cats"); row("@25:00 @13pm @0m", "@25:00 @13pm @0m");
+    }
+    void shorthandsBecomeDates() {
+        QFETCH(QString, entered); QFETCH(QString, written);
+        QCOMPARE(pet::todo::expandShorthands(entered, QDateTime(day, QTime(14, 30, 20))), written);
+    }
+    void shorthandsCrossMonthsYearsAndClockChanges() {
+        const auto expand = [](const QString &text, const QDateTime &now) { return pet::todo::expandShorthands(text, now); };
+        QCOMPARE(expand("@1d", QDateTime(QDate(2028, 2, 28), QTime(12, 0))), QString("@2028-02-29"));
+        QCOMPARE(expand("@1d", QDateTime(QDate(2026, 12, 31), QTime(12, 0))), QString("@2027-01-01"));
+        QCOMPARE(expand("@1h", QDateTime(QDate(2026, 12, 31), QTime(23, 30))), QString("@2027-01-01 00:30"));
+        const QTimeZone berlin("Europe/Berlin");
+        if (!berlin.isValid()) QSKIP("No time zone data");
+        // The clocks jump from 02:00 to 03:00: two real hours later reads 04:30.
+        QCOMPARE(expand("@2h", QDateTime(QDate(2026, 3, 29), QTime(1, 30), berlin)), QString("@2026-03-29 04:30"));
+        QCOMPARE(expand("@1d", QDateTime(QDate(2026, 3, 28), QTime(2, 30), berlin)), QString("@2026-03-29"));
+    }
+    void tasksKeepTheirTokens() {
+        Document document("## Now\n- [ ] ! first @2026-12-13 15:00\n- [ ] second\n");
+        const auto task = document.groups()[1].tasks[0];
+        QCOMPARE(task.title, QString("first"));
+        QCOMPARE(task.text, QString("! first @2026-12-13 15:00"));
+        QVERIFY(task.important);
+        QCOMPARE(task.due.token(), QString("@2026-12-13 15:00"));
+        // Ticking and moving leave the text as written; adding and editing put the tokens at the end.
+        QVERIFY(document.setDone(task.line, true, day));
+        QVERIFY(document.bytes().contains("- [x] ! first @2026-12-13 15:00 \xe2\x9c\x93""2026-12-13\n"));
+        QCOMPARE(document.groups().last().tasks[0].title, QString("first"));
+        QVERIFY(document.add("@2026-12-20 third !"));
+        QVERIFY(document.bytes().contains("- [ ] third ! @2026-12-20\n"));
+        QVERIFY(!document.rename(lineOf(document, "third"), "third ! @2026-12-20"));
+        QVERIFY(document.rename(lineOf(document, "third"), "third"));
+        QVERIFY(document.bytes().contains("- [ ] third\n"));
+    }
+    void onlyPickedOpenTasksAreExpanded() {
+        const QDateTime now(day, QTime(14, 30));
+        Document document("- [ ] a @mai\r\n  note @mai\r\n- [ ] b @mai\r\n- [x] c @mai\r\ntext @mai\r\n");
+        const int a = lineOf(document, "a @mai");
+        QVERIFY(document.expand(now, [&](int line) { return line == a; }));
+        QCOMPARE(document.bytes(), QByteArray("- [ ] a @2026-12-14\r\n  note @mai\r\n- [ ] b @mai\r\n- [x] c @mai\r\ntext @mai\r\n"));
+        QVERIFY(!document.expand(now, [&](int line) { return line == a; }));
+    }
+    void dueTasksRingWhileWatched() {
+        using pet::todo::DueTask;
+        using pet::todo::Schedule;
+        QTemporaryDir temp;
+        const auto at = [](int hour, int minute, int second = 0) { return QDateTime(day, QTime(hour, minute, second)); };
+        const QVector<DueTask> tasks{{"inbox", "Call", {day, QTime(15, 0)}}, {"api", "Old", {day.addDays(-1), QTime(9, 0)}},
+                                     {"api", "Dated", {day, {}}}};
+        const auto titles = [](const QVector<DueTask> &ringing) {
+            QStringList found;
+            for (const auto &task : ringing) found << task.title;
+            return found;
+        };
+        {
+            Schedule schedule(temp.path());
+            QCOMPARE(titles(schedule.ringing(tasks, at(14, 59, 30))), QStringList()); // What passed before does not ring.
+            QCOMPARE(titles(schedule.ringing(tasks, at(15, 0))), QStringList({"Call"}));
+            QCOMPARE(titles(schedule.ringing(tasks, at(15, 0, 30))), QStringList({"Call"})); // Until answered,
+            QCOMPARE(titles(schedule.ringing(tasks, at(18, 0))), QStringList({"Call"}));     // even across a lock.
+            schedule.snooze(tasks[0].key(), at(18, 15));
+            QCOMPARE(titles(schedule.ringing(tasks, at(18, 14, 30))), QStringList());
+        }
+        {
+            Schedule schedule(temp.path()); // A restart keeps the snooze.
+            QCOMPARE(titles(schedule.ringing(tasks, at(18, 14, 40))), QStringList());
+            QCOMPARE(titles(schedule.ringing(tasks, at(18, 15))), QStringList({"Call"}));
+            schedule.answered(tasks[0].key());
+            QCOMPARE(titles(schedule.ringing(tasks, at(18, 15, 30))), QStringList());
+        }
+        Schedule schedule(temp.path());
+        schedule.ringing(tasks, at(14, 59, 30));
+        QCOMPARE(titles(schedule.ringing(tasks, at(15, 0))), QStringList()); // Given already.
+        // Another date starts over, and what is gone is forgotten.
+        QVector<DueTask> moved{{"inbox", " call ", {day, QTime(15, 2)}}};
+        QCOMPARE(moved[0].key(), tasks[0].key());
+        schedule.ringing(moved, at(15, 1, 30));
+        QCOMPARE(schedule.ringing(moved, at(15, 2)).size(), 1);
+        schedule.ringing({}, at(15, 2, 30));
+        QVERIFY(!readFile(temp.path() + "/state.json").contains("call"));
+    }
+    void whatFellDueWhileAwayDoesNotRing() {
+        QTemporaryDir temp;
+        pet::todo::Schedule schedule(temp.path());
+        const QVector<pet::todo::DueTask> tasks{{"inbox", "Call", {day, QTime(15, 0)}}};
+        schedule.ringing(tasks, QDateTime(day, QTime(14, 0)));
+        QVERIFY(schedule.ringing(tasks, QDateTime(day, QTime(16, 0))).isEmpty()); // Asleep or locked in between.
+    }
+    void theMorningCountsTodayAndOverdue() {
+        const QDateTime now(day, QTime(9, 0));
+        const auto count = pet::todo::morning({{"a", "1", {day, {}}}, {"a", "2", {day, QTime(15, 0)}}, {"a", "3", {day, QTime(8, 0)}},
+                                               {"a", "4", {day.addDays(-1), {}}}, {"a", "5", {day.addDays(1), {}}}}, now);
+        QCOMPARE(count.today, 2);
+        QCOMPARE(count.overdue, 2);
+        pet::todo::Schedule schedule(QDir::tempPath() + "/no-state-here");
+        QVERIFY(!schedule.morningShown(day));
+    }
     void everyLineSurvivesARoundTrip_data() {
         QTest::addColumn<QByteArray>("file");
         QTest::newRow("empty") << QByteArray();
@@ -340,6 +476,14 @@ private slots:
         QCOMPARE(run({"add", "--list", "inbox", "--", "--flags"}), 0);
         QCOMPARE(run({"list", "--all", "--json"}), 0);
         QVERIFY2(output.contains("\"--flags\""), qPrintable(output));
+        QCOMPARE(run({"add", "Ship", "!", "@2030-01-02", "9:00"}), 0);
+        QVERIFY(readFile(store.path(list)).contains("- [ ] Ship ! @2030-01-02 09:00"));
+        QCOMPARE(run({"add", "Later @2d"}), 0);
+        QVERIFY(readFile(store.path(list)).contains("- [ ] Later @" + QDate::currentDate().addDays(2).toString(Qt::ISODate).toUtf8()));
+        QCOMPARE(run({"list", "--json"}), 0);
+        QVERIFY2(output.contains("\"due\":\"2030-01-02 09:00\""), qPrintable(output));
+        QVERIFY2(output.contains("\"important\":true"), qPrintable(output));
+        QCOMPARE(run({"done", "Ship"}), 0);
         QCOMPARE(run({"add", "--list", "nope", "x"}), 1);
         QCOMPARE(run({"add"}), 1);
         QCOMPARE(run({"open"}), 0);

@@ -2,6 +2,7 @@
 #include "desktop/pet_window.h"
 #include "desktop/todos.h"
 #include <QApplication>
+#include <QCheckBox>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
@@ -20,6 +21,7 @@ QByteArray readFile(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 void writeFile(const QString &path, const QByteArray &data) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.write(data);
@@ -30,9 +32,11 @@ struct Desk {
     PetWindow window{nullptr, {}, false};
     QStringList remarks;
     qint64 now = 100000;
+    QDateTime wall{QDate(2026, 12, 13), QTime(14, 0)};
     TodoHub hub;
     Desk() : hub(window, temp.path() + "/todo") {
         hub.clock = [this] { return now; };
+        hub.now = [this] { return wall; };
         hub.celebrate = [this](const QString &remark) { remarks << remark; };
         window.show();
     }
@@ -61,6 +65,52 @@ struct Desk {
         Event event;
         event.provider = "claude"; event.session = "s"; event.kind = kind; event.project = project;
         hub.sessionSeen(event);
+    }
+};
+
+// The desk with the monitor that rings for it, wired as main.cpp does.
+struct Office : Desk {
+    Monitor monitor{window};
+    QPoint pointer{1, 1};
+    qint64 time = QDateTime::currentMSecsSinceEpoch();
+    Office() {
+        window.setEasterEggsEnabled(false);
+        window.setEyeMinutes(0); window.setWaterMinutes(0); window.setMovementMinutes(0);
+        monitor.pointer = [this] { return pointer; };
+        hub.celebrate = [this](const QString &remark) { remarks << remark; };
+        monitor.todos = {[this] { return hub.due(); },
+                         [this](const QString &key) { hub.finish(key); },
+                         [this](const QString &key) { hub.showTask(key); },
+                         [this](const QString &key, int minutes) { hub.snooze(key, minutes); },
+                         [this](const QString &key) { hub.letGo(key); },
+                         [this] { return hub.morningLine(); },
+                         [this] { hub.morningSaid(); }};
+    }
+    // The user moves the pointer and `seconds` of wall clock pass, a few at a time so that the pet keeps watching.
+    void pass(int seconds) {
+        do {
+            const int step = qMin(seconds, 30);
+            seconds -= step; wall = wall.addSecs(step); time += step * 1000;
+            pointer += QPoint(1, 0);
+            monitor.update(time);
+        } while (seconds > 0);
+    }
+    // Reads the files, then lets the morning line pass, which stays up for some real seconds.
+    void start() {
+        hub.reload();
+        pass(1);
+        monitor.note().hide();
+    }
+    bool press(const char *button) {
+        auto *found = monitor.note().findChild<QPushButton *>(button);
+        if (!found || found->isHidden()) return false;
+        found->click();
+        return true;
+    }
+    bool done() {
+        for (auto *button : monitor.note().findChildren<QPushButton *>())
+            if (!button->isHidden() && button->text() == "Done") { button->click(); return true; }
+        return false;
     }
 };
 }
@@ -282,6 +332,161 @@ private slots:
         desk.press("in alpha", Qt::Key_Space);
         QCOMPARE(store.load(slug).openCount(), 0);
         QVERIFY(!desk.row("in alpha"));
+    }
+    void theChipTurnsAmberWithSomethingOverdue() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] a @2026-12-13 14:30\n- [ ] b @2026-12-13\n");
+        desk.hub.reload();
+        QCOMPARE(desk.window.todoCount(), 2);
+        QVERIFY(!desk.window.todoOverdue());
+        desk.wall = QDateTime(desk.wall.date(), QTime(14, 30));
+        desk.hub.due(); // The clock moving on is enough.
+        QVERIFY(desk.window.todoOverdue());
+    }
+    void rowsAreSortedAndLabelled() {
+        Desk desk;
+        const QByteArray file = "## Now\n- [ ] plain\n- [ ] later @2026-12-18\n- [ ] starred !\n- [ ] today @2026-12-13 15:00\n"
+                                "- [ ] late @2026-12-12\n\n## Done\n- [x] old ! @2026-12-01\n";
+        writeFile(desk.inbox(), file);
+        desk.hub.open();
+        auto *group = desk.row("Now");
+        QStringList shown;
+        for (int i = 0; i < group->childCount(); ++i) shown << group->child(i)->text(0);
+        QCOMPARE(shown, QStringList({"late", "today", "starred", "plain", "later"}));
+        QCOMPARE(readFile(desk.inbox()), file); // The view sorts; the file stays.
+        QCOMPARE(desk.row("late")->data(0, TodoTree::DueRole).toString(), QString("Yesterday"));
+        QCOMPARE(desk.row("late")->data(0, TodoTree::UrgencyRole).toInt(), int(TodoTree::Overdue));
+        QCOMPARE(desk.row("today")->data(0, TodoTree::DueRole).toString(), QString("Today 15:00"));
+        QCOMPARE(desk.row("today")->data(0, TodoTree::UrgencyRole).toInt(), int(TodoTree::Today));
+        QCOMPARE(desk.row("later")->data(0, TodoTree::DueRole).toString(), QString("Fri"));
+        QVERIFY(desk.row("starred")->data(0, TodoTree::ImportantRole).toBool());
+        desk.press("late", Qt::Key_Space);
+        QVERIFY(readFile(desk.inbox()).contains("- [x] late @2026-12-12 "));
+    }
+    void shorthandsAreConvertedOnEntry() {
+        Desk desk;
+        desk.hub.open();
+        desk.add("! Call Nam @2h");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] Call Nam ! @2026-12-13 16:00"));
+        desk.press("Call Nam", Qt::Key_F2);
+        auto *editor = desk.tree()->findChild<QLineEdit *>();
+        QCOMPARE(editor->text(), QString("Call Nam ! @2026-12-13 16:00")); // The tokens can be edited.
+        editor->setText("Call Nam @mai");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCoreApplication::processEvents();
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] Call Nam @2026-12-14\n"));
+    }
+    void markdownConvertsWhatWasTyped() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] came with the file @mai\n");
+        desk.hub.open();
+        desk.panel().findChildren<QPushButton *>("tab").value(1)->click();
+        auto *editor = desk.part<QPlainTextEdit>("todoMarkdown");
+        editor->moveCursor(QTextCursor::End);
+        editor->insertPlainText("- [ ] typed @2d\n- [ ] typing @1h");
+        QTRY_VERIFY(readFile(desk.inbox()).contains("- [ ] typed @2026-12-15\n"));
+        // The line under the cursor may not be finished: "@1h" could become "@1h30m".
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] typing @1h"));
+        QCOMPARE(editor->textCursor().blockNumber(), 2);
+        editor->insertPlainText("30m");
+        desk.panel().close();
+        const auto saved = readFile(desk.inbox());
+        QVERIFY2(saved.contains("- [ ] typing @2026-12-13 15:30"), saved.constData());
+        QVERIFY(saved.contains("- [ ] came with the file @mai\n"));
+    }
+    void aDueTaskAsksUntilDone() {
+        Office office;
+        writeFile(office.inbox(), "- [ ] Review PR @2026-12-13 14:05\n- [ ] Other\n");
+        office.start();
+        office.pass(4 * 60);
+        QVERIFY(!office.monitor.note().text().contains("Review PR"));
+        office.pass(90);
+        QVERIFY(office.monitor.note().isVisible());
+        QCOMPARE(office.monitor.note().text(), QString("Review PR is due."));
+        QVERIFY(office.done());
+        QVERIFY(readFile(office.inbox()).contains("- [x] Review PR @2026-12-13 14:05"));
+        QCOMPARE(office.remarks, QStringList({"Done! 1 to go."}));
+    }
+    void aDueTaskCanBeSnoozed() {
+        Office office;
+        writeFile(office.inbox(), "- [ ] Call @2026-12-13 14:01\n");
+        office.start();
+        office.pass(70);
+        QCOMPARE(office.monitor.note().text(), QString("Call is due."));
+        QVERIFY(office.press("noteSnooze"));
+        QVERIFY(office.press("noteSnooze15"));
+        QVERIFY(!office.monitor.note().isVisible());
+        office.pass(14 * 60);
+        QVERIFY(!office.monitor.note().isVisible());
+        office.pass(90);
+        QCOMPARE(office.monitor.note().text(), QString("Call is due."));
+        QVERIFY(office.press("noteSnooze"));
+        QVERIFY(office.press("noteSnoozeTomorrow"));
+        QVERIFY(readFile(office.temp.path() + "/todo/state.json").contains("2026-12-14T14:01:00"));
+        QVERIFY(readFile(office.inbox()).contains("- [ ] Call @2026-12-13 14:01")); // The task keeps its date.
+    }
+    void clickingTheWordsOpensTheListAndTicksNothing() {
+        Office office;
+        writeFile(office.inbox(), "- [ ] Call @2026-12-13 14:01\n");
+        office.start();
+        office.pass(70);
+        QTest::mouseClick(&office.monitor.note(), Qt::LeftButton, {}, QPoint(20, 12));
+        QVERIFY(office.panel().isVisible());
+        QVERIFY(readFile(office.inbox()).contains("- [ ] Call"));
+        office.panel().close();
+        office.monitor.note().hide();
+        office.pass(20 * 60);
+        QVERIFY(!office.monitor.note().isVisible()); // Seen.
+    }
+    void aDueTaskWaitsForASessionAndFollowsTheSetting() {
+        Office office;
+        writeFile(office.inbox(), "- [ ] Call @2026-12-13 14:01\n- [ ] Silent @2026-12-13 14:30\n");
+        office.start();
+        Event event;
+        event.provider = "claude"; event.session = "s"; event.kind = "attention"; event.timestamp = office.time;
+        QVERIFY(office.monitor.apply(event, office.time));
+        office.pass(90);
+        QVERIFY(!office.monitor.note().isVisible());
+        event.id = "end"; event.kind = "session_end"; event.timestamp = office.time;
+        QVERIFY(office.monitor.apply(event, office.time));
+        office.pass(1);
+        QCOMPARE(office.monitor.note().text(), QString("Call is due."));
+        office.window.setTodoReminders(false);
+        office.pass(1);
+        QVERIFY(!office.monitor.note().isVisible());
+        office.pass(40 * 60);
+        QVERIFY(!office.monitor.note().isVisible());
+    }
+    void theMorningLineIsSaidOnce() {
+        Office office;
+        writeFile(office.inbox(), "- [ ] a @2026-12-13\n- [ ] b @2026-12-13 20:00\n- [ ] c @2026-12-01\n");
+        office.hub.reload();
+        office.pass(1);
+        QCOMPARE(office.monitor.note().text(), QString("2 tasks due today, 1 overdue."));
+        office.monitor.note().hide();
+        office.pass(60);
+        QVERIFY(!office.monitor.note().isVisible());
+        QVERIFY(office.hub.morningLine().isEmpty());
+        office.wall = office.wall.addDays(1);
+        office.pass(1);
+        QCOMPARE(office.monitor.note().text(), QString("3 tasks overdue."));
+    }
+    void theMorningLineGoesWithTheClockInQuestion() {
+        Office office;
+        writeFile(office.inbox(), "- [ ] a @2026-12-13\n");
+        office.hub.reload();
+        office.window.showSettings();
+        office.window.findChild<QCheckBox *>("clockInReminder")->setChecked(true);
+        for (int day = 1; day <= 7; ++day) // Every day, so that the test does not depend on today.
+            office.window.findChild<QCheckBox *>(QString("clockInDay%1").arg(day))->setChecked(true);
+        office.pass(1);
+        QVERIFY(office.monitor.note().isVisible());
+        QCOMPARE(office.monitor.note().text(), QString("Have you clocked in today?\n1 task due today."));
+        QVERIFY(office.done());
+        office.monitor.note().hide();
+        office.pass(60);
+        QVERIFY(!office.monitor.note().text().startsWith("1 task"));
+        QVERIFY(office.hub.morningLine().isEmpty()); // Counted as said.
     }
     void thePetSaysTheRemarkAndKeepsQuietForASessionThatNeedsTheUser() {
         PetWindow window(nullptr, {}, false);

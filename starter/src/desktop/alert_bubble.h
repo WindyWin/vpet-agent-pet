@@ -54,6 +54,9 @@ public:
     // the words is a plain Done; without one, both start the action.
     void ask(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details = {},
              int ms = defaultMs, const QString &action = {}, const QString &actionTip = {});
+    // A task that is due: Done, or Snooze, which offers how long. A click on the words is neither (`clicked`
+    // without `acted`).
+    void askDue(const QString &text, const QRect &pet, const QVector<QRect> &screens, int ms);
     QString text() const { return label_->text(); }
     bool asking() const { return !buttons_->isHidden(); }
     bool hasDetails() const { return !details_.isEmpty(); }
@@ -65,6 +68,7 @@ signals:
     void acted(); // The Done button was pressed, just before `clicked`: the question's action, rather than a click on its words.
     void later(); // The question was put off; it hid.
     void skipped(); // The question was dropped for today; it hid.
+    void snoozed(int minutes); // A due task was put off; 0 is until this time tomorrow. It hid.
     void outdated(); // The language changed while it showed; it hid, since its words were in the old one.
 protected:
     void changeEvent(QEvent *) override;
@@ -72,10 +76,13 @@ protected:
     void mouseReleaseEvent(QMouseEvent *) override;
 private:
     void present(const QString &text, int ms);
+    // Which buttons show: a question's, a due task's, or its snooze choices.
+    enum class Answers { Question, Due, Snooze };
+    void offer(Answers answers);
     void retranslate();
     QLabel *label_;
     QWidget *buttons_;
-    QPushButton *done_, *later_, *skip_;
+    QPushButton *done_, *later_, *skip_, *snooze_, *quarter_, *hour_, *tomorrow_;
     QTimer hide_;
     QString details_;
     QRect pet_;

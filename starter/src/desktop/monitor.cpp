@@ -11,6 +11,7 @@
 
 namespace pet {
 static const QString clockInReminder = QStringLiteral("clock-in");
+static bool isTodo(const QString &reminder) { return reminder.startsWith("todo:"); }
 Monitor::Monitor(PetWindow &window, std::shared_ptr<hosts::FocusService> focus)
     : window_(window), focus_(std::move(focus)), recapStore_(window.recapPath()), recap_(recapStore_.load()) {
     if (focus_) {
@@ -22,7 +23,8 @@ Monitor::Monitor(PetWindow &window, std::shared_ptr<hosts::FocusService> focus)
     rest_.setInterval(1000);
     connect(&rest_, &QTimer::timeout, this, &Monitor::rest);
     // The clock-in reminder's Clock in button goes to the page; a click on its words only says it is done.
-    connect(&note_, &NoteBubble::acted, this, [this] { openClockIn_ = reminder_ == clockInReminder; });
+    connect(&note_, &NoteBubble::acted, this, [this] { acted_ = true; });
+    connect(&note_, &NoteBubble::snoozed, this, &Monitor::snoozed);
     connect(&note_, &NoteBubble::clicked, this, &Monitor::answered);
     connect(&note_, &NoteBubble::later, this, &Monitor::putOff);
     connect(&note_, &NoteBubble::skipped, this, &Monitor::skipped);
@@ -70,7 +72,7 @@ static const char *const clockReminders[] = {"monday", "lunch", "leave-work", "s
 // These ask to be confirmed: Done, Later or Skip today, and come back when ignored. Monday blues and bedtime are only said.
 bool Monitor::confirmable(const QString &reminder) const {
     return reminder == "eyes" || reminder == "water" || reminder == "movement" || reminder == "lunch"
-        || reminder == "leave-work" || reminder == clockInReminder;
+        || reminder == "leave-work" || reminder == clockInReminder || isTodo(reminder);
 }
 // Subagents fold into their parent, as in the running-sessions list.
 static int topLevelSessions(const Sessions &sessions) {
@@ -234,6 +236,7 @@ void Monitor::update(qint64 now) {
     if (!screenLocked) remindClockIn();
     remind();
     remindWellness(now);
+    if (!screenLocked) { remindTodos(); remindMorning(); }
     // With no sessions, allow a nighttime rest after the arrival has finished. A daytime pet keeps
     // its existing startup/ambient behavior until it has observed a session.
     if (!observed_ && (!bedtime || (runtime.showing() && runtime.showing()->policy == behavior::Policy::Startup))) return;
@@ -298,6 +301,7 @@ void Monitor::outcome(const behavior::Intent &intent, behavior::Outcome outcome)
     if (outcome == Outcome::Started && intent.source == "mood" && intent.cue == "birthday") window_.eggs().cheered();
     if (intent.source == "mood" && (outcome == Outcome::Dropped || outcome == Outcome::Expired)) window_.mood().keep(intent.cue);
     if (outcome != Outcome::Admitted) return;
+    if (intent.source == "todo-due") { nudges_.shown(intent.key); ask(intent.key); return; }
     // A rule's remark comes with its reaction, or alone for a rule without art. Reminders take none: they say their note.
     if (!intent.remark.isEmpty() && !quiet()) say(intent.remark);
     if (intent.source == "wellness" || intent.source == "clock") {
@@ -334,9 +338,21 @@ void Monitor::remindWellness(qint64 now) {
 // Shows a reminder as a question. The go-home reminder sums up the day, when there was agent work to sum up. The wording
 // is made here so that a language change can say it again.
 void Monitor::ask(const QString &reminder) {
+    if (isTodo(reminder)) {
+        auto title = todoRinging_.value(reminder);
+        if (title.size() > 80) title = title.left(79) + QChar(0x2026);
+        reminder_ = reminder;
+        //: %1 = the task's title
+        note_.askDue(Pet::tr("%1 is due.").arg(title), window_.figure(), window_.screenAreas(), int(Nudges::askMs));
+        return;
+    }
     const bool wellness = reminder == "eyes" || reminder == "water" || reminder == "movement";
     auto text = wellness ? Wellness::note(reminder) : EasterEggs::reminderNote(reminder, window_.eggs().now().time());
-    if (reminder == clockInReminder) text = Pet::tr("Have you clocked in today?");
+    if (reminder == clockInReminder) {
+        text = Pet::tr("Have you clocked in today?");
+        // The morning's todo line goes with the day's first question rather than in a bubble of its own.
+        if (const auto line = todos.morning ? todos.morning() : QString(); !line.isEmpty()) text += "\n" + line;
+    }
     QString details;
     const auto today = recap_.day(QDate::currentDate());
     if (reminder == "leave-work" && window_.recapEnabled() && today.turns) {
@@ -356,6 +372,8 @@ void Monitor::ask(const QString &reminder) {
 // clock reminder is done for today.
 void Monitor::give(const QString &reminder) {
     nudges_.forget(reminder);
+    if (isTodo(reminder)) { if (todos.letGo) todos.letGo(reminder); return; }
+    if (reminder == clockInReminder && todos.morningSaid) todos.morningSaid();
     if (reminder == "eyes" || reminder == "water" || reminder == "movement") window_.wellness().given(reminder, now_);
     else if (reminder == clockInReminder) window_.finishClockInReminder(clockInDay_);
     else window_.eggs().reminded(reminder);
@@ -371,8 +389,17 @@ void Monitor::released(bool ignored) {
 void Monitor::answered() {
     if (restLeft_ > 0) { note_.hide(); stopRest(); return; } // Clicking the countdown away ends it.
     const auto reminder = std::exchange(reminder_, QString());
-    const bool openClockIn = std::exchange(openClockIn_, false);
+    const bool button = std::exchange(acted_, false);
+    const bool openClockIn = button && reminder == clockInReminder;
     if (reminder.isEmpty() || !confirmable(reminder)) return;
+    if (isTodo(reminder)) {
+        // Only Done ticks the task: a click on the words must not finish work by accident.
+        nudges_.forget(reminder);
+        if (button) { if (todos.done) todos.done(reminder); return; }
+        if (todos.letGo) todos.letGo(reminder);
+        if (todos.open) todos.open(reminder);
+        return;
+    }
     give(reminder);
     if (reminder == clockInReminder && openClockIn) window_.openClockInPage();
     if (reminder == "movement") { startMovementBreak(); return; }
@@ -384,6 +411,12 @@ void Monitor::answered() {
     rest_.start();
 }
 void Monitor::putOff() { released(false); }
+void Monitor::snoozed(int minutes) {
+    const auto reminder = std::exchange(reminder_, QString());
+    if (!isTodo(reminder)) return;
+    nudges_.forget(reminder);
+    if (todos.snooze) todos.snooze(reminder, minutes);
+}
 // Skip today: a clock reminder is given for the day anyway; a wellness one is let go until tomorrow.
 void Monitor::skipped() {
     const auto reminder = std::exchange(reminder_, QString());
@@ -446,6 +479,39 @@ void Monitor::showRecap() {
     // A hidden pet has no bubble to speak from; the tray says it instead.
     if (window_.petHidden()) window_.showTrayMessage(Pet::tr("Today's recap"), Recap::breakdown(today));
     else say(Recap::summary(today), today.turns ? Recap::breakdown(today) : QString());
+}
+// Due tasks ring one at a time, each a reminder of its own: it waits for calm, and one left unanswered comes back.
+void Monitor::remindTodos() {
+    if (!active_ || !todos.due) return;
+    const auto due = todos.due();
+    auto &runtime = window_.stage().runtime();
+    using namespace behavior;
+    QHash<QString, QString> ringing;
+    for (const auto &alarm : due) ringing.insert(alarm.key, alarm.title);
+    // One that was ticked, deleted or moved to another date stops asking.
+    for (auto it = todoRinging_.cbegin(); it != todoRinging_.cend(); ++it) {
+        if (ringing.contains(it.key())) continue;
+        runtime.withdraw("todo-due", it.key());
+        nudges_.forget(it.key());
+        if (reminder_ == it.key()) { note_.hide(); reminder_.clear(); }
+    }
+    todoRinging_ = ringing;
+    for (const auto &alarm : due) {
+        if (nudges_.held(alarm.key, now_)) continue;
+        runtime.submit({"todo-due", alarm.key, "todo-due", Policy::Reminder, Lifetime::OneShot, runtime.now() + reminderWaitMs});
+        return;
+    }
+}
+// What is due today and overdue, said at the first activity of the day. With the clock-in reminder on, it is
+// part of that question instead (ask).
+void Monitor::remindMorning() {
+    if (!active_ || !todos.morning || !reminder_.isEmpty() || restLeft_ > 0 || quiet() || window_.petHidden()) return;
+    const auto context = window_.stage().runtime().context();
+    if (!context.present || context.speaking || context.attention > 0 || window_.clockInReminderDue(clockInDay_)) return;
+    const auto line = todos.morning();
+    if (line.isEmpty()) return;
+    say(line, {}, 10000);
+    if (todos.morningSaid) todos.morningSaid();
 }
 void Monitor::remindClockIn() {
     if (!window_.clockInReminderDue(clockInDay_) || nudges_.held(clockInReminder, now_)) return;

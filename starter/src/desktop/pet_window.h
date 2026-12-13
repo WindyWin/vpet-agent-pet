@@ -106,9 +106,13 @@ public:
         else wanderHolds_.remove(holder);
     }
     // The todo counter chip at the pet's feet (docs/adr/0066-todo-lists.md): the open tasks of the current list,
-    // or -1 while there are no todo lists, which also hides the menu entry. Clicking it asks for the panel.
-    void setTodoCount(int open);
+    // or -1 while there are no todo lists, which also hides the menu entry. Amber when one of them is overdue
+    // (red stays for sessions). Clicking it asks for the panel.
+    void setTodoCount(int open, bool overdue = false);
     int todoCount() const { return todoCount_; }
+    bool todoOverdue() const { return todoOverdue_; }
+    void setTodoReminders(bool enabled); // Ringing when tasks are due, and the morning line. Persisted.
+    bool todoReminders() const { return todoReminders_; }
     void setTodoCounterShown(bool shown); // Persisted.
     bool todoCounterShown() const { return todoCounter_; }
     QRect todoChip() const; // In the window's coordinates; empty while not shown.
@@ -280,7 +284,7 @@ private:
     QSet<QString> wanderHolds_;
     QAction *todoAction_ = nullptr;
     int todoCount_ = -1;
-    bool todoCounter_ = true, chipPressed_ = false;
+    bool todoCounter_ = true, chipPressed_ = false, todoOverdue_ = false, todoReminders_ = true;
     QAction *clockInAction_ = nullptr;
     QAction *sessionsAction_ = nullptr, *recapAction_ = nullptr, *settingsAction_ = nullptr, *previewAction_ = nullptr;
     QAction *movementBreakAction_ = nullptr;

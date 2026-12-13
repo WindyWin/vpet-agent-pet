@@ -141,6 +141,17 @@ you pin it. **Settings → Pet → Show todo counter** hides the chip.
 - **Checklist.** Type in the box and press Enter to add. Ticking moves a task to Done, and the pet celebrates.
   Click a title to edit it, drag to reorder or move between groups. Space ticks, F2 edits, Delete deletes,
   Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc closes.
+- **Important and due.** A lone `!` marks a task important, and `@2026-12-14` or `@2026-12-14 15:00` dates
+  it. When adding or editing you can type a shorthand instead: `@30m`, `@2h`, `@1h30m`, `@2d`, `@1w`, `@today`,
+  `@tomorrow`, `@fri`, `@15:00`, `@9am`, `@fri 15:00`, or in Vietnamese `@nay`, `@mai`, `@t2`–`@t7`, `@cn` with
+  `p`, `g`, `ng`, `tuan` for minutes, hours, days and weeks. The file always holds the date. In each group,
+  overdue tasks show first, then today's, then important ones; the file keeps your order. The chip turns amber
+  while something is overdue.
+- **Reminders.** A task with a time asks when it comes, with **Done** and **Snooze** (15 minutes, 1 hour,
+  tomorrow at the same time); clicking the words opens the list. It waits while a session needs you and follows
+  mute and snooze. The first activity of the day says how many are due today and overdue, as part of the
+  clock-in question when that is on. What fell due while the pet was off or the screen locked does not ring.
+  **Settings → Alerts and reminders → Remind me when tasks are due** turns both off.
 - **Markdown.** The same list as text (Ctrl+Tab), saved as you type. Each list is a plain file in the todo
   folder (`~/.local/share/agent-pet/todo/` on Linux, **⋯ → Open folder**): GitHub task lists under `##` headings,
   with anything else in the file left as it is. Edit, sync or commit the files elsewhere; the panel reloads them
@@ -150,7 +161,7 @@ From a shell, or from an agent's own shell tool:
 
 ```bash
 agent-pet todo add "Update the changelog"     # the current folder's list, else the inbox
-agent-pet todo add --list api "Deploy"
+agent-pet todo add --list api "Deploy ! @fri 15:00"
 agent-pet todo list [--list NAME | --all] [--json]
 agent-pet todo done 2                         # or part of the title
 ```

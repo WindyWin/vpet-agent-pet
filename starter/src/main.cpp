@@ -244,6 +244,13 @@ int main(int argc, char **argv) {
             monitor.projectSeen = [&todos](const pet::Event &event) { todos->sessionSeen(event); };
             monitor.todoCommand = [&todos](const QString &command) { todos->command(command); };
             todos->celebrate = [&monitor](const QString &remark) { monitor.todoDone(remark); };
+            monitor.todos = {[&todos] { return todos->due(); },
+                             [&todos](const QString &key) { todos->finish(key); },
+                             [&todos](const QString &key) { todos->showTask(key); },
+                             [&todos](const QString &key, int minutes) { todos->snooze(key, minutes); },
+                             [&todos](const QString &key) { todos->letGo(key); },
+                             [&todos] { return todos->morningLine(); },
+                             [&todos] { todos->morningSaid(); }};
             QObject::connect(&window, &pet::PetWindow::quitRequested, todos.get(), &pet::TodoHub::stop);
         }
         std::unique_ptr<pet::updates::Controller> updates;

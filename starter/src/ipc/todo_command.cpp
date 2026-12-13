@@ -1,6 +1,6 @@
 #include "local.h"
 #include "todo/store.h"
-#include <QDate>
+#include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -43,12 +43,16 @@ int list(const todo::Store &store, const QStringList &slugs, bool json, bool hea
         QString group;
         for (int i = 0; i < open.size(); ++i) {
             if (json) {
-                tasks.append(QJsonObject{{"number", i + 1}, {"group", open[i].first}, {"title", open[i].second.title}});
+                const auto &task = open[i].second;
+                QJsonObject entry{{"number", i + 1}, {"group", open[i].first}, {"title", task.title},
+                                  {"important", task.important}};
+                if (task.due.isValid()) entry.insert("due", task.due.token().mid(1));
+                tasks.append(entry);
                 continue;
             }
             if (!open[i].first.isEmpty() && open[i].first != group) print(open[i].first);
             group = open[i].first;
-            print(QString("%1. %2").arg(i + 1).arg(open[i].second.title));
+            print(QString("%1. %2").arg(i + 1).arg(open[i].second.text));
         }
         if (!json && open.isEmpty()) print("No open tasks.");
         lists.append(QJsonObject{{"list", slug}, {"name", store.name(slug)}, {"tasks", tasks}});
@@ -98,9 +102,10 @@ int todoCommand(const QStringList &args) {
     const auto text = words.join(' ').trimmed();
     if (action == "add") {
         if (text.isEmpty()) return fail(usage);
-        if (!store.edit(slug, [&](todo::Document &document) { return document.add(text); }))
+        const auto task = todo::canonical(todo::expandShorthands(text, QDateTime::currentDateTime()));
+        if (!store.edit(slug, [&](todo::Document &document) { return document.add(task); }))
             return fail("Could not add the task: " + store.error());
-        print(QString("Added to %1: %2").arg(store.name(slug), text));
+        print(QString("Added to %1: %2").arg(store.name(slug), task));
     } else {
         // A number, else the whole title, else the only title that contains the text.
         QString title, problem = QString("No open task in %1 matches \"%2\".").arg(store.name(slug), text);
@@ -112,7 +117,8 @@ int todoCommand(const QStringList &args) {
             if (isNumber && number >= 1 && number <= open.size()) found = {open[number - 1].second};
             else {
                 for (const auto &entry : open)
-                    if (entry.second.title.compare(text, Qt::CaseInsensitive) == 0) found.append(entry.second);
+                    if (entry.second.title.compare(text, Qt::CaseInsensitive) == 0
+                        || entry.second.text.compare(text, Qt::CaseInsensitive) == 0) found.append(entry.second);
                 if (found.isEmpty())
                     for (const auto &entry : open)
                         if (entry.second.title.contains(text, Qt::CaseInsensitive)) found.append(entry.second);

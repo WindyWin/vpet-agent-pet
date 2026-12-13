@@ -72,7 +72,7 @@ the order the decisions were made. For a map of the code, start with the
 | [0063](0063-seen-requests.md) | Seen requests calm the pet down | 2026-12-06 |
 | [0064](0064-subagent-spawn.md) | Subagent spawn moment | 2026-12-06 |
 | [0065](0065-clock-in-days-and-page.md) | Clock-in days and page | 2026-12-07 |
-| [0066](0066-todo-lists.md) | Todo lists in Markdown, one per project (phase 1 built) | 2026-12-13 |
+| [0066](0066-todo-lists.md) | Todo lists in Markdown, one per project (phases 1 and 2 built) | 2026-12-13 |
 
 ## Writing a record
 

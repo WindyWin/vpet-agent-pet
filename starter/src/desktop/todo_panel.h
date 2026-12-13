@@ -21,7 +21,10 @@ namespace pet {
 class TodoTree : public QTreeWidget {
     Q_OBJECT
 public:
-    enum Role { SlugRole = Qt::UserRole, GroupRole, TitleRole, DoneRole, NthRole, HeaderRole, CountRole };
+    enum Role { SlugRole = Qt::UserRole, GroupRole, TitleRole, DoneRole, NthRole, HeaderRole, CountRole,
+                TextRole, ImportantRole, DueRole, UrgencyRole };
+    // How soon a task's date is: what colours its label.
+    enum Urgency { Later, Today, Overdue };
     explicit TodoTree(QWidget *parent = nullptr);
     bool editing() const { return state() == EditingState; }
     void edit(QTreeWidgetItem *item);
@@ -56,7 +59,9 @@ public:
     void askAbout(const todo::Repo &repo); // "Session started in …": make a list or join one.
     bool asking() const;
     void reload(); // The files may have changed.
-    bool flush();  // Saves typed Markdown; false when the file changed underneath.
+    // Saves typed Markdown; false when the file changed underneath. While typing (`all` false), the line with the
+    // cursor keeps its shorthand as written.
+    bool flush(bool all = true);
     void stashUnsaved(); // Before quitting: keeps text that could not be saved in the archive.
     void present(); // Shows and takes the keyboard.
     bool pinned() const;
@@ -64,7 +69,7 @@ public:
     int openCount() const; // Of the list shown.
     bool undo();
     void place(const QRect &pet, const QVector<QRect> &screens);
-    std::function<QDate()> today; // Replaceable for tests.
+    std::function<QDateTime()> now; // Replaceable for tests.
 signals:
     void listChanged(const QString &slug);
     void changed();               // The panel wrote the files.
@@ -96,7 +101,8 @@ private:
     void add();
     void toggle(QTreeWidgetItem *item);
     void removeTask(QTreeWidgetItem *item);
-    void renameTask(QTreeWidgetItem *item, const QString &title);
+    void renameTask(QTreeWidgetItem *item, const QString &text);
+    void expandTyped(bool all); // Shorthands of the Markdown lines the user changed.
     void moveTask(QTreeWidgetItem *item, QTreeWidgetItem *target, bool below);
     void listMenu();
     void actionMenu();
@@ -111,7 +117,9 @@ private:
     QString list_ = todo::Store::inbox;
     QByteArray shown_;      // What the views were built from.
     QByteArray loaded_;     // The file as the Markdown view last read or wrote it.
+    QByteArray typedSince_; // The file before what the user typed there since: its lines keep their shorthands.
     bool markdown_ = false, dirty_ = false, conflicted_ = false, loading_ = false, stale_ = false, modal_ = false;
+    bool unexpanded_ = false; // Saved while typing, so the cursor's line may still hold a shorthand.
     bool crlf_ = false, bom_ = false;
     todo::Repo asked_;      // The folder the prompt asks about.
     Name naming_ = Name::New;

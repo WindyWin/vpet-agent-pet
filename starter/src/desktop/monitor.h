@@ -6,6 +6,7 @@
 #include "session_list.h"
 #include "sessions/alerts.h"
 #include "sessions/recap.h"
+#include "todo/schedule.h"
 #include <QHash>
 #include <QTimer>
 #include <functional>
@@ -63,6 +64,15 @@ public:
     std::function<void(const QString &)> todoCommand;
     // Tasks were ticked: the pet's `todo-done` moment with the remark, unless a session needs the user.
     void todoDone(const QString &remark);
+    // The todo lists' due tasks, which ask like the water and lunch reminders do. Unset: nothing rings.
+    struct TodoSource {
+        std::function<QVector<todo::Alarm>()> due; // Ringing now; only called while the screen is unlocked.
+        std::function<void(const QString &key)> done, open;    // The reminder's Done button, and a click on its words.
+        std::function<void(const QString &key, int minutes)> snooze;
+        std::function<void(const QString &key)> letGo;         // Not to be asked again.
+        std::function<QString()> morning;                      // The morning line still to be said today, or empty.
+        std::function<void()> morningSaid;
+    } todos;
     static QString bedtimeNote(); // Shown once a night when a turn finishes late.
     void remark(const QString &text) { say(text); } // A note in the pet's voice, such as what a restart applied.
     // The reminder whose note is showing, until it is answered or another note replaces it.
@@ -79,6 +89,9 @@ private:
     void withdrawReminders(qint64 now);
     void remind();
     void remindClockIn();
+    void remindTodos();
+    void remindMorning();
+    void snoozed(int minutes);
     void remindWellness(qint64 now);
     void syncBehavior(qint64 now); // What the monitor knows that decides when a reminder may show.
     void outcome(const behavior::Intent &intent, behavior::Outcome outcome);
@@ -111,8 +124,9 @@ private:
     QTimer timer_, rest_, recapTimer_;
     Nudges nudges_;
     QString reminder_, sessionPath_;
+    QHash<QString, QString> todoRinging_; // Key to title, of the due tasks asking now.
+    bool acted_ = false;                  // The note was answered with its button rather than a click on its words.
     QDate clockInDay_;
-    bool openClockIn_ = false; // The clock-in reminder was answered with its Clock in button.
     QString restKind_; // "eyes" or "movement" while counting down.
     QPoint lastPointer_;
     int restLeft_ = 0;

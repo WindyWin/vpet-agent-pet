@@ -73,7 +73,7 @@ qt_add_library(pet_core STATIC
 target_include_directories(pet_core PUBLIC src)
 target_link_libraries(pet_core PUBLIC Qt6::Core pet_host_capture)
 # Todo lists in Markdown, one per project (docs/adr/0066-todo-lists.md).
-qt_add_library(pet_todo STATIC src/todo/document.cpp src/todo/projects.cpp src/todo/store.cpp)
+qt_add_library(pet_todo STATIC src/todo/document.cpp src/todo/due.cpp src/todo/projects.cpp src/todo/schedule.cpp src/todo/store.cpp)
 target_include_directories(pet_todo PUBLIC src)
 target_link_libraries(pet_todo PUBLIC Qt6::Core)
 # Which of the pet's competing behaviors may show (docs/adr/0031-behavior-runtime.md); no timers, no Player.
