@@ -1,0 +1,52 @@
+# 0066. Todo lists in Markdown, one per project
+
+- Status: Proposed
+- Date: 2026-12-13
+
+## Context
+
+Users want a todo list next to the pet, one per project they work on with Claude Code or Codex, with due
+dates, an important flag, reminders and pasted screenshots. Plugin packs cannot provide it: they hold only data
+and cannot add windows ([0033](0033-plugin-packs.md)). The lists should stay readable and editable outside the
+app, and the feature must not compete with sessions that need the user or change what the hook sends. The full
+spec and UI concept are in `docs/design/todo-spec.md` and `docs/design/todo-panel-mockup-v4.png` at the
+repository root.
+
+## Decision
+
+- **Built in**, in a new Qt Core library `pet_todo` (`src/todo/`) shared by the GUI and a headless
+  `agent-pet todo` subcommand. The panel and counter chip live in `pet_ui`.
+- **Markdown is the only stored copy of the tasks**: one file per list in `<AppData>/todo/`, GitHub
+  task-list syntax, `## ` groups, `!` for important and `@YYYY-MM-DD[ HH:MM]` for a due date. Lines the parser
+  does not understand are kept byte for byte. Sorting, grouping and filtering happen in memory. App-only state
+  (snoozes, given reminders) goes into `todo/state.json`, list metadata and linked folders into
+  `todo/projects.json`; neither is in `preferences.json`.
+- **No database and no new library.** SQLite would add a Qt module and driver to package and make the files a
+  copy; Markdown libraries do not round-trip unknown lines; no C++ library covers the date shorthands. Qt 6.5
+  provides the rest.
+- **Relative dates are converted on entry** (`@2d`, `@1h30m`, `@fri`, Vietnamese forms), so files hold only
+  absolute local dates.
+- **Projects are matched in the pet, from the session's `project_path`**: a folder the user linked, then the
+  normalized `origin` remote, then the main repository folder (following worktrees), then the folder. The `.git`
+  files are read as text; no `git` process runs. An unmatched folder asks once to create a list or join one.
+  The hook and protocol v1 are unchanged.
+- **The behavior runtime decides what plays.** Ticking raises the Celebration-class trigger `todo-done`; a due
+  task with a time raises the Reminder-class trigger `todo-due`, a confirmable reminder that waits for sessions
+  and follows mute and snooze. Cues of the same names are optional for pets and fall back to `celebrate` and
+  `water`/`eye-break`.
+- **Todo text never leaves the machine**: not in the hook, events, logs or the recap.
+
+## Consequences
+
+- Lists can be edited in any editor and synced or committed as plain files; the app must handle outside
+  changes and never overwrite them silently.
+- Task identity for app state is the list plus the normalized title, so renaming a task elsewhere drops its
+  snooze.
+- Agents can add tasks with the CLI from their own shell tool, without a hook change.
+- Sending a task to a running session is left for later (feasible for tmux, possibly Konsole; not for plain
+  terminals, VS Code, macOS or Windows).
+- New strings need Vietnamese translations; two triggers and cues join the vocabulary.
+
+## Validation
+
+None yet. Each phase appends its dated evidence here.
