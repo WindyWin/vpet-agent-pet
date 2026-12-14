@@ -64,6 +64,7 @@ public:
     std::function<void(const QString &)> todoCommand;
     // Tasks were ticked: the pet's `todo-done` moment with the remark, unless a session needs the user.
     void todoDone(const QString &remark);
+    void todoCleared(const QString &remark); // The last open task of every list: `todo-clear`, likewise.
     // A finished task was opened again, or adding one took the todo lists past a load threshold: the pet's
     // `todo-undone` and `todo-heavy` moments, which play now or not at all.
     void todoUndone();
@@ -108,6 +109,7 @@ private:
     void released(bool ignored); // The reminder on screen went away unanswered.
     bool quiet() const { return window_.quiet(now_); }
     void todoSurprise(const QString &trigger, const QString &key);
+    void todoCelebrate(const QString &trigger, const QString &remark);
     bool react(const QString &trigger, qint64 stamp, qint64 now);
     void rest();
     void exercise();

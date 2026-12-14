@@ -55,6 +55,10 @@ public:
     bool remove(const QString &slug, Undo *undo = nullptr); // The file moves to the archive.
     // Deletes the task on the line `find` gives, with its note.
     bool removeTask(const QString &slug, const std::function<int(const Document &)> &find, Undo *undo = nullptr);
+    // Moves an open task, with its note, to another list: into the group of the same name, else where a new task
+    // goes. Its pictures stay where they are, linked from the new list.
+    bool moveTask(const QString &from, const std::function<int(const Document &)> &find, const QString &into,
+                  Undo *undo = nullptr);
     // Files a picture as images/<list>/<task>-N.png and returns that path, relative to the folder; empty when it
     // could not be written. Added to `undo`, so that taking the change back takes the file too.
     QString addImage(const QString &slug, const QString &title, const QByteArray &png, Undo *undo = nullptr);

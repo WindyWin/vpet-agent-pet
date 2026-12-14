@@ -16,8 +16,13 @@ Receiver::Receiver(QObject *parent) : Receiver(platform::createEventTransport(),
 Receiver::Receiver(std::unique_ptr<platform::EventTransport> transport, QObject *parent)
     : QObject(parent), transport_(std::move(transport)) {
     transport_->received = [this](const QByteArray &data) {
-        const auto command = QJsonDocument::fromJson(data).object().value("todo").toString();
-        if (command == "open" || command == "reload") { if (todo) todo(command); return; }
+        const auto message = QJsonDocument::fromJson(data).object();
+        const auto command = message.value("todo").toString();
+        if (command == "open" || command == "reload") {
+            const auto list = message.value("list").toString();
+            if (todo) todo(command == "open" && !list.isEmpty() ? "open:" + list : command);
+            return;
+        }
         Event event; QString error;
         if (Event::parse(data, event, error) && received) received(event);
     };

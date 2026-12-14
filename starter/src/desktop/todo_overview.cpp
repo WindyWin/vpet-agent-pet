@@ -16,6 +16,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPushButton>
+#include <QSizePolicy>
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -55,9 +56,9 @@ void TodoPanel::makeOverviewParts(QVBoxLayout *layout) {
     ask_->setStyleSheet("#todoAsk{background:#f6dfb6; border-radius:8px;} #todoAsk QToolButton{background:#fffdf6; min-height:24px;}"
                         "QPushButton{background:#fffdf6; border:1px solid #d8c4a0;} QPushButton#todoCreate{background:#ecd3a5;}"
                         "QPushButton:hover, QPushButton:focus{background:#f3e3c3; border-color:#8a4b12;}");
-    auto *ask = new QVBoxLayout(ask_); ask->setContentsMargins(8, 6, 8, 6); ask->setSpacing(4);
-    askText_ = new QLabel; askText_->setObjectName("todoAskText"); askText_->setWordWrap(true); askText_->setTextFormat(Qt::PlainText);
-    auto *buttons = new QHBoxLayout; buttons->setSpacing(6);
+    auto *buttons = new QHBoxLayout(ask_); buttons->setContentsMargins(8, 4, 4, 4); buttons->setSpacing(4);
+    askText_ = new QLabel; askText_->setObjectName("todoAskText"); askText_->setTextFormat(Qt::PlainText);
+    askText_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     create_ = new QPushButton; create_->setObjectName("todoCreate");
     join_ = new QPushButton; join_->setObjectName("todoJoin");
     askMore_ = new QToolButton; askMore_->setObjectName("todoAskMore"); askMore_->setText(QStringLiteral("⋯"));
@@ -66,9 +67,9 @@ void TodoPanel::makeOverviewParts(QVBoxLayout *layout) {
     never_ = more->addAction(QString()); never_->setObjectName("todoNever");
     askMore_->setMenu(more);
     later_ = new QToolButton; later_->setObjectName("todoNotNow"); later_->setText(QStringLiteral("✕"));
-    buttons->addWidget(create_); buttons->addWidget(join_); buttons->addStretch(1);
+    buttons->addWidget(askText_, 1);
+    buttons->addWidget(create_); buttons->addWidget(join_);
     buttons->addWidget(askMore_); buttons->addWidget(later_);
-    ask->addWidget(askText_); ask->addLayout(buttons);
     layout->addWidget(ask_);
 
     filter_ = new QWidget;
@@ -131,11 +132,16 @@ void TodoPanel::updateStrip() {
         sessionButton_->setAccessibleName(words);
     }
     if (question) {
-        askText_->setText(tr("The session in %1 has no list").arg(shortFolder(asked_.home())));
+        // One row: the folder's name here, its whole path on hover.
+        const auto folder = QFileInfo(asked_.home()).fileName();
+        const auto question = tr("The session in %1 has no list").arg(shortFolder(asked_.home()));
+        askText_->setText(askText_->fontMetrics().elidedText(tr("%1: no list yet").arg(folder), Qt::ElideMiddle, 130));
+        askText_->setToolTip(question);
+        askText_->setAccessibleName(question);
+        create_->setText(tr("Create"));
         //: %1 = the folder's name, which the new list takes
-        const auto words = tr("Create “%1”").arg(QFileInfo(asked_.home()).fileName());
-        create_->setText(create_->fontMetrics().elidedText(words, Qt::ElideMiddle, 150));
-        create_->setToolTip(tr("Make a list for this folder"));
+        create_->setAccessibleName(tr("Create “%1”").arg(folder));
+        create_->setToolTip(tr("Create “%1”").arg(folder));
     }
     if (!overview_) { nudgeRow_->hide(); doneMark_->hide(); banner_->hide(); filter_->hide(); }
 }

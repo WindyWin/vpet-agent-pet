@@ -248,7 +248,7 @@ private slots:
         desk.hub.open();
         QVERIFY(desk.panel().asking());
         auto *create = desk.part<QPushButton>("todoCreate");
-        QVERIFY(create->text().contains("api"));
+        QVERIFY(create->accessibleName().contains("api"));
         create->click();
         QCOMPARE(desk.panel().list(), QString("api"));
         QCOMPARE(desk.hub.store().match(api), QString("api"));
@@ -661,6 +661,52 @@ private slots:
         QCOMPARE(desk.tree()->currentItem()->text(0), QString("later"));
         // On a list's own page there is nothing to open.
         desk.choose("later", [](QMenu &menu) { QVERIFY(!menu.findChild<QAction *>("todoOpenList")); });
+    }
+    void theRowMenuMovesATaskToAnotherList() {
+        Desk desk;
+        const auto list = desk.hub.store().create("web");
+        writeFile(desk.inbox(), "## Now\n- [ ] a\n- [ ] b\n");
+        desk.hub.reload();
+        desk.hub.open();
+        desk.choose("a", [&](QMenu &menu) {
+            for (auto *action : menu.findChildren<QAction *>("todoList"))
+                if (action->data().toString() == list) action->trigger();
+        });
+        QVERIFY(!readFile(desk.inbox()).contains("- [ ] a"));
+        QCOMPARE(desk.under("web"), QStringList({"a"}));
+        QCOMPARE(desk.part<QLabel>("todoStatus")->text(), QString("Moved to web"));
+        desk.panel().undo();
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] a"));
+    }
+    void aListHasAShortcutOfItsOwn() {
+        Desk desk;
+        const auto list = desk.hub.store().create("web");
+        desk.hub.command("open:" + list);
+        QVERIFY(desk.panel().isVisible());
+        QCOMPARE(desk.panel().list(), list);
+        desk.hub.command("open:inbox"); // Another one: the panel stays and changes list.
+        QVERIFY(desk.panel().isVisible());
+        QCOMPARE(desk.panel().list(), QString("inbox"));
+        desk.hub.command("open:inbox");
+        QVERIFY(!desk.panel().isVisible());
+        desk.hub.command("open:gone");
+        QVERIFY(!desk.panel().isVisible());
+    }
+    void emptyingEveryListIsItsOwnMoment() {
+        Desk desk;
+        QStringList cleared;
+        desk.hub.cleared = [&](const QString &remark) { cleared << remark; };
+        const auto list = desk.hub.store().create("web");
+        writeFile(desk.inbox(), "- [ ] a\n");
+        writeFile(desk.hub.store().path(list), "- [ ] b\n");
+        desk.hub.reload();
+        desk.hub.open();
+        desk.press("a", Qt::Key_Space);
+        QCOMPARE(desk.remarks.size(), 1);
+        QVERIFY(cleared.isEmpty());
+        desk.press("b", Qt::Key_Space); // Within the ten seconds that would hold a second tick back.
+        QCOMPARE(cleared.size(), 1);
+        QCOMPARE(desk.remarks.size(), 1);
     }
     void theRightButtonAndTheDotsOpenTheMenu() {
         Desk desk;

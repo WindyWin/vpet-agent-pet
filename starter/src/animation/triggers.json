@@ -9,6 +9,7 @@
     "subagent-start": { "class": "surprise", "cues": ["subagent-start"] },
     "reminder-done": { "class": "surprise", "cues": ["reminder-done"] },
     "celebrate": { "class": "celebration", "cues": ["celebrate"] },
+    "todo-clear": { "class": "celebration", "cues": ["todo-clear", "milestone", "celebrate"] },
     "todo-done": { "class": "celebration", "cues": ["todo-done", "celebrate"] },
     "todo-due": { "class": "reminder", "cues": ["todo-due", "water", "eye-break"] },
     "todo-heavy": { "class": "surprise", "cues": ["todo-heavy"] },

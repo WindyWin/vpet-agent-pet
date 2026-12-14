@@ -14,7 +14,7 @@ const char *usage =
     "Usage: agent-pet todo add [--list NAME] TEXT\n"
     "       agent-pet todo list [--list NAME | --all] [--json]\n"
     "       agent-pet todo done [--list NAME] NUMBER|TEXT\n"
-    "       agent-pet todo open\n"
+    "       agent-pet todo open [--list NAME]\n"
     "Without --list, the list is the one of the current folder's project, else the inbox.";
 
 int fail(const QString &message) {
@@ -22,9 +22,11 @@ int fail(const QString &message) {
     return 1;
 }
 void print(const QString &line) { std::printf("%s\n", line.toUtf8().constData()); }
-bool tell(const char *command) {
+bool tell(const char *command, const QString &list = {}) {
     QString error;
-    return sendEvent(QJsonDocument(QJsonObject{{"todo", command}}).toJson(QJsonDocument::Compact), error);
+    QJsonObject message{{"todo", command}};
+    if (!list.isEmpty()) message.insert("list", list);
+    return sendEvent(QJsonDocument(message).toJson(QJsonDocument::Compact), error);
 }
 // Open tasks in file order: the numbers `done` takes.
 QVector<std::pair<QString, todo::Task>> openTasks(const todo::Document &document) {
@@ -75,8 +77,13 @@ int todoCommand(const QStringList &args) {
         else words << args[i];
     }
     if (action == "open") {
-        if (!words.isEmpty() || !chosen.isEmpty()) return fail(usage);
-        return tell("open") ? 0 : fail("Agent Pet is not running.");
+        if (!words.isEmpty()) return fail(usage);
+        QString slug;
+        if (!chosen.isEmpty()) {
+            slug = todo::Store(todo::Store::defaultFolder()).find(chosen);
+            if (slug.isEmpty()) return fail(QString("No list named \"%1\". `agent-pet todo list --all` shows them.").arg(chosen));
+        }
+        return tell("open", slug) ? 0 : fail("Agent Pet is not running.");
     }
     if (action != "add" && action != "list" && action != "done") return fail(usage);
     if ((action == "list") != words.isEmpty() || (all && !chosen.isEmpty())) return fail(usage);

@@ -870,6 +870,10 @@ Nguồn: %6</translation>
         <translation>I&apos;ve been falling for thirty minutes</translation>
     </message>
     <message>
+        <source>Nothing left on any list!</source>
+        <translation>Danh sách nào cũng sạch việc rồi!</translation>
+    </message>
+    <message>
         <source>Done! %1 to go.</source>
         <translation>Xong rồi! Còn %1 việc nữa thôi.</translation>
     </message>
@@ -3112,13 +3116,17 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Phiên ở %1 chưa có danh sách</translation>
     </message>
     <message>
+        <source>%1: no list yet</source>
+        <translation>%1: chưa có danh sách</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Tạo</translation>
+    </message>
+    <message>
         <source>Create “%1”</source>
         <extracomment>%1 = the folder&apos;s name, which the new list takes</extracomment>
         <translation>Tạo “%1”</translation>
-    </message>
-    <message>
-        <source>Make a list for this folder</source>
-        <translation>Tạo danh sách cho thư mục này</translation>
     </message>
     <message>
         <source>All %1</source>
@@ -3325,6 +3333,10 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Đầu danh sách</translation>
     </message>
     <message>
+        <source>Move to list</source>
+        <translation>Chuyển sang danh sách</translation>
+    </message>
+    <message>
         <source>Open list</source>
         <translation>Mở danh sách</translation>
     </message>
@@ -3335,6 +3347,10 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
     <message>
         <source>Task changed</source>
         <translation>Đã sửa việc</translation>
+    </message>
+    <message>
+        <source>Moved to %1</source>
+        <translation>Đã chuyển sang %1</translation>
     </message>
     <message>
         <source>Moved to Done</source>

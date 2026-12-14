@@ -167,9 +167,11 @@ bool Monitor::react(const QString &trigger, qint64 stamp, qint64 now) {
 }
 // A Celebration like a finished turn's: the catalog's `todo-done` pool, else `celebrate`, or a pack's rule. The
 // remark comes with it, alone for a pet with no art, and never replaces a reminder waiting for its answer.
-void Monitor::todoDone(const QString &remark) {
+void Monitor::todoDone(const QString &remark) { todoCelebrate("todo-done", remark); }
+void Monitor::todoCleared(const QString &remark) { todoCelebrate("todo-clear", remark); }
+void Monitor::todoCelebrate(const QString &trigger, const QString &remark) {
     if (!active_) return;
-    const auto reaction = window_.player().rules().draw("todo-done", random);
+    const auto reaction = window_.player().rules().draw(trigger, random);
     const bool free = reminder_.isEmpty() && restLeft_ == 0 && !quiet() && !window_.petHidden();
     const auto text = reaction && !reaction->say.isEmpty() ? reaction->say : remark;
     if (!reaction || reaction->state.isEmpty()) {
@@ -179,7 +181,7 @@ void Monitor::todoDone(const QString &remark) {
     using namespace behavior;
     auto &runtime = window_.stage().runtime();
     runtime.withdraw("todo", "undone");
-    runtime.submit({"todo", "done", "todo-done", Policy::Celebration, Lifetime::OneShot, runtime.now() + EasterEggs::surpriseMs,
+    runtime.submit({"todo", "done", trigger, Policy::Celebration, Lifetime::OneShot, runtime.now() + EasterEggs::surpriseMs,
                     {}, reaction->state, free ? text : QString()});
 }
 void Monitor::todoSurprise(const QString &trigger, const QString &key) {

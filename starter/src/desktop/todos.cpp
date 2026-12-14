@@ -44,6 +44,13 @@ TodoHub::TodoHub(PetWindow &window, const QString &folder, QObject *parent)
 }
 void TodoHub::ticked(int left) {
     const auto time = clock();
+    // Emptying every list is bigger news than a tick, so it does not wait out the one before.
+    if (!left && cleared && !openTotal()) {
+        celebrated_ = time;
+        stumbled_ = -celebrateEveryMs;
+        cleared(Pet::tr("Nothing left on any list!"));
+        return;
+    }
     if (time - celebrated_ < celebrateEveryMs) return;
     celebrated_ = time;
     stumbled_ = -celebrateEveryMs; // The latest of the two always shows.
@@ -57,11 +64,13 @@ void TodoHub::unticked() {
     if (stumble) stumble();
 }
 // Once a day for each level, and only when the user's own adding crosses it: not on start-up, a reload or an undo.
+int TodoHub::openTotal() const {
+    int open = store_.load(todo::Store::inbox).openCount();
+    for (const auto &list : store_.index().lists) open += store_.load(list.slug).openCount();
+    return open;
+}
 void TodoHub::added() {
-    int open = 0;
-    QStringList slugs{todo::Store::inbox};
-    for (const auto &list : store_.index().lists) slugs << list.slug;
-    for (const auto &slug : std::as_const(slugs)) open += store_.load(slug).openCount();
+    const int open = openTotal();
     const int level = TodoPanel::loadLevel(open);
     if (level <= TodoPanel::loadLevel(open - 1)) return;
     const auto today = now().date().toString(Qt::ISODate);
@@ -200,7 +209,18 @@ QString TodoHub::morningLine() {
 void TodoHub::morningSaid() { schedule_.setMorningShown(now().date()); }
 void TodoHub::command(const QString &command) {
     if (command == "open") toggle();
+    else if (command.startsWith("open:")) toggleList(command.mid(5));
     else reload();
+}
+// Straight to one list, for a shortcut of its own: a second press closes it.
+void TodoHub::toggleList(const QString &slug) {
+    bool known = slug == todo::Store::inbox;
+    for (const auto &list : store_.index().lists) known = known || list.slug == slug;
+    if (!known) return;
+    if (panel_.isVisible() && panel_.list() == slug) { panel_.close(); return; }
+    if (!panel_.isVisible()) open();
+    panel_.leaveNote();
+    if (panel_.showList(slug)) panel_.present();
 }
 void TodoHub::reload() {
     stale_ = true;

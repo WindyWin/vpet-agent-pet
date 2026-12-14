@@ -364,6 +364,30 @@ private slots:
         QCOMPARE(document.bytes(), QByteArray("## Now\r\n- [ ] call the bank !\r\n  a note\r\n- [ ] other\r\n"));
         QVERIFY(!document.setDue(99, Due{QDate(2026, 12, 20), {}}));
     }
+    void aTaskMovesToAnotherList() {
+        QTemporaryDir temp;
+        pet::todo::Store store(temp.path() + "/todo");
+        const QByteArray from = "## Now\n- [ ] stay\n\n## Next\n- [ ] go @2026-12-20 !\n  its note\n  ![](images/inbox/x.png)\n- [x] done\n";
+        const QByteArray into = "## Now\n- [ ] here\n\n## Next\n- [ ] there\n";
+        QVERIFY(store.write("inbox", from));
+        QVERIFY(store.write("other", into));
+        const auto at = [](int line) { return [line](const pet::todo::Document &) { return line; }; };
+        pet::todo::Undo undo;
+        QVERIFY(store.moveTask("inbox", at(4), "other", &undo));
+        QCOMPARE(readFile(store.path("inbox")), QByteArray("## Now\n- [ ] stay\n\n## Next\n- [x] done\n"));
+        QCOMPARE(readFile(store.path("other")),
+                 QByteArray("## Now\n- [ ] here\n\n## Next\n- [ ] there\n- [ ] go ! @2026-12-20\n  its note\n  ![](images/inbox/x.png)\n"));
+        QVERIFY(store.undo(undo));
+        QCOMPARE(readFile(store.path("inbox")), from);
+        QCOMPARE(readFile(store.path("other")), into);
+        // A list without that group takes it where a new task goes, and one with no file is made and unmade.
+        QVERIFY(store.moveTask("inbox", at(4), "bare", &undo));
+        QVERIFY(readFile(store.path("bare")).contains("- [ ] go ! @2026-12-20\n  its note\n"));
+        QVERIFY(store.undo(undo));
+        QVERIFY(!QFileInfo::exists(store.path("bare")));
+        QVERIFY(!store.moveTask("inbox", at(7), "other")); // Done tasks stay.
+        QVERIFY(!store.moveTask("inbox", at(1), "inbox"));
+    }
     void movingWithinAndBetweenGroups() {
         const QByteArray start = "## Now\n- [ ] a\n- [ ] b\n  note\n- [ ] c\n\n## Next\n";
         Document document(start);
@@ -607,6 +631,9 @@ private slots:
         QCOMPARE(run({"open"}), 0);
         QTRY_VERIFY(commands.contains("open"));
         QCOMPARE(commands.count("open"), 1);
+        QCOMPARE(run({"open", "--list", "Project"}), 0);
+        QTRY_VERIFY(commands.contains("open:" + list));
+        QCOMPARE(run({"open", "--list", "nope"}), 1);
     }
 #endif
 };

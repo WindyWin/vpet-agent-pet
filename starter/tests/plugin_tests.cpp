@@ -851,7 +851,7 @@ private slots:
         pet::Player player(nullptr, pet::Catalog::build(source, &error));
         player.setRules(loaded.rules());
         const auto &rules = player.rules();
-        QCOMPARE(rules.size(), 5 + 5); // celebrate, lunch, Break Buddy, todo-done (through celebrate) and todo-undone (the error state).
+        QCOMPARE(rules.size(), 6 + 5); // celebrate, lunch, Break Buddy, todo-done, todo-clear (through celebrate) and todo-undone (the error state).
         QCOMPARE(rules.draw("break-buddy")->state, QString("cheer")); // An existing pet needs no new art.
         QCOMPARE(rules.draw("danger")->state, QString("wave.dance")); QCOMPARE(rules.draw("danger")->say, QString("Whoa!"));
         QCOMPARE(rules.pick("custom:deploy", 0)->state, QString("cheer"));

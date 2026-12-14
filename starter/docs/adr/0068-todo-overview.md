@@ -91,3 +91,13 @@ Each implementation phase appends its dated evidence here.
   gives way when a task is added that it would hide.
 - Not covered: unticking in the Markdown view or in another editor is not noticed.
 - On Linux, Release build: `ctest` 37/37, `verify_assets.py`, `todo-ui` 58 cases offscreen.
+
+### 2026-12-14: phase 3 (all done, list shortcuts, moving between lists)
+
+- Built: the `todo-clear` trigger (`todo-clear`, `milestone`, `celebrate`), `agent-pet todo open --list NAME`
+  (the control message gains an optional `list`, which an older pet ignores), and `Store::moveTask` behind the
+  row menu's "Move to list", which writes the new list before taking the task from the old one and undoes both.
+- The folder question is one row: the folder's name, with its path on hover, and "Create" in place of
+  "Create <name>". With the question, the filter and the load line all up, the list had room for about five rows.
+- Not done: the thresholds (120 seconds, 15 and 30 tasks) wait for real use.
+- On Linux, Release build: `ctest` 37/37.

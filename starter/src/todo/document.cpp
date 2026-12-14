@@ -163,13 +163,16 @@ void Document::mark(QByteArray &line, const QString &text, bool done, QDate done
     if (done && doneOn.isValid()) made += QString(" ") + tick + doneOn.toString(Qt::ISODate);
     line = made.toUtf8();
 }
-bool Document::add(const QString &text, const QString &note) {
+bool Document::add(const QString &text, const QString &note, const QString &into) {
     const auto name = canonical(clean(text));
     if (name.isEmpty()) return false;
     QVector<Line> block{made(("- [ ] " + name).toUtf8())};
     if (const auto tidy = tidyNote(note); !tidy.isEmpty())
         for (const auto &words : tidy.split('\n')) block.append(made(words.isEmpty() ? QByteArray() : ("  " + words).toUtf8()));
-    addBlock(firstGroup(), block);
+    int group = firstGroup();
+    for (int i = 1; !into.isEmpty() && i < groups_.size(); ++i)
+        if (!groups_[i].done && groups_[i].name.compare(into, Qt::CaseInsensitive) == 0) { group = i; break; }
+    addBlock(group, block);
     return true;
 }
 bool Document::rename(int line, const QString &text) {
