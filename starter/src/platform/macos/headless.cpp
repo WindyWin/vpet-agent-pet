@@ -7,4 +7,5 @@ bool desktopSessionAvailable(const QProcessEnvironment &environment) {
     return environment.value("SSH_CONNECTION").isEmpty() && environment.value("SSH_TTY").isEmpty();
 }
 void bootstrapGui() {}
+void restoreGuiEnvironment() {}
 }

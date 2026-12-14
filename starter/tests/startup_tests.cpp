@@ -1,5 +1,6 @@
 #include "ipc/autostart.h"
 #include "ipc/local.h"
+#include "platform/linux/input_method.h"
 #include "sessions/presence.h"
 #include "settings/preferences.h"
 #include <QDateTime>
@@ -61,6 +62,32 @@ class StartupTests : public QObject {
     }
     bool listening() { return run({"emit"}, environment(), launchEvent("prompt"), 2000).code == 0; }
 private slots:
+    // docs/adr/0067-input-methods-on-x11.md
+    void anX11WindowGetsTheSessionsInputMethod_data() {
+        QTest::addColumn<QByteArray>("module");
+        QTest::addColumn<QByteArray>("modules");
+        QTest::addColumn<QByteArray>("xmodifiers");
+        QTest::addColumn<bool>("fcitxPlugin");
+        QTest::addColumn<bool>("ibusDaemon");
+        QTest::addColumn<QByteArray>("chosen");
+        QTest::addColumn<bool>("portal");
+        const QByteArray none, fcitx = "@im=fcitx";
+        QTest::newRow("KDE Wayland, packaged") << none << none << fcitx << false << false << QByteArray("ibus") << true;
+        QTest::newRow("with fcitx's plugin") << none << none << fcitx << true << false << QByteArray("fcitx") << false;
+        QTest::newRow("fcitx, ibus installed too") << QByteArray("fcitx") << none << none << false << true << QByteArray("ibus") << true;
+        QTest::newRow("a list of modules") << none << QByteArray("wayland;fcitx") << none << false << false << QByteArray("ibus") << true;
+        QTest::newRow("ibus") << QByteArray("ibus") << none << none << true << true << QByteArray("ibus") << false;
+        QTest::newRow("ibus without its daemon") << none << none << QByteArray("@im=ibus") << false << false << QByteArray("ibus") << true;
+        QTest::newRow("another choice stays") << QByteArray("compose") << none << fcitx << true << false << none << false;
+        QTest::newRow("no input method") << none << none << none << true << true << none << false;
+    }
+    void anX11WindowGetsTheSessionsInputMethod() {
+        QFETCH(QByteArray, module); QFETCH(QByteArray, modules); QFETCH(QByteArray, xmodifiers);
+        QFETCH(bool, fcitxPlugin); QFETCH(bool, ibusDaemon); QFETCH(QByteArray, chosen); QFETCH(bool, portal);
+        const auto method = pet::platform::x11InputMethod(module, modules, xmodifiers, fcitxPlugin, ibusDaemon);
+        QCOMPARE(method.has_value(), !chosen.isEmpty());
+        if (method) { QCOMPARE(method->module, chosen); QCOMPARE(method->portal, portal); }
+    }
     void initTestCase() {
         QVERIFY(root.isValid());
         runtime = root.path() + "/runtime"; data = root.path() + "/data";

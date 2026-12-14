@@ -164,6 +164,13 @@ def main():
         dest = plugin_dir / name
         shutil.copy2(qt_plugins / "platforms" / name, dest)
         binaries.append(dest)
+    # Without one of these an X11 window has no input method: no Vietnamese or CJK typing, and no dead keys.
+    input_dir = output / "plugins/platforminputcontexts"
+    input_dir.mkdir()
+    for name in ("libibusplatforminputcontextplugin.so", "libcomposeplatforminputcontextplugin.so"):
+        dest = input_dir / name
+        shutil.copy2(qt_plugins / "platforminputcontexts" / name, dest)
+        binaries.append(dest)
     (output / "bin/qt.conf").write_text("[Paths]\nPrefix=..\nLibraries=lib\nPlugins=plugins\n")
     sources = {}
     system = {}
