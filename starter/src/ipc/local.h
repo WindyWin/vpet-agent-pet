@@ -12,6 +12,8 @@ public:
     ~Receiver() override;
     bool start(QString &error);
     std::function<void(const Event &)> received;
+    // A `{"todo":"open"|"reload"}` control message from `agent-pet todo`; not part of the event protocol.
+    std::function<void(const QString &)> todo;
 private:
     std::unique_ptr<platform::EventTransport> transport_;
 };
@@ -19,4 +21,6 @@ private:
 bool sendEvent(const QByteArray &data, QString &error);
 // These commands use QCoreApplication only and require no display server.
 int eventCommand(const QStringList &args);
+// agent-pet todo add|list|done|open; reads and writes the list files itself.
+int todoCommand(const QStringList &args);
 }

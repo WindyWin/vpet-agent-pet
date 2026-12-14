@@ -15,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QMenu>
 #include <QPointer>
+#include <QSet>
 #include <QSystemTrayIcon>
 #include <QVariantAnimation>
 #include <QWidget>
@@ -98,11 +99,23 @@ public:
     // stays where it was put.
     void setWanderEnabled(bool enabled);
     bool wanderEnabled() const { return wanderEnabled_; }
-    // While held (an open conversation) the pet stays where it is, whatever the wander preference says.
-    void setWanderHold(bool hold) {
-        if (hold && !wanderHeld_ && walking()) player_.play("idle", true); // Stops where it is.
-        wanderHeld_ = hold;
+    // While held (an open conversation or todo panel) the pet stays where it is, whatever the wander preference says.
+    void setWanderHold(bool hold, const QString &holder = "conversation") {
+        if (hold && wanderHolds_.isEmpty() && walking()) player_.play("idle", true); // Stops where it is.
+        if (hold) wanderHolds_.insert(holder);
+        else wanderHolds_.remove(holder);
     }
+    // The todo counter chip at the pet's feet (docs/adr/0066-todo-lists.md): the open tasks of the current list,
+    // or -1 while there are no todo lists, which also hides the menu entry. Amber when one of them is overdue
+    // (red stays for sessions). Clicking it asks for the panel.
+    void setTodoCount(int open, bool overdue = false);
+    int todoCount() const { return todoCount_; }
+    bool todoOverdue() const { return todoOverdue_; }
+    void setTodoReminders(bool enabled); // Ringing when tasks are due, and the morning line. Persisted.
+    bool todoReminders() const { return todoReminders_; }
+    void setTodoCounterShown(bool shown); // Persisted.
+    bool todoCounterShown() const { return todoCounter_; }
+    QRect todoChip() const; // In the window's coordinates; empty while not shown.
     // The menu entry for agent conversations exists only while the interaction service runs.
     void setConversationsAvailable(bool available);
     // Whether a move could start now: wandering is on, the mood suits it, the pet is in plain view and
@@ -204,6 +217,7 @@ signals:
     void sessionsRequested(); // A click outside the pet's touch regions, or the menu.
     void recapRequested(); // "Today's recap" in the menu.
     void movementBreakRequested();
+    void todoRequested(); // A click on the counter chip, or the menu.
 protected:
     bool event(QEvent *) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -267,7 +281,10 @@ private:
     QVector<QAction *> snoozeActions_; // One per Snooze::minuteChoices.
     QAction *updateAction_ = nullptr, *updatesItem_ = nullptr;
     QAction *conversationsAction_ = nullptr;
-    bool wanderHeld_ = false;
+    QSet<QString> wanderHolds_;
+    QAction *todoAction_ = nullptr;
+    int todoCount_ = -1;
+    bool todoCounter_ = true, chipPressed_ = false, todoOverdue_ = false, todoReminders_ = true;
     QAction *clockInAction_ = nullptr;
     QAction *sessionsAction_ = nullptr, *recapAction_ = nullptr, *settingsAction_ = nullptr, *previewAction_ = nullptr;
     QAction *movementBreakAction_ = nullptr;

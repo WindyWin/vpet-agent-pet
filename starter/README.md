@@ -127,6 +127,61 @@ Settings → General → Startup (or `agent-pet autostart enable [--when-idle ke
 lets a connected agent's session start launch the pet, and chooses whether it
 stays, hides or quits once no sessions remain; see [install guide](docs/install.md#autostart).
 
+## Todo lists
+
+The pet keeps a todo list for each project you work on with an agent. The chip at its feet shows the open
+tasks of the current list; click it to open the panel (also **Todo** in the pet's and tray menus, or
+`agent-pet todo open`, which you can bind to a desktop shortcut). The panel closes on a click elsewhere unless
+you pin it. **Settings → Pet → Show todo counter** hides the chip.
+
+- **Projects.** The first time you open the panel after a session starts somewhere new, it asks whether to make
+  a list for that folder or add it to one you have. Folders with the same `origin` remote, and Git worktrees,
+  share a list. **⋯ → Linked folders…** adds or removes folders; a folder inside a repository can have its own
+  list.
+- **Adding.** Write the task in the box at the bottom and press **+** or Ctrl+Enter (⌘↩ on macOS). The first
+  line is the title; Enter starts another, and further lines become the task's note. Paste a screenshot or drop
+  an image into the box to attach it (✕ removes one before adding). The **Date** button and **Time** field are
+  optional; a time alone means its next coming. The box keeps what you wrote while the panel is closed, so you
+  can leave to take the screenshot.
+- **Checklist.** Ticking moves a task to Done, and the pet celebrates.
+  Click a title to edit it, drag to reorder or move between groups. Space ticks, F2 edits, Delete deletes,
+  Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc closes.
+- **Important and due.** A lone `!` marks a task important, and `@2026-12-14` or `@2026-12-14 15:00` dates
+  it. When adding or editing you can type a shorthand instead: `@30m`, `@2h`, `@1h30m`, `@2d`, `@1w`, `@today`,
+  `@tomorrow`, `@fri`, `@15:00`, `@9am`, `@fri 15:00`, or in Vietnamese `@nay`, `@mai`, `@t2`–`@t7`, `@cn` with
+  `p`, `g`, `ng`, `tuan` for minutes, hours, days and weeks. The file always holds the date. In each group,
+  overdue tasks show first, then today's, then important ones; the file keeps your order. The chip turns amber
+  while something is overdue.
+- **Reminders.** A task with a time asks when it comes, with **Done** and **Snooze** (15 minutes, 1 hour,
+  tomorrow at the same time); clicking the words opens the list. It waits while a session needs you and follows
+  mute and snooze. The first activity of the day says how many are due today and overdue, as part of the
+  clock-in question when that is on. What fell due while the pet was off or the screen locked does not ring.
+  **Settings → Alerts and reminders → Remind me when tasks are due** turns both off.
+- **Notes and pictures.** A task with a note shows its first words under the title, with a picture mark (and a
+  count) when it has pictures. Click that line, the row beside the title, or press the Right key, to open the
+  note: the indented lines under it in the file, shown formatted until you click them. Paste a screenshot (Ctrl+V) into
+  the note or onto a selected task, or drop an image file on either; pin the panel first to drag one from
+  another window. Pictures are saved as PNG (2560 px and 4 MiB at most) under `todo/images/`. A note with
+  pictures opens in a larger panel and shows them at its width; click one to open it in your default image
+  viewer (while editing they are thumbnails). Deleting a task removes its pictures. **Clear done** and deleting a
+  list move them to `todo/archive/images/`, where the archived file still finds them. **⋯ → Clean up pictures**
+  removes any that no list links to.
+- **Markdown.** The same list as text (Ctrl+Tab), saved as you type. Each list is a plain file in the todo
+  folder (`~/.local/share/agent-pet/todo/` on Linux, **⋯ → Open folder**): GitHub task lists under `##` headings,
+  with anything else in the file left as it is. Edit, sync or commit the files elsewhere; the panel reloads them
+  and never overwrites a change made outside without asking.
+
+From a shell, or from an agent's own shell tool:
+
+```bash
+agent-pet todo add "Update the changelog"     # the current folder's list, else the inbox
+agent-pet todo add --list api "Deploy ! @fri 15:00"
+agent-pet todo list [--list NAME | --all] [--json]
+agent-pet todo done 2                         # or part of the title
+```
+
+Task text stays on your machine: it is never part of hooks, events, logs or the daily recap.
+
 ## Daily clock-in reminder
 
 In **Settings → Alerts and reminders → Clock-in**, turn on **Remind me to clock

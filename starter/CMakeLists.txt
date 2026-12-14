@@ -72,6 +72,10 @@ qt_add_library(pet_core STATIC
     src/settings/preferences.cpp src/providers/adapters.cpp src/providers/registry.cpp src/providers/extended_adapters.cpp)
 target_include_directories(pet_core PUBLIC src)
 target_link_libraries(pet_core PUBLIC Qt6::Core pet_host_capture)
+# Todo lists in Markdown, one per project (docs/adr/0066-todo-lists.md).
+qt_add_library(pet_todo STATIC src/todo/document.cpp src/todo/due.cpp src/todo/projects.cpp src/todo/schedule.cpp src/todo/store.cpp)
+target_include_directories(pet_todo PUBLIC src)
+target_link_libraries(pet_todo PUBLIC Qt6::Core)
 # Which of the pet's competing behaviors may show (docs/adr/0031-behavior-runtime.md); no timers, no Player.
 qt_add_library(pet_behavior STATIC src/behavior/runtime.cpp)
 target_include_directories(pet_behavior PUBLIC src)
@@ -120,7 +124,8 @@ qt_add_library(pet_ui STATIC
     src/desktop/pet_picker.cpp src/desktop/plugin_list.cpp src/desktop/restart.cpp
     src/desktop/touch.cpp src/desktop/wander.cpp src/desktop/wellness.cpp src/desktop/snooze.cpp src/desktop/alert_bubble.cpp src/desktop/monitor.cpp
     src/desktop/session_list.cpp src/desktop/quota_panel.cpp src/quota/service.cpp src/updates/controller.cpp
-    src/desktop/conversation_text.cpp src/desktop/conversation_bubbles.cpp src/desktop/conversation_panel.cpp src/desktop/conversations.cpp)
+    src/desktop/conversation_text.cpp src/desktop/conversation_bubbles.cpp src/desktop/conversation_panel.cpp src/desktop/conversations.cpp
+    src/desktop/todo_composer.cpp src/desktop/todo_note.cpp src/desktop/todo_panel.cpp src/desktop/todos.cpp)
 target_include_directories(pet_ui PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(pet_ui PUBLIC Qt6::Widgets pet_sources pet_animation pet_events pet_updates pet_i18n pet_interactions Qt6::Network PRIVATE pet_native)
 qt_add_resources(pet_ui pet_assets PREFIX "/" FILES ${pet_notices} packaging/agent-pet.png)
@@ -191,10 +196,10 @@ file(READ src/providers/opencode-plugin-legacy.js OPENCODE_LEGACY_PLUGIN)
 configure_file(src/providers/opencode_plugin.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/opencode_plugin.h" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     src/providers/opencode-plugin.js src/providers/opencode-plugin-legacy.js)
-qt_add_library(pet_events STATIC src/ipc/local.cpp src/ipc/session_store.cpp src/ipc/autostart.cpp src/providers/integrations.cpp
+qt_add_library(pet_events STATIC src/ipc/local.cpp src/ipc/todo_command.cpp src/ipc/session_store.cpp src/ipc/autostart.cpp src/providers/integrations.cpp
     src/providers/claude_registration.cpp)
 target_include_directories(pet_events PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(pet_events PUBLIC pet_core PRIVATE pet_platform)
+target_link_libraries(pet_events PUBLIC pet_core pet_todo PRIVATE pet_platform)
 if(WIN32)
     # Verified setup programs install Windows upgrades.
     qt_add_library(pet_update_platform STATIC src/platform/windows/update_install.cpp src/platform/windows/update_layout.cpp)
@@ -281,6 +286,10 @@ if(BUILD_TESTING)
     qt_add_executable(focus-tests tests/focus_tests.cpp)
     target_link_libraries(focus-tests PRIVATE pet_hosts pet_core Qt6::Test)
     add_test(NAME focus COMMAND focus-tests)
+    # Todo lists: the line-preserving model, project matching and the store.
+    qt_add_executable(todo-tests tests/todo_tests.cpp)
+    target_link_libraries(todo-tests PRIVATE pet_todo Qt6::Test)
+    add_test(NAME todo COMMAND todo-tests)
     # The behavior runtime's policy with a hand-set clock and a fake presentation.
     qt_add_executable(behavior-tests tests/behavior_tests.cpp)
     target_link_libraries(behavior-tests PRIVATE pet_behavior Qt6::Test)
@@ -338,6 +347,10 @@ if(BUILD_TESTING)
         else()
             set(pet_test_platform PET_TEST_POSIX)
         endif()
+        # `agent-pet todo` against a temporary data folder and a real receiver.
+        target_link_libraries(todo-tests PRIVATE pet_events)
+        target_compile_definitions(todo-tests PRIVATE PET_TEST_NATIVE APP_PATH="$<TARGET_FILE:${pet_cli_target}>")
+        add_dependencies(todo-tests ${pet_cli_target})
         foreach(target provider-tests event-tests alert-tests focus-tests)
             target_link_libraries(${target} PRIVATE pet_events pet_platform)
             target_compile_definitions(${target} PRIVATE PET_TEST_NATIVE ${pet_test_platform} APP_PATH="$<TARGET_FILE:${pet_cli_target}>")
@@ -360,6 +373,10 @@ if(BUILD_TESTING)
         target_link_libraries(conversation-tests PRIVATE pet_ui Qt6::Test)
         add_test(NAME conversations COMMAND conversation-tests)
         set_tests_properties(conversations PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        qt_add_executable(todo-ui-tests tests/todo_ui_tests.cpp)
+        target_link_libraries(todo-ui-tests PRIVATE pet_ui Qt6::Test)
+        add_test(NAME todo-ui COMMAND todo-ui-tests)
+        set_tests_properties(todo-ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
         qt_add_executable(i18n-tests tests/i18n_tests.cpp)
         target_link_libraries(i18n-tests PRIVATE pet_i18n Qt6::Test)
         target_compile_definitions(i18n-tests PRIVATE TS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/translations/agent-pet_vi.ts")

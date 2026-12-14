@@ -9,6 +9,7 @@
 #include "animation/pet_library.h"
 #include "desktop/conversations.h"
 #include "desktop/monitor.h"
+#include "desktop/todos.h"
 #include "interactions/bridge_launcher.h"
 #include "interactions/host.h"
 #include "platform/contracts/interaction_transport.h"
@@ -80,6 +81,11 @@ int main(int argc, char **argv) {
         QCoreApplication app(argc, argv);
         app.setApplicationName("agent-pet"); // Selects the preferences directory.
         return pet::autostartCommand(app.arguments());
+    }
+    if (argc > 1 && QString::fromLocal8Bit(argv[1]) == "todo") {
+        QCoreApplication app(argc, argv);
+        app.setApplicationName("agent-pet"); // Selects the data folder the lists are in.
+        return pet::todoCommand(app.arguments());
     }
     if (argc > 1 && (QString::fromLocal8Bit(argv[1]) == "hook" || QString::fromLocal8Bit(argv[1]) == "emit")) {
         // Hooks run inside agent clients and must stay silent; Qt diagnostics
@@ -230,6 +236,22 @@ int main(int argc, char **argv) {
             QObject::connect(&window, &pet::PetWindow::hideMessagePreviewsChanged, &window, [&](bool hide) {
                 if (conversations) conversations->setHideExcerpts(hide);
             });
+        }
+        // Todo lists live in their own folder; a run that must not touch the user's files has none.
+        std::unique_ptr<pet::TodoHub> todos;
+        if (persist) {
+            todos = std::make_unique<pet::TodoHub>(window, pet::todo::Store::defaultFolder());
+            monitor.projectSeen = [&todos](const pet::Event &event) { todos->sessionSeen(event); };
+            monitor.todoCommand = [&todos](const QString &command) { todos->command(command); };
+            todos->celebrate = [&monitor](const QString &remark) { monitor.todoDone(remark); };
+            monitor.todos = {[&todos] { return todos->due(); },
+                             [&todos](const QString &key) { todos->finish(key); },
+                             [&todos](const QString &key) { todos->showTask(key); },
+                             [&todos](const QString &key, int minutes) { todos->snooze(key, minutes); },
+                             [&todos](const QString &key) { todos->letGo(key); },
+                             [&todos] { return todos->morningLine(); },
+                             [&todos] { todos->morningSaid(); }};
+            QObject::connect(&window, &pet::PetWindow::quitRequested, todos.get(), &pet::TodoHub::stop);
         }
         std::unique_ptr<pet::updates::Controller> updates;
         std::unique_ptr<pet::packs::Updater> packUpdates;

@@ -44,6 +44,8 @@ struct Preferences {
     int mood = MoodFull;
     int turns = 0; // Finished turns seen so far, for the pet's every-hundredth celebration.
     bool touch = true; // Reacts to petting, throwing and being pushed against a screen edge.
+    bool todoCounter = true; // The open-task chip at the pet's feet (docs/adr/0066-todo-lists.md).
+    bool todoReminders = true; // Ringing when a task is due, and the morning line about them.
     bool wander = true; // Walks, crawls and climbs along the screen after a long idle spell.
     bool easterEggs = true; // Special days, late nights and a few rare surprises.
     bool bedtimeAnimations = true; // Tired work and sleep from the configured bedtime until 06:00.

@@ -1,5 +1,6 @@
 #include "alert_bubble.h"
 #include "desktop/overlay.h"
+#include <utility>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -128,12 +129,18 @@ NoteBubble::NoteBubble(QWidget *parent) : QWidget(parent) {
     auto *row = new QHBoxLayout(buttons_);
     row->setContentsMargins(0, 0, 0, 0); row->setSpacing(6);
     done_ = new QPushButton(buttons_); later_ = new QPushButton(buttons_); skip_ = new QPushButton(buttons_);
+    snooze_ = new QPushButton(buttons_); quarter_ = new QPushButton(buttons_); hour_ = new QPushButton(buttons_);
+    tomorrow_ = new QPushButton(buttons_);
+    snooze_->setObjectName("noteSnooze"); quarter_->setObjectName("noteSnooze15"); hour_->setObjectName("noteSnooze60");
+    tomorrow_->setObjectName("noteSnoozeTomorrow");
     done_->setStyleSheet("QPushButton{color:#fff7e3; background:#8a4b12; border:0; border-radius:8px; padding:2px 10px; font-weight:600;}"
                          "QPushButton:hover{background:#6f3b0d;}");
-    for (auto *button : {later_, skip_})
+    for (auto *button : {later_, skip_, snooze_, quarter_, hour_, tomorrow_})
         button->setStyleSheet("QPushButton{color:#8a4b12; background:#f3e3c3; border:0; border-radius:8px; padding:2px 10px; font-weight:600;}"
                               "QPushButton:hover{background:#ecd3a5;}");
-    for (auto *button : {done_, later_, skip_}) { button->setFlat(true); button->setCursor(Qt::PointingHandCursor); row->addWidget(button); }
+    for (auto *button : {done_, later_, skip_, snooze_, quarter_, hour_, tomorrow_}) {
+        button->setFlat(true); button->setCursor(Qt::PointingHandCursor); row->addWidget(button);
+    }
     row->addStretch();
     layout->addWidget(buttons_);
     buttons_->hide();
@@ -143,10 +150,18 @@ NoteBubble::NoteBubble(QWidget *parent) : QWidget(parent) {
     connect(done_, &QPushButton::clicked, this, [this] { hide(); emit acted(); emit clicked(); });
     connect(later_, &QPushButton::clicked, this, [this] { hide(); emit later(); });
     connect(skip_, &QPushButton::clicked, this, [this] { hide(); emit skipped(); });
+    connect(snooze_, &QPushButton::clicked, this, [this] {
+        offer(Answers::Snooze);
+        adjustSize(); place(pet_, screens_); hide_.start();
+    });
+    for (const auto &[button, minutes] : {std::pair{quarter_, 15}, std::pair{hour_, 60}, std::pair{tomorrow_, 0}})
+        connect(button, &QPushButton::clicked, this, [this, minutes = minutes] { hide(); emit snoozed(minutes); });
 }
 void NoteBubble::retranslate() {
     setAccessibleName(tr("Agent Pet note"));
     done_->setText(tr("Done")); later_->setText(tr("Later")); skip_->setText(tr("Skip today"));
+    snooze_->setText(tr("Snooze")); quarter_->setText(tr("15 min")); hour_->setText(tr("1 hour")); tomorrow_->setText(tr("Tomorrow"));
+    tomorrow_->setToolTip(tr("Remind me at this task's time tomorrow"));
     later_->setToolTip(tr("Remind me again in 10 minutes")); skip_->setToolTip(tr("Don't remind me again until tomorrow"));
 }
 void NoteBubble::say(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details, int ms) {
@@ -159,13 +174,28 @@ void NoteBubble::say(const QString &text, const QRect &pet, const QVector<QRect>
 void NoteBubble::ask(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details, int ms,
                      const QString &action, const QString &actionTip) {
     details_ = details; pet_ = pet; screens_ = screens;
-    buttons_->show();
+    offer(Answers::Question);
     done_->setText(action.isEmpty() ? tr("Done") : action);
     done_->setToolTip(actionTip);
     setCursor(Qt::PointingHandCursor);
     const bool wordsAct = !action.isEmpty() && actionTip.isEmpty();
     setToolTip(details.isEmpty() ? (wordsAct ? tr("Click to start the break") : tr("Click to say it's done")) : tr("Click for more"));
     present(text, ms);
+}
+void NoteBubble::askDue(const QString &text, const QRect &pet, const QVector<QRect> &screens, int ms) {
+    details_.clear(); pet_ = pet; screens_ = screens;
+    offer(Answers::Due);
+    done_->setText(tr("Done")); done_->setToolTip({});
+    setCursor(Qt::PointingHandCursor);
+    setToolTip(tr("Click to open the list"));
+    present(text, ms);
+}
+void NoteBubble::offer(Answers answers) {
+    done_->setVisible(answers != Answers::Snooze);
+    later_->setVisible(answers == Answers::Question); skip_->setVisible(answers == Answers::Question);
+    snooze_->setVisible(answers == Answers::Due);
+    for (auto *button : {quarter_, hour_, tomorrow_}) button->setVisible(answers == Answers::Snooze);
+    buttons_->show();
 }
 void NoteBubble::changeEvent(QEvent *event) {
     if (event->type() == QEvent::LanguageChange) {

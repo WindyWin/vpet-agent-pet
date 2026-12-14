@@ -723,6 +723,11 @@ Nguồn: %6</translation>
         <translation>Khuya rồi đấy. Làm nốt rồi ngủ đi, nghe chưa?</translation>
     </message>
     <message>
+        <source>%1 is due.</source>
+        <extracomment>%1 = the task&apos;s title</extracomment>
+        <translation>Đến hạn việc “%1” rồi.</translation>
+    </message>
+    <message>
         <source>Have you clocked in today?</source>
         <translation>Bạn đã chấm công hôm nay chưa?</translation>
     </message>
@@ -864,6 +869,39 @@ Nguồn: %6</translation>
         <source>I&apos;ve been falling for thirty minutes</source>
         <translation>I&apos;ve been falling for thirty minutes</translation>
     </message>
+    <message>
+        <source>Done! %1 to go.</source>
+        <translation>Xong rồi! Còn %1 việc nữa thôi.</translation>
+    </message>
+    <message>
+        <source>All done!</source>
+        <translation>Xong hết rồi!</translation>
+    </message>
+    <message>
+        <source>1 task due today.</source>
+        <translation>Hôm nay có 1 việc đến hạn.</translation>
+    </message>
+    <message>
+        <source>%1 tasks due today.</source>
+        <translation>Hôm nay có %1 việc đến hạn.</translation>
+    </message>
+    <message>
+        <source>1 task overdue.</source>
+        <translation>Có 1 việc quá hạn.</translation>
+    </message>
+    <message>
+        <source>%1 tasks overdue.</source>
+        <translation>Có %1 việc quá hạn.</translation>
+    </message>
+    <message>
+        <source>1 task due today, %1 overdue.</source>
+        <extracomment>%1 = the number due today, %2 = the number overdue</extracomment>
+        <translation>Hôm nay có 1 việc đến hạn, %1 việc quá hạn.</translation>
+    </message>
+    <message>
+        <source>%1 tasks due today, %2 overdue.</source>
+        <translation>Hôm nay có %1 việc đến hạn, %2 việc quá hạn.</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -897,6 +935,25 @@ Nguồn: %6</translation>
     <message>
         <source>Cannot change %1</source>
         <translation>Không thể thay đổi %1</translation>
+    </message>
+</context>
+<context>
+    <name>Todo</name>
+    <message>
+        <source>Today</source>
+        <translation>Hôm nay</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>Hôm qua</translation>
+    </message>
+    <message>
+        <source>Tomorrow</source>
+        <translation>Ngày mai</translation>
+    </message>
+    <message>
+        <source>Todo</source>
+        <translation>Việc cần làm</translation>
     </message>
 </context>
 <context>
@@ -1242,6 +1299,26 @@ Nguồn: %6</translation>
         <translation>Bỏ qua hôm nay</translation>
     </message>
     <message>
+        <source>Snooze</source>
+        <translation>Tạm hoãn</translation>
+    </message>
+    <message>
+        <source>15 min</source>
+        <translation>15 phút</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 giờ</translation>
+    </message>
+    <message>
+        <source>Tomorrow</source>
+        <translation>Ngày mai</translation>
+    </message>
+    <message>
+        <source>Remind me at this task&apos;s time tomorrow</source>
+        <translation>Nhắc lại vào giờ này của việc đó ngày mai</translation>
+    </message>
+    <message>
         <source>Remind me again in 10 minutes</source>
         <translation>Nhắc lại sau 10 phút</translation>
     </message>
@@ -1260,6 +1337,33 @@ Nguồn: %6</translation>
     <message>
         <source>Click to start the break</source>
         <translation>Nhấp để bắt đầu nghỉ</translation>
+    </message>
+    <message>
+        <source>Click to open the list</source>
+        <translation>Bấm để mở danh sách</translation>
+    </message>
+</context>
+<context>
+    <name>pet::NotePage</name>
+    <message>
+        <source>Back</source>
+        <translation>Quay lại</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Sửa</translation>
+    </message>
+    <message>
+        <source>Add a note… (paste or drop a picture)</source>
+        <translation>Thêm ghi chú… (dán hoặc thả ảnh vào)</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Ghi chú</translation>
+    </message>
+    <message>
+        <source>Picture %1</source>
+        <translation>Ảnh %1</translation>
     </message>
 </context>
 <context>
@@ -1798,6 +1902,10 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
         <translation>Đang hiển thị %1.</translation>
     </message>
     <message>
+        <source>Todo</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
         <source>Plugin changes applied.</source>
         <translation>Đã áp dụng thay đổi plugin.</translation>
     </message>
@@ -1935,6 +2043,14 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
         <translation>Thú cưng hiện tại</translation>
     </message>
     <message>
+        <source>Show to&amp;do counter</source>
+        <translation>Hiện số &amp;việc cần làm</translation>
+    </message>
+    <message>
+        <source>The number of open tasks at the pet&apos;s feet. Click it to open the todo list.</source>
+        <translation>Số việc chưa xong ở chân thú cưng. Bấm vào để mở danh sách việc.</translation>
+    </message>
+    <message>
         <source>Behavior</source>
         <translation>Hành vi</translation>
     </message>
@@ -2053,6 +2169,14 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
     <message>
         <source>&amp;Restart now</source>
         <translation>&amp;Khởi động lại ngay</translation>
+    </message>
+    <message>
+        <source>Remind me when tas&amp;ks are due</source>
+        <translation>Nhắc khi việc đến hạ&amp;n</translation>
+    </message>
+    <message>
+        <source>A task with a time in the todo list asks then, and the day&apos;s first activity says what is due today.</source>
+        <translation>Việc có hẹn giờ trong danh sách sẽ nhắc đúng lúc đó, và hoạt động đầu tiên trong ngày sẽ báo hôm nay có gì đến hạn.</translation>
     </message>
     <message>
         <source>When no sessions remain</source>
@@ -2846,6 +2970,355 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
     <message>
         <source>Installation cancelled. Installed packs are unchanged.</source>
         <translation>Đã hủy cài đặt. Các gói đã cài không thay đổi.</translation>
+    </message>
+</context>
+<context>
+    <name>pet::TodoComposer</name>
+    <message>
+        <source>New task… (@2d, !)
+More lines and pictures become its note</source>
+        <translation>Việc mới… (@2d, !)
+Các dòng sau và ảnh sẽ thành ghi chú</translation>
+    </message>
+    <message>
+        <source>New task</source>
+        <translation>Việc mới</translation>
+    </message>
+    <message>
+        <source>Add task (%1)</source>
+        <translation>Thêm việc (%1)</translation>
+    </message>
+    <message>
+        <source>In a week</source>
+        <translation>Sau một tuần</translation>
+    </message>
+    <message>
+        <source>Other day</source>
+        <translation>Ngày khác</translation>
+    </message>
+    <message>
+        <source>No date</source>
+        <translation>Không đặt ngày</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Giờ</translation>
+    </message>
+    <message>
+        <source>Optional, such as 15:00 or 9am. A task with a time reminds you.</source>
+        <translation>Không bắt buộc, ví dụ 15:00 hoặc 9am. Việc có giờ sẽ được nhắc.</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Ngày</translation>
+    </message>
+    <message>
+        <source>Date: %1</source>
+        <translation>Ngày: %1</translation>
+    </message>
+    <message>
+        <source>Remove picture</source>
+        <translation>Bỏ ảnh</translation>
+    </message>
+    <message>
+        <source>Remove picture %1</source>
+        <translation>Bỏ ảnh %1</translation>
+    </message>
+</context>
+<context>
+    <name>pet::TodoPanel</name>
+    <message>
+        <source>%1 · saved</source>
+        <translation>%1 · đã lưu</translation>
+    </message>
+    <message>
+        <source>Reloaded</source>
+        <translation>Đã tải lại</translation>
+    </message>
+    <message>
+        <source>Could not create the list.</source>
+        <translation>Không tạo được danh sách.</translation>
+    </message>
+    <message>
+        <source>No lists yet</source>
+        <translation>Chưa có danh sách nào</translation>
+    </message>
+    <message>
+        <source>Could not link the folder.</source>
+        <translation>Không liên kết được thư mục.</translation>
+    </message>
+    <message>
+        <source>Link folder</source>
+        <translation>Liên kết thư mục</translation>
+    </message>
+    <message>
+        <source>Checklist</source>
+        <translation>Danh sách</translation>
+    </message>
+    <message>
+        <source>Tasks</source>
+        <translation>Các việc</translation>
+    </message>
+    <message>
+        <source>Keep open</source>
+        <translation>Giữ mở</translation>
+    </message>
+    <message>
+        <source>List options</source>
+        <translation>Tùy chọn danh sách</translation>
+    </message>
+    <message>
+        <source>Choose a list</source>
+        <translation>Chọn danh sách</translation>
+    </message>
+    <message>
+        <source>Add to existing list…</source>
+        <translation>Thêm vào danh sách có sẵn…</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Để sau</translation>
+    </message>
+    <message>
+        <source>Never for this folder</source>
+        <translation>Không hỏi về thư mục này</translation>
+    </message>
+    <message>
+        <source>+ Link folder…</source>
+        <translation>+ Liên kết thư mục…</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Quay lại</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>Đồng ý</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Hủy</translation>
+    </message>
+    <message>
+        <source>All lists</source>
+        <translation>Tất cả danh sách</translation>
+    </message>
+    <message>
+        <source>Inbox</source>
+        <translation>Hộp chung</translation>
+    </message>
+    <message>
+        <source>Todo</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>List: %1</source>
+        <translation>Danh sách: %1</translation>
+    </message>
+    <message>
+        <source>Session started in %1</source>
+        <translation>Phiên mới bắt đầu ở %1</translation>
+    </message>
+    <message>
+        <source>Create list “%1”</source>
+        <extracomment>%1 = the folder&apos;s name, which the new list takes</extracomment>
+        <translation>Tạo danh sách “%1”</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Đã xong</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Ảnh</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>%1 ảnh</translation>
+    </message>
+    <message>
+        <source>Done: %1</source>
+        <translation>Đã xong: %1</translation>
+    </message>
+    <message>
+        <source>important</source>
+        <translation>quan trọng</translation>
+    </message>
+    <message>
+        <source>overdue: %1</source>
+        <translation>quá hạn: %1</translation>
+    </message>
+    <message>
+        <source>due: %1</source>
+        <translation>hạn: %1</translation>
+    </message>
+    <message>
+        <source>has a note</source>
+        <translation>có ghi chú</translation>
+    </message>
+    <message>
+        <source>Write what the task is first.</source>
+        <translation>Ghi nội dung việc trước đã.</translation>
+    </message>
+    <message>
+        <source>Write the time like 15:00 or 9am.</source>
+        <translation>Ghi giờ kiểu 15:00 hoặc 9am.</translation>
+    </message>
+    <message>
+        <source>Could not add the task.</source>
+        <translation>Không thêm được việc.</translation>
+    </message>
+    <message>
+        <source>Could not change the task.</source>
+        <translation>Không sửa được việc.</translation>
+    </message>
+    <message>
+        <source>Moved to Done</source>
+        <translation>Đã chuyển sang Đã xong</translation>
+    </message>
+    <message>
+        <source>Could not delete the task.</source>
+        <translation>Không xóa được việc.</translation>
+    </message>
+    <message>
+        <source>Task deleted</source>
+        <translation>Đã xóa việc</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Hoàn tác</translation>
+    </message>
+    <message>
+        <source>Cannot undo: the list changed since.</source>
+        <translation>Không hoàn tác được: danh sách đã đổi.</translation>
+    </message>
+    <message>
+        <source>Could not save: %1</source>
+        <translation>Không lưu được: %1</translation>
+    </message>
+    <message>
+        <source>Changed outside Agent Pet</source>
+        <translation>Đã bị sửa bên ngoài Agent Pet</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Tải lại</translation>
+    </message>
+    <message>
+        <source>Keep mine</source>
+        <translation>Giữ bản của tôi</translation>
+    </message>
+    <message>
+        <source>The task is gone; your note is in the archive.</source>
+        <translation>Việc này không còn nữa; ghi chú của bạn nằm trong kho lưu trữ.</translation>
+    </message>
+    <message>
+        <source>Could not add the picture.</source>
+        <translation>Không thêm được ảnh.</translation>
+    </message>
+    <message>
+        <source>Picture added</source>
+        <translation>Đã thêm ảnh</translation>
+    </message>
+    <message>
+        <source>No unused pictures</source>
+        <translation>Không có ảnh thừa</translation>
+    </message>
+    <message>
+        <source>1 picture removed</source>
+        <translation>Đã xoá 1 ảnh</translation>
+    </message>
+    <message>
+        <source>%1 pictures removed</source>
+        <translation>Đã xoá %1 ảnh</translation>
+    </message>
+    <message>
+        <source>New list…</source>
+        <translation>Danh sách mới…</translation>
+    </message>
+    <message>
+        <source>Clear done</source>
+        <translation>Dọn việc đã xong</translation>
+    </message>
+    <message>
+        <source>Linked folders…</source>
+        <translation>Thư mục liên kết…</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Đổi tên…</translation>
+    </message>
+    <message>
+        <source>Merge into…</source>
+        <translation>Gộp vào…</translation>
+    </message>
+    <message>
+        <source>Delete list</source>
+        <translation>Xóa danh sách</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Mở thư mục</translation>
+    </message>
+    <message>
+        <source>Open in editor</source>
+        <translation>Mở bằng trình soạn thảo</translation>
+    </message>
+    <message>
+        <source>Clean up pictures</source>
+        <translation>Dọn ảnh thừa</translation>
+    </message>
+    <message>
+        <source>Could not clear the done tasks.</source>
+        <translation>Không dọn được việc đã xong.</translation>
+    </message>
+    <message>
+        <source>Done tasks archived</source>
+        <translation>Đã lưu trữ việc đã xong</translation>
+    </message>
+    <message>
+        <source>Could not delete the list.</source>
+        <translation>Không xóa được danh sách.</translation>
+    </message>
+    <message>
+        <source>List moved to the archive</source>
+        <translation>Đã chuyển danh sách vào kho lưu trữ</translation>
+    </message>
+    <message>
+        <source>Could not merge the lists.</source>
+        <translation>Không gộp được danh sách.</translation>
+    </message>
+    <message>
+        <source>Lists merged</source>
+        <translation>Đã gộp danh sách</translation>
+    </message>
+    <message>
+        <source>%1 · Linked folders</source>
+        <translation>%1 · Thư mục liên kết</translation>
+    </message>
+    <message>
+        <source>Unlink</source>
+        <translation>Bỏ liên kết</translation>
+    </message>
+    <message>
+        <source>Unlink %1</source>
+        <translation>Bỏ liên kết %1</translation>
+    </message>
+    <message>
+        <source>No folders yet. Sessions in a linked folder use this list.</source>
+        <translation>Chưa có thư mục nào. Phiên chạy trong thư mục liên kết sẽ dùng danh sách này.</translation>
+    </message>
+    <message>
+        <source>Name of the new list</source>
+        <translation>Tên danh sách mới</translation>
+    </message>
+    <message>
+        <source>New name of the list</source>
+        <translation>Tên mới của danh sách</translation>
+    </message>
+    <message>
+        <source>Could not rename the list.</source>
+        <translation>Không đổi tên được danh sách.</translation>
     </message>
 </context>
 <context>

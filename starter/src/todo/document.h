@@ -1,0 +1,82 @@
+#pragma once
+#include "due.h"
+#include <QByteArray>
+#include <QDate>
+#include <QString>
+#include <QVector>
+#include <functional>
+
+// A todo list as a Markdown file (docs/adr/0066-todo-lists.md). The file is the only stored copy of the tasks, so
+// the model keeps every line: an edit rewrites only the lines of the task it touches, and everything the parser
+// does not understand stays byte for byte, in place.
+namespace pet::todo {
+struct Task {
+    int line = 0;  // Index of the task's own line; how edits name a task.
+    int lines = 1; // With the indented lines under it (its note), which move with it.
+    QString title; // Without its tokens.
+    QString text;  // With them, as the line has it.
+    bool important = false;
+    Due due;
+    QString note; // The indented lines under it, without their indent.
+    bool done = false;
+    QDate doneOn;
+};
+struct Group {
+    QString name;     // The `##` heading; empty for tasks above the first one.
+    int heading = -1; // Its line; -1 for the unnamed group.
+    bool done = false; // `## Done`.
+    QVector<Task> tasks;
+};
+class Document {
+public:
+    Document() : Document(QByteArray()) {}
+    explicit Document(const QByteArray &data);
+    QByteArray bytes() const;
+    // The unnamed group first (it may be empty), then one per `##` heading.
+    const QVector<Group> &groups() const { return groups_; }
+    int openCount() const;
+    // Adds an open task to the first group that is not Done, its tokens at the end and `note` under it. False for
+    // an empty one.
+    bool add(const QString &title, const QString &note = {});
+    bool rename(int line, const QString &text);
+    // Replaces the lines under the task, indented as they were. False when the note would not change.
+    bool setNote(int line, const QString &note);
+    // A note as a task would keep it: no blank lines at either end, no indent common to all of it.
+    static QString tidyNote(const QString &note);
+    // Makes the shorthands of the open tasks `which` picks into dates, where they stand. True when any changed.
+    bool expand(const QDateTime &now, const std::function<bool(int line)> &which);
+    QByteArray lineText(int line) const { return lines_.value(line).text; }
+    int lineCount() const { return int(lines_.size()); }
+    // Ticking moves the task to the end of `## Done`, made on first use, and dates it; unticking moves it back
+    // to the first group. A box ticked outside Done is only unticked where it is.
+    bool setDone(int line, bool done, QDate today);
+    bool remove(int line);
+    // Into `group` (an index into groups()), before its `before`th task, or at its end for -1. Moving into or
+    // out of Done ticks or unticks.
+    bool move(int line, int group, int before, QDate today);
+    // Removes the Done sections and returns them as they were; empty when there is none.
+    QByteArray takeDone();
+    // Appends the other list's tasks, with their notes, to the groups of the same names.
+    void merge(const Document &other);
+
+private:
+    struct Line { QByteArray text, end; };
+    QString text(int line) const;
+    bool blank(int line) const;
+    bool find(int line, int &group, int &index) const;
+    int firstGroup() const;
+    int groupEnd(int group) const;
+    int groupNamed(const QString &name); // Makes the heading when there is none.
+    Line made(const QByteArray &text) const { return {text, eol_}; }
+    void insert(int at, const QVector<Line> &block);
+    void addBlock(int group, const QVector<Line> &block);
+    QVector<Line> take(int line, int lines);
+    void mark(QByteArray &line, const QString &text, bool done, QDate doneOn) const;
+    void settle(); // Line endings, then parse again.
+    void parse();
+    QVector<Line> lines_;
+    QVector<Group> groups_;
+    QByteArray eol_ = "\n";
+    bool bom_ = false, finalNewline_ = true;
+};
+}
