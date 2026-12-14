@@ -153,7 +153,8 @@ you pin it. **Settings → Pet → Show todo counter** hides the chip.
   can leave to take the screenshot.
 - **Checklist.** Ticking moves a task to Done, and the pet celebrates; unticking it or undoing the tick gets a
   failed face. **⋯** on a row (also the right button, or Shift+F10) sets the due date, marks it important,
-  moves it to another group, opens its list or deletes it.
+  moves it to another group or list, opens its list or deletes it. Ticking the last open task of every list
+  gets a bigger cheer.
   Click a title to edit it; on a list's page, drag to reorder or move between groups. Space ticks, F2 edits,
   Delete deletes, Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc steps back and then closes.
 - **Important and due.** A lone `!` marks a task important, and `@2026-12-14` or `@2026-12-14 15:00` dates
@@ -187,6 +188,7 @@ agent-pet todo add "Update the changelog"     # the current folder's list, else 
 agent-pet todo add --list api "Deploy ! @fri 15:00"
 agent-pet todo list [--list NAME | --all] [--json]
 agent-pet todo done 2                         # or part of the title
+agent-pet todo open --list api                # the panel on that list; again closes it
 ```
 
 Task text stays on your machine: it is never part of hooks, events, logs or the daily recap.

@@ -342,6 +342,24 @@ bool Store::remove(const QString &slug, Undo *undo) {
         return true;
     });
 }
+bool Store::moveTask(const QString &from, const std::function<int(const Document &)> &find, const QString &into,
+                     Undo *undo) {
+    if (from == into || !validSlug(from) || !validSlug(into)) return false;
+    return locked([&] {
+        Document source(read(from)), target(read(into));
+        const int line = find(source);
+        bool added = false;
+        for (const auto &group : source.groups())
+            for (const auto &task : group.tasks)
+                if (task.line == line && !task.done) added = target.add(task.text, task.note, group.name);
+        if (!added || !source.remove(line)) return false;
+        keep(undo, {path(from), path(into)});
+        // The new place first: a failure then leaves the task twice rather than nowhere.
+        if (!save(path(into), target.bytes()) || !save(path(from), source.bytes())) return false;
+        kept(undo);
+        return true;
+    });
+}
 bool Store::removeTask(const QString &slug, const std::function<int(const Document &)> &find, Undo *undo) {
     if (!validSlug(slug)) return false;
     return locked([&] {

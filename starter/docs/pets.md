@@ -233,6 +233,7 @@ A pet only says how each cue looks.
 | `long-turn`, `friday-evening`, `birthday` | how some finished turns are celebrated instead |
 | `may20`, `birthday`, `late-night` | special days and hours, among the idle fidgets |
 | `todo-done` | a task was ticked in the todo list; falls back to `celebrate` when unmapped |
+| `todo-clear` | the last open task of every todo list was ticked; falls back to `milestone`, then `celebrate` |
 | `todo-due` | a task in the todo list is due; falls back to `water`, then `eye-break` |
 | `todo-undone` | a finished task was opened again; falls back to the state of the `error` cue |
 | `todo-heavy` | adding a task made the todo lists long (15, then 30 open); nothing when unmapped |

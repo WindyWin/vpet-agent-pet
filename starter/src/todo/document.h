@@ -37,7 +37,8 @@ public:
     int openCount() const;
     // Adds an open task to the first group that is not Done, its tokens at the end and `note` under it. False for
     // an empty one.
-    bool add(const QString &title, const QString &note = {});
+    // `into` names a group to use instead, where the file has one that is not Done.
+    bool add(const QString &title, const QString &note = {}, const QString &into = {});
     bool rename(int line, const QString &text);
     // Sets the task's `@` date and time, or takes every date off it for an invalid `due`.
     bool setDue(int line, const Due &due);

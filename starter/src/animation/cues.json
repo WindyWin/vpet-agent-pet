@@ -45,6 +45,7 @@
     "water": { "kind": "reaction" },
     "reminder-done": { "kind": "reaction" },
     "todo-done": { "kind": "reaction" },
+    "todo-clear": { "kind": "reaction" },
     "todo-due": { "kind": "reaction" },
     "todo-undone": { "kind": "reaction" },
     "todo-heavy": { "kind": "reaction" },

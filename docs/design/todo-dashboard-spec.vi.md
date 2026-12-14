@@ -1,6 +1,8 @@
 # Todo: trang Tổng quan và bộ chuyển danh sách · spec
 
-- Trạng thái: **đợt 1 và 2 đã làm** (2026-12-14); đợt 3 chưa. Bằng chứng ở ADR 0068.
+- Trạng thái: **đã làm cả ba đợt** (2026-12-14), trừ việc chỉnh ngưỡng 120 giây và 15/30 việc, chờ dùng thử. Bằng
+  chứng ở ADR 0068.
+- Đợt 3: dải hỏi thư mục gọn còn một dòng ("<thư mục>: chưa có danh sách" · Tạo · Gắn vào… · ⋯ · ✕).
 - Thêm trong đợt 2 theo yêu cầu: bỏ tích hoặc hoàn tác một lần tích thì pet chạy hoạt ảnh thất bại (trigger
   `todo-undone`, mặc định là trạng thái `error` của pet). Trigger `todo-heavy` không mang theo mức.
 - Lệch khi làm đợt 1: ô soạn có dòng đích, nút + và bộ chuyển chọn đích được làm sớm từ đợt 2, vì Tổng quan là

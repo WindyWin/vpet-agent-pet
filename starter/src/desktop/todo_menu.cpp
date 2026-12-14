@@ -25,7 +25,7 @@ void TodoPanel::taskMenu(QTreeWidgetItem *item, const QPoint &where) {
     menu.setObjectName("todoRowMenu");
     const auto named = [](QAction *action, const char *name) { action->setObjectName(name); return action; };
     std::optional<QDate> day; // An invalid date takes the due date off.
-    QString group;
+    QString group, list;
     bool moving = false, important = task->important, marking = false, opening = false, removing = false;
     if (!ref.done) {
         auto *dates = menu.addMenu(tr("Due"));
@@ -62,6 +62,16 @@ void TodoPanel::taskMenu(QTreeWidgetItem *item, const QPoint &where) {
                     [&, name = each.name] { group = name; moving = true; });
         }
         groups->setEnabled(!groups->isEmpty());
+        auto *lists = menu.addMenu(tr("Move to list"));
+        auto others = sortedLists();
+        others.append({todo::Store::inbox, {}, {}, {}});
+        for (const auto &each : std::as_const(others)) {
+            if (each.slug == ref.slug) continue;
+            connect(named(lists->addAction(nameOf(each.slug).replace('&', "&&")), "todoList"), &QAction::triggered, this,
+                    [&list, slug = each.slug] { list = slug; });
+            lists->actions().last()->setData(each.slug);
+        }
+        lists->setEnabled(!lists->isEmpty());
     }
     if (overview_) connect(named(menu.addAction(tr("Open list")), "todoOpenList"), &QAction::triggered, this,
                            [&opening] { opening = true; });
@@ -82,7 +92,7 @@ void TodoPanel::taskMenu(QTreeWidgetItem *item, const QPoint &where) {
         }
         return;
     }
-    if (!day && !marking && !moving && !removing) return;
+    if (!day && !marking && !moving && !removing && list.isEmpty()) return;
     todo::Undo undo;
     const auto change = [&](todo::Document &changed) {
         const int at = locate(changed, ref);
@@ -98,16 +108,18 @@ void TodoPanel::taskMenu(QTreeWidgetItem *item, const QPoint &where) {
             if (!changed.groups()[i].done && changed.groups()[i].name == group) return changed.move(at, i, -1, today);
         return false;
     };
-    const bool written = removing
-        ? store_.removeTask(ref.slug, [&](const todo::Document &changed) { return locate(changed, ref); }, &undo)
+    const auto find = [&](const todo::Document &changed) { return locate(changed, ref); };
+    const bool written = removing ? store_.removeTask(ref.slug, find, &undo)
+        : !list.isEmpty() ? store_.moveTask(ref.slug, find, list, &undo)
         : store_.edit(ref.slug, change, &undo);
     if (!written) {
         // Choosing what a task already has is not a failure.
         auto copy = store_.load(ref.slug);
-        if (removing || locate(copy, ref) < 0 || !store_.error().isEmpty()) report(tr("Could not change the task."));
+        if (removing || !list.isEmpty() || locate(copy, ref) < 0 || !store_.error().isEmpty()) report(tr("Could not change the task."));
         return;
     }
-    remember(undo, removing ? tr("Task deleted") : tr("Task changed"));
+    remember(undo, removing ? tr("Task deleted") : !list.isEmpty() ? tr("Moved to %1").arg(nameOf(list)) : tr("Task changed"));
+    if (!list.isEmpty()) collapsed_.remove(list + '/');
     refresh();
     emit changed();
 }

@@ -143,7 +143,9 @@ messages; oversized datagrams and invalid envelopes are dropped.
 ### Todo control messages
 
 `agent-pet todo` writes the list files itself and then tells a running pet on the same endpoint:
-`{"todo":"open"}` toggles the panel and `{"todo":"reload"}` reads the files again. They are not events of
+`{"todo":"open"}` toggles the panel and `{"todo":"reload"}` reads the files again. An open may name one list's
+slug (`{"todo":"open","list":"api"}`), which opens or closes the panel on that list; a pet from before it ignores
+the field and toggles the panel. They are not events of
 protocol v1, carry no task text, and an older pet drops them as invalid events.
 
 ## State and ordering

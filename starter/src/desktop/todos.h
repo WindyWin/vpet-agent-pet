@@ -19,8 +19,9 @@ public:
     // An accepted agent event that says which folder it runs in.
     void sessionSeen(const Event &event);
     void toggle();
+    void toggleList(const QString &slug); // On that list; closes when it is already there.
     void open();
-    void command(const QString &command); // "open" toggles, "reload" reads the files again.
+    void command(const QString &command); // "open" or "open:<slug>" toggles, "reload" reads the files again.
     void reload();
     void stop(); // Before quitting: saves what was typed.
     // The tasks ringing now, as reminder keys. Called about once a second while the screen is unlocked: it also
@@ -35,6 +36,7 @@ public:
     TodoPanel &panel() { return panel_; }
     todo::Store &store() { return store_; }
     std::function<void(const QString &remark)> celebrate;
+    std::function<void(const QString &remark)> cleared; // Every list is empty; `celebrate` when unset.
     std::function<void()> stumble;  // A finished task was opened again.
     std::function<void()> overload; // Adding a task took the load past a threshold.
     std::function<qint64()> clock; // Milliseconds; replaceable for tests.
@@ -43,6 +45,7 @@ private:
     void follow();        // Tells the panel the latest session's list, or the folder to ask about.
     bool askable() const; // It has none, and the user may be asked.
     void count();         // The chip: what is open in every list.
+    int openTotal() const;
     void ticked(int left);
     void unticked();
     void added();
