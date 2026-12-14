@@ -125,7 +125,7 @@ qt_add_library(pet_ui STATIC
     src/desktop/touch.cpp src/desktop/wander.cpp src/desktop/wellness.cpp src/desktop/snooze.cpp src/desktop/alert_bubble.cpp src/desktop/monitor.cpp
     src/desktop/session_list.cpp src/desktop/quota_panel.cpp src/quota/service.cpp src/updates/controller.cpp
     src/desktop/conversation_text.cpp src/desktop/conversation_bubbles.cpp src/desktop/conversation_panel.cpp src/desktop/conversations.cpp
-    src/desktop/todo_composer.cpp src/desktop/todo_note.cpp src/desktop/todo_overview.cpp src/desktop/todo_panel.cpp
+    src/desktop/todo_composer.cpp src/desktop/todo_note.cpp src/desktop/todo_menu.cpp src/desktop/todo_overview.cpp src/desktop/todo_panel.cpp
     src/desktop/todo_switcher.cpp src/desktop/todos.cpp)
 target_include_directories(pet_ui PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(pet_ui PUBLIC Qt6::Widgets pet_sources pet_animation pet_events pet_updates pet_i18n pet_interactions Qt6::Network PRIVATE pet_native)

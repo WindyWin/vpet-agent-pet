@@ -137,7 +137,9 @@ you pin it. **Settings → Pet → Show todo counter** hides the chip.
 - **Overview.** The panel opens on every list at once: the latest session's project first, then the others by
   name, the Inbox last, each with all its open tasks. A project's **›** opens its own page, **+** aims the add
   box at it, and lists with nothing open fold into **Empty lists**. Reopening within two minutes returns you to
-  where you were. From 15 open tasks the pet says something about the load (✕ hides it for the day).
+  where you were. While something is late, due today or important, **Needs attention** shows just those. From
+  15 open tasks the pet says something about the load (✕ hides it for the day), and on adding your 15th or 30th
+  it reacts, once a day.
 - **Switching lists.** Click the title, or press Ctrl+K, to search lists by name or folder (accents are not
   needed) and see the ones you opened last. **← Overview**, Alt+← or Esc goes back.
 - **Projects.** When a session starts somewhere new, a strip on the Overview offers to make a list for that
@@ -149,7 +151,9 @@ you pin it. **Settings → Pet → Show todo counter** hides the chip.
   an image into the box to attach it (✕ removes one before adding). The **Date** button and **Time** field are
   optional; a time alone means its next coming. The box keeps what you wrote while the panel is closed, so you
   can leave to take the screenshot.
-- **Checklist.** Ticking moves a task to Done, and the pet celebrates.
+- **Checklist.** Ticking moves a task to Done, and the pet celebrates; unticking it or undoing the tick gets a
+  failed face. **⋯** on a row (also the right button, or Shift+F10) sets the due date, marks it important,
+  moves it to another group, opens its list or deletes it.
   Click a title to edit it; on a list's page, drag to reorder or move between groups. Space ticks, F2 edits,
   Delete deletes, Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc steps back and then closes.
 - **Important and due.** A lone `!` marks a task important, and `@2026-12-14` or `@2026-12-14 15:00` dates

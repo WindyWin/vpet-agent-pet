@@ -35,6 +35,8 @@ public:
     TodoPanel &panel() { return panel_; }
     todo::Store &store() { return store_; }
     std::function<void(const QString &remark)> celebrate;
+    std::function<void()> stumble;  // A finished task was opened again.
+    std::function<void()> overload; // Adding a task took the load past a threshold.
     std::function<qint64()> clock; // Milliseconds; replaceable for tests.
     std::function<QDateTime()> now; // The wall clock; likewise.
 private:
@@ -42,6 +44,8 @@ private:
     bool askable() const; // It has none, and the user may be asked.
     void count();         // The chip: what is open in every list.
     void ticked(int left);
+    void unticked();
+    void added();
     const QVector<todo::DueTask> &dated(); // Read again after a change.
     void watch();
     void layout();
@@ -57,6 +61,7 @@ private:
     todo::Repo recent_;         // The folder of the latest session.
     QSet<QString> notNow_;      // Folders not to ask about until their next session.
     qint64 celebrated_ = -celebrateEveryMs;
+    qint64 stumbled_ = -celebrateEveryMs; // Likewise for unticking.
     qint64 closed_ = -1;        // When the panel last hid; -1 before it ever did.
 };
 }

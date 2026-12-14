@@ -46,6 +46,8 @@
     "reminder-done": { "kind": "reaction" },
     "todo-done": { "kind": "reaction" },
     "todo-due": { "kind": "reaction" },
+    "todo-undone": { "kind": "reaction" },
+    "todo-heavy": { "kind": "reaction" },
     "plugin-event": { "kind": "reaction" }
   }
 }

@@ -37,10 +37,12 @@ bool EventRules::validTrigger(const QString &on) {
     if (on.startsWith("custom:")) return validEventName(on.mid(7));
     return agentEvents().contains(on) || findTrigger(on);
 }
-EventRules::EventRules(const QMap<QString, QVector<Reaction>> &pools) : pools_(pools) {
+EventRules::EventRules(const QMap<QString, QVector<Reaction>> &pools, const QMap<QString, QString> &states) : pools_(pools) {
     for (const auto &trigger : triggers())
-        for (const auto &cue : trigger.cues)
+        for (const auto &cue : trigger.cues) {
             if (!pools_.value(cue).isEmpty()) { rules_.append({{}, trigger.name, {}, {}, 1, 0, cue}); break; }
+            if (const auto state = states.value(cue); !state.isEmpty()) { rules_.append({{}, trigger.name, state, {}, 1, 0, {}}); break; }
+        }
 }
 void EventRules::add(const QVector<EventRule> &rules) { rules_ += rules; }
 // A rule whose cue the pet has no pool for has nothing to play; the loader refuses one, so this only guards a table

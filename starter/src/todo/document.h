@@ -39,6 +39,9 @@ public:
     // an empty one.
     bool add(const QString &title, const QString &note = {});
     bool rename(int line, const QString &text);
+    // Sets the task's `@` date and time, or takes every date off it for an invalid `due`.
+    bool setDue(int line, const Due &due);
+    bool setImportant(int line, bool important); // The `!`.
     // Replaces the lines under the task, indented as they were. False when the note would not change.
     bool setNote(int line, const QString &note);
     // A note as a task would keep it: no blank lines at either end, no indent common to all of it.

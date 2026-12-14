@@ -234,6 +234,8 @@ A pet only says how each cue looks.
 | `may20`, `birthday`, `late-night` | special days and hours, among the idle fidgets |
 | `todo-done` | a task was ticked in the todo list; falls back to `celebrate` when unmapped |
 | `todo-due` | a task in the todo list is due; falls back to `water`, then `eye-break` |
+| `todo-undone` | a finished task was opened again; falls back to the state of the `error` cue |
+| `todo-heavy` | adding a task made the todo lists long (15, then 30 open); nothing when unmapped |
 | `monday`, `lunch`, `leave-work`, `sleep` | the configured clock reminders; `lunch` falls back to `snack`, then `celebrate` when unmapped |
 | `eye-break`, `water`, `movement-break`, `reminder-done` | wellness reminders, and answering one |
 | `danger`, `konami` | a destructive command starts; the Konami code |

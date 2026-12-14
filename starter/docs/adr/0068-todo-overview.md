@@ -77,3 +77,17 @@ Each implementation phase appends its dated evidence here.
   Overview of 30 lists × 100 dated tasks took 45–50 ms; the test allows 1 s so that a slow CI runner passes.
 - Layout checked from offscreen renders in Vietnamese against mockup v3. Not yet tried on a live desktop, on
   Wayland layer-shell, macOS or Windows.
+
+### 2026-12-14: phase 2 (row menu, attention filter, reactions)
+
+- Built: `Document::setDue` and `setImportant`, the row menu on both pages (⋯, right button, Menu key,
+  Shift+F10), the "Needs attention" filter, and the `todo-heavy` trigger with a VPet pool (`startled`).
+- Added to the decision, asked by the user: opening a finished task again plays the `todo-undone` trigger. A
+  trigger may now end its cue list with a state cue, whose state every pet has, so `todo-undone` falls back to
+  the `error` state and pets installed before this need no change. Ticking already played `todo-done`; a drag
+  into or out of Done now does the same as the box.
+- Differs from the spec: the trigger carries no level, since the rule table has no way to tell them apart. A
+  level counts as announced even when a session needing the user kept the reaction from playing. The filter
+  gives way when a task is added that it would hide.
+- Not covered: unticking in the Markdown view or in another editor is not noticed.
+- On Linux, Release build: `ctest` 37/37, `verify_assets.py`, `todo-ui` 58 cases offscreen.

@@ -1,6 +1,8 @@
 # Todo: trang Tổng quan và bộ chuyển danh sách · spec
 
-- Trạng thái: **đợt 1 đã làm** (2026-12-14); đợt 2 và 3 chưa. Bằng chứng ở ADR 0068.
+- Trạng thái: **đợt 1 và 2 đã làm** (2026-12-14); đợt 3 chưa. Bằng chứng ở ADR 0068.
+- Thêm trong đợt 2 theo yêu cầu: bỏ tích hoặc hoàn tác một lần tích thì pet chạy hoạt ảnh thất bại (trigger
+  `todo-undone`, mặc định là trạng thái `error` của pet). Trigger `todo-heavy` không mang theo mức.
 - Lệch khi làm đợt 1: ô soạn có dòng đích, nút + và bộ chuyển chọn đích được làm sớm từ đợt 2, vì Tổng quan là
   trang mở đầu nên phải thêm được việc. Trang ghi chú vẫn được giữ khi mở lại trong 120 giây (để đi chụp màn hình rồi
   dán vào), khác mục "Mở panel và chip đếm".

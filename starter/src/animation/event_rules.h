@@ -54,8 +54,8 @@ public:
     static bool validTrigger(const QString &on);
 
     EventRules() = default; // No pools, so none of the pet's own rules.
-    // The pet's own rules for the pools of its catalog.
-    explicit EventRules(const QMap<QString, QVector<Reaction>> &pools);
+    // The pet's own rules for the pools of its catalog, and for the state of a state cue where a trigger names one.
+    explicit EventRules(const QMap<QString, QVector<Reaction>> &pools, const QMap<QString, QString> &states = {});
     void add(const QVector<EventRule> &rules); // After the rules already there.
     bool isEmpty() const { return rules_.isEmpty(); }
     int size() const { return int(rules_.size()); }
