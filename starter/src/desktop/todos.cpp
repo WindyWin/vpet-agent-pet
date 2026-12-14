@@ -3,6 +3,7 @@
 #include "pet_window.h"
 #include <QDateTime>
 #include <QDir>
+#include <QJsonObject>
 #include <QElapsedTimer>
 #include <QFileInfo>
 
@@ -35,6 +36,8 @@ TodoHub::TodoHub(PetWindow &window, const QString &folder, QObject *parent)
         if (!visible) closed_ = clock();
     });
     connect(&panel_, &TodoPanel::ticked, this, &TodoHub::ticked);
+    connect(&panel_, &TodoPanel::unticked, this, &TodoHub::unticked);
+    connect(&panel_, &TodoPanel::added, this, &TodoHub::added);
     connect(&panel_, &TodoPanel::resized, this, [this] { if (panel_.isVisible()) layout(); });
     watch();
     count();
@@ -43,7 +46,31 @@ void TodoHub::ticked(int left) {
     const auto time = clock();
     if (time - celebrated_ < celebrateEveryMs) return;
     celebrated_ = time;
+    stumbled_ = -celebrateEveryMs; // The latest of the two always shows.
     if (celebrate) celebrate(left ? Pet::tr("Done! %1 to go.").arg(left) : Pet::tr("All done!"));
+}
+void TodoHub::unticked() {
+    const auto time = clock();
+    if (time - stumbled_ < celebrateEveryMs) return;
+    stumbled_ = time;
+    celebrated_ = -celebrateEveryMs;
+    if (stumble) stumble();
+}
+// Once a day for each level, and only when the user's own adding crosses it: not on start-up, a reload or an undo.
+void TodoHub::added() {
+    int open = 0;
+    QStringList slugs{todo::Store::inbox};
+    for (const auto &list : store_.index().lists) slugs << list.slug;
+    for (const auto &slug : std::as_const(slugs)) open += store_.load(slug).openCount();
+    const int level = TodoPanel::loadLevel(open);
+    if (level <= TodoPanel::loadLevel(open - 1)) return;
+    const auto today = now().date().toString(Qt::ISODate);
+    const auto shown = todo::readState(store_.folder()).value("heavy_shown").toObject();
+    if (shown.value("day").toString() == today && shown.value("level").toInt() >= level) return;
+    todo::changeState(store_.folder(), [&](QJsonObject &state) {
+        state.insert("heavy_shown", QJsonObject{{"day", today}, {"level", level}});
+    });
+    if (overload) overload();
 }
 void TodoHub::sessionSeen(const Event &event) {
     const bool starts = event.kind == "session_start";

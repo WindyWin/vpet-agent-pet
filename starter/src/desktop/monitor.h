@@ -64,6 +64,10 @@ public:
     std::function<void(const QString &)> todoCommand;
     // Tasks were ticked: the pet's `todo-done` moment with the remark, unless a session needs the user.
     void todoDone(const QString &remark);
+    // A finished task was opened again, or adding one took the todo lists past a load threshold: the pet's
+    // `todo-undone` and `todo-heavy` moments, which play now or not at all.
+    void todoUndone();
+    void todoHeavy();
     // The todo lists' due tasks, which ask like the water and lunch reminders do. Unset: nothing rings.
     struct TodoSource {
         std::function<QVector<todo::Alarm>()> due; // Ringing now; only called while the screen is unlocked.
@@ -103,6 +107,7 @@ private:
     void ask(const QString &reminder);
     void released(bool ignored); // The reminder on screen went away unanswered.
     bool quiet() const { return window_.quiet(now_); }
+    void todoSurprise(const QString &trigger, const QString &key);
     bool react(const QString &trigger, qint64 stamp, qint64 now);
     void rest();
     void exercise();

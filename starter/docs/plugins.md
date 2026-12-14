@@ -260,6 +260,8 @@ pet has no art for, and no pack answers, is skipped, as before.
 | `monday`, `lunch`, `leave-work`, `sleep` | reminder | the configured clock reminders | the cue of the same name; `lunch` falls back to `snack`, then `celebrate` |
 | `eye-break`, `water` | reminder | the wellness reminders | `eye-break`, `water` |
 | `movement-break` | reminder | Break Buddy is due | `movement-break`, then `eye-break` |
+| `todo-undone` | surprise | a finished task of the [todo list](../README.md#todo-lists) is open again: unticked, or its tick undone | `todo-undone`, else the pet's `error` state |
+| `todo-heavy` | surprise | adding a task took the open ones, in all lists, to 15 or to 30; once a day for each | `todo-heavy` |
 | `todo-due` | reminder | a task of the [todo list](../README.md#todo-lists) is due | `todo-due`, then `water`, then `eye-break` |
 | `break-buddy` | surprise | a movement break starts, and while the break runs | `movement-break`, then `celebrate` |
 

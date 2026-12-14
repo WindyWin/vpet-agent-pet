@@ -245,6 +245,8 @@ int main(int argc, char **argv) {
             monitor.projectSeen = [&todos](const pet::Event &event) { todos->sessionSeen(event); };
             monitor.todoCommand = [&todos](const QString &command) { todos->command(command); };
             todos->celebrate = [&monitor](const QString &remark) { monitor.todoDone(remark); };
+            todos->stumble = [&monitor] { monitor.todoUndone(); };
+            todos->overload = [&monitor] { monitor.todoHeavy(); };
             monitor.todos = {[&todos] { return todos->due(); },
                              [&todos](const QString &key) { todos->finish(key); },
                              [&todos](const QString &key) { todos->showTask(key); },

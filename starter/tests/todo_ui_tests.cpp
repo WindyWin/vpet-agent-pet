@@ -24,6 +24,9 @@
 #include <QToolButton>
 #include <QListWidget>
 #include <QTimer>
+#include "behavior/runtime.h"
+#include "animation/stage.h"
+#include "animation/player.h"
 
 using namespace pet;
 
@@ -105,6 +108,37 @@ struct Desk {
         tree()->setCurrentItem(item);
         QTest::keyClick(tree(), key);
         QCoreApplication::processEvents(); // The panel acts once the tree's event is over.
+    }
+    // Opens a row's menu and takes the action of that name, or whatever `act` does with the menu.
+    void choose(const QString &title, const std::function<void(QMenu &)> &act) {
+        auto *item = row(title);
+        QVERIFY2(item, qPrintable(title));
+        tree()->setCurrentItem(item);
+        bool acted = false;
+        QTimer timer;
+        QObject::connect(&timer, &QTimer::timeout, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu || acted) return;
+            acted = true;
+            act(*menu);
+            menu->close();
+        });
+        timer.start(5);
+        QTest::keyClick(tree(), Qt::Key_F10, Qt::ShiftModifier);
+        QTRY_VERIFY(acted);
+        QCoreApplication::processEvents();
+    }
+    void choose(const QString &title, const QString &action) {
+        choose(title, [&](QMenu &menu) {
+            auto *found = menu.findChild<QAction *>(action);
+            QVERIFY2(found && found->isEnabled(), qPrintable(action));
+            found->trigger();
+        });
+    }
+    QPushButton *filter(const char *which) {
+        for (auto *button : panel().findChildren<QPushButton *>("tab"))
+            if (button->property("filter").toString() == which) return button;
+        return nullptr;
     }
     void session(const QString &project, const QString &kind = "prompt") {
         Event event;
@@ -599,6 +633,164 @@ private slots:
         desk.hub.reload();
         QTest::keyClick(desk.part<QLineEdit>("todoName"), Qt::Key_Escape);
         QVERIFY(banner->isVisible());
+    }
+    void theRowMenuChangesTheTaskWhereItStands() {
+        Desk desk;
+        writeFile(desk.inbox(), "## Now\n- [ ] call @2026-12-13 16:00\n  a note\n- [ ] other\n\n## Next\n- [ ] later\n");
+        desk.hub.open();
+        desk.choose("call", "todoDueTomorrow");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] call @2026-12-14 16:00\n  a note\n"));
+        desk.choose("call", "todoDueToday"); // 14:00 now, so the time is still ahead.
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] call @2026-12-13 16:00\n"));
+        desk.choose("call", "todoDueNone");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] call\n"));
+        desk.choose("call", "todoDueWeek");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] call @2026-12-20\n"));
+        desk.choose("call", "todoImportant");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] call ! @2026-12-20\n"));
+        desk.choose("call", "todoImportant");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] call @2026-12-20\n"));
+        desk.choose("call", [](QMenu &menu) { menu.findChild<QAction *>("todoGroup")->trigger(); });
+        QCOMPARE(readFile(desk.inbox()), QByteArray("## Now\n- [ ] other\n\n## Next\n- [ ] later\n- [ ] call @2026-12-20\n  a note\n"));
+        desk.choose("other", "todoDelete");
+        QVERIFY(!readFile(desk.inbox()).contains("other"));
+        desk.panel().undo();
+        QVERIFY(readFile(desk.inbox()).contains("other"));
+        desk.choose("later", "todoOpenList");
+        QCOMPARE(desk.panel().list(), QString(todo::Store::inbox));
+        QCOMPARE(desk.tree()->currentItem()->text(0), QString("later"));
+        // On a list's own page there is nothing to open.
+        desk.choose("later", [](QMenu &menu) { QVERIFY(!menu.findChild<QAction *>("todoOpenList")); });
+    }
+    void theRightButtonAndTheDotsOpenTheMenu() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] a\n");
+        desk.hub.open();
+        const auto rect = desk.tree()->visualItemRect(desk.row("a"));
+        for (const bool right : {false, true}) {
+            bool opened = false;
+            QTimer timer;
+            QObject::connect(&timer, &QTimer::timeout, [&] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu) return;
+                opened = menu->objectName() == "todoRowMenu";
+                menu->close();
+            });
+            timer.start(5);
+            const QPoint dots(rect.right() - 10, rect.top() + 8);
+            if (right) {
+                QContextMenuEvent event(QContextMenuEvent::Mouse, rect.center(), desk.tree()->viewport()->mapToGlobal(rect.center()));
+                QCoreApplication::sendEvent(desk.tree()->viewport(), &event);
+            } else QTest::mouseClick(desk.tree()->viewport(), Qt::LeftButton, {}, dots);
+            QTRY_VERIFY2(opened, right ? "right button" : "dots");
+            QCoreApplication::processEvents();
+        }
+    }
+    void onlyWhatNeedsAttentionCanBeShown() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] calm\n");
+        desk.hub.open();
+        QVERIFY(!desk.filter("urgent")->isVisible());
+        writeFile(desk.inbox(), "- [ ] calm\n- [ ] late @2026-12-01\n- [ ] key !\n");
+        desk.hub.reload();
+        QVERIFY(desk.filter("urgent")->isVisible());
+        QCOMPARE(desk.filter("urgent")->text(), QString("Needs attention 2"));
+        QCOMPARE(desk.filter("all")->text(), QString("All 3"));
+        desk.filter("urgent")->click();
+        QVERIFY(!desk.row("calm") && desk.row("late") && desk.row("key"));
+        desk.add("plain"); // It would be hidden, so everything shows again.
+        QVERIFY(desk.row("plain") && desk.row("calm"));
+        desk.filter("urgent")->click();
+        desk.reopen(1000);
+        QVERIFY(!desk.row("calm")); // Remembered while the app runs.
+        desk.press("late", Qt::Key_Space);
+        desk.press("key", Qt::Key_Space);
+        QVERIFY(!desk.filter("urgent")->isVisible());
+        QVERIFY(desk.row("calm"));
+    }
+    void untickingIsNoticed() {
+        Desk desk;
+        int stumbles = 0;
+        desk.hub.stumble = [&] { ++stumbles; };
+        writeFile(desk.inbox(), "- [ ] a\n- [ ] b\n");
+        desk.hub.open();
+        desk.press("a", Qt::Key_Space);
+        QCOMPARE(desk.remarks.size(), 1);
+        desk.panel().undo();
+        QCOMPARE(stumbles, 1);
+        desk.press("a", Qt::Key_Space); // Ticked again straight away: it celebrates again.
+        QCOMPARE(desk.remarks.size(), 2);
+        desk.panel().undo();
+        QCOMPARE(stumbles, 2);
+        desk.add("c"); // Undoing an addition unticks nothing.
+        desk.panel().undo();
+        QCOMPARE(stumbles, 2);
+        desk.openList();
+        desk.press("a", Qt::Key_Space);
+        desk.now += 20000;
+        auto *done = desk.row("Done");
+        done->setExpanded(true);
+        desk.press("a", Qt::Key_Space);
+        QCOMPARE(stumbles, 3);
+        // Dragging into Done and out again does the same as the box.
+        const auto drag = [&](const QString &title, const QString &onto) {
+            emit desk.tree()->moved(desk.row(title), desk.row(onto), true);
+            QCoreApplication::processEvents();
+        };
+        desk.now += 20000;
+        const auto remarked = desk.remarks.size();
+        drag("b", "Done");
+        QCOMPARE(desk.remarks.size(), remarked + 1);
+        desk.row("Done")->setExpanded(true);
+        drag("b", "a");
+        QCOMPARE(stumbles, 4);
+    }
+    void theLoadIsAnnouncedOnceForEachLevel() {
+        Desk desk;
+        int announced = 0;
+        desk.hub.overload = [&] { ++announced; };
+        const auto fill = [&](int count) {
+            QByteArray file = "## Now\n";
+            for (int i = 0; i < count; ++i) file += "- [ ] task " + QByteArray::number(i) + "\n";
+            writeFile(desk.inbox(), file);
+            desk.hub.reload();
+        };
+        fill(20); // Already past it on start-up, or changed outside: nothing.
+        desk.hub.open();
+        desk.add("more");
+        QCOMPARE(announced, 0);
+        fill(14);
+        desk.add("fifteenth");
+        QCOMPARE(announced, 1);
+        fill(14);
+        desk.add("again"); // Once a day.
+        QCOMPARE(announced, 1);
+        fill(29);
+        desk.add("thirtieth");
+        QCOMPARE(announced, 2);
+        desk.wall = desk.wall.addDays(1);
+        fill(14);
+        desk.add("next day");
+        QCOMPARE(announced, 3);
+    }
+    void thePetStumblesWhenATaskComesBack() {
+        PetWindow window(nullptr, {}, false);
+        window.show();
+        Monitor monitor(window);
+        auto &player = window.player();
+        monitor.todoUndone(); // VPet maps no pool of its own: the state of the error cue.
+        QCOMPARE(player.requestedState(), player.stateFor("error"));
+        monitor.todoDone("All done!"); // The latest of the two shows.
+        QVERIFY(player.requestedState() != player.stateFor("error"));
+        monitor.todoUndone();
+        QCOMPARE(player.requestedState(), player.stateFor("error"));
+    }
+    void thePetStartlesAtAHeavyLoad() {
+        PetWindow window(nullptr, {}, false);
+        window.show();
+        Monitor monitor(window);
+        monitor.todoHeavy();
+        QCOMPARE(window.player().requestedState(), QString("startled"));
     }
     void recentListsOutliveTheApp() {
         Desk desk;

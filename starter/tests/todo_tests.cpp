@@ -348,6 +348,22 @@ private slots:
         QVERIFY(document.remove(lineOf(document, "b")));
         QCOMPARE(document.bytes(), QByteArray("intro\n## Now\n* [ ] A!\n- [ ] c"));
     }
+    void duesAndImportanceRewriteOnlyTheirLine() {
+        using pet::todo::Due;
+        const QByteArray before = "## Now\r\n- [ ] call @2026-12-01 the bank ! @2026-12-13 09:00\r\n  a note\r\n- [ ] other\r\n";
+        pet::todo::Document document(before);
+        QVERIFY(document.setDue(1, Due{QDate(2026, 12, 20), QTime(9, 0)}));
+        QCOMPARE(document.bytes(), QByteArray("## Now\r\n- [ ] call @2026-12-01 the bank ! @2026-12-20 09:00\r\n  a note\r\n- [ ] other\r\n"));
+        QVERIFY(!document.setDue(1, Due{QDate(2026, 12, 20), QTime(9, 0)})); // No change.
+        QVERIFY(document.setImportant(1, false));
+        QCOMPARE(document.groups()[1].tasks[0].important, false);
+        QVERIFY(!document.setImportant(1, false));
+        QVERIFY(document.setImportant(1, true));
+        // Taking the date off takes the earlier one too, which would otherwise take its place.
+        QVERIFY(document.setDue(1, Due{}));
+        QCOMPARE(document.bytes(), QByteArray("## Now\r\n- [ ] call the bank !\r\n  a note\r\n- [ ] other\r\n"));
+        QVERIFY(!document.setDue(99, Due{QDate(2026, 12, 20), {}}));
+    }
     void movingWithinAndBetweenGroups() {
         const QByteArray start = "## Now\n- [ ] a\n- [ ] b\n  note\n- [ ] c\n\n## Next\n";
         Document document(start);

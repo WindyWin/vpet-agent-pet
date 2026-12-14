@@ -3121,6 +3121,14 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Tạo danh sách cho thư mục này</translation>
     </message>
     <message>
+        <source>All %1</source>
+        <translation>Tất cả %1</translation>
+    </message>
+    <message>
+        <source>Needs attention %1</source>
+        <translation>Cần chú ý %1</translation>
+    </message>
+    <message>
         <source>%1, open tasks: %2</source>
         <translation>%1, việc đang mở: %2</translation>
     </message>
@@ -3209,6 +3217,10 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Thêm việc vào %1</translation>
     </message>
     <message>
+        <source>Task actions</source>
+        <translation>Thao tác với việc này</translation>
+    </message>
+    <message>
         <source>Overview</source>
         <translation>Tổng quan</translation>
     </message>
@@ -3275,6 +3287,54 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
     <message>
         <source>Could not change the task.</source>
         <translation>Không sửa được việc.</translation>
+    </message>
+    <message>
+        <source>Due</source>
+        <translation>Hạn</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Hôm nay</translation>
+    </message>
+    <message>
+        <source>Tomorrow</source>
+        <translation>Ngày mai</translation>
+    </message>
+    <message>
+        <source>Next week</source>
+        <translation>Tuần sau</translation>
+    </message>
+    <message>
+        <source>Pick a date…</source>
+        <translation>Chọn ngày…</translation>
+    </message>
+    <message>
+        <source>Remove due date</source>
+        <translation>Bỏ hạn</translation>
+    </message>
+    <message>
+        <source>Important</source>
+        <translation>Quan trọng</translation>
+    </message>
+    <message>
+        <source>Move to group</source>
+        <translation>Chuyển vào nhóm</translation>
+    </message>
+    <message>
+        <source>Top of the list</source>
+        <translation>Đầu danh sách</translation>
+    </message>
+    <message>
+        <source>Open list</source>
+        <translation>Mở danh sách</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Xoá</translation>
+    </message>
+    <message>
+        <source>Task changed</source>
+        <translation>Đã sửa việc</translation>
     </message>
     <message>
         <source>Moved to Done</source>

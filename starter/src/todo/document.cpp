@@ -182,6 +182,35 @@ bool Document::rename(int line, const QString &text) {
     settle();
     return true;
 }
+bool Document::setDue(int line, const Due &due) {
+    int group, index;
+    if (!find(line, group, index)) return false;
+    const auto task = groups_[group].tasks[index];
+    if (task.due == due) return false;
+    auto parts = tokens(task.text);
+    // An earlier date of the line stays text until the last one goes; taking the date off takes those too.
+    while (!due.isValid() && parts.due.isValid()) {
+        const auto next = tokens(parts.title);
+        if (!next.due.isValid()) break;
+        parts.title = next.title;
+        parts.important = parts.important || next.important;
+    }
+    mark(lines_[line].text, parts.title + (parts.important ? " !" : "") + (due.isValid() ? " " + due.token() : QString()),
+         task.done, task.doneOn);
+    settle();
+    return true;
+}
+bool Document::setImportant(int line, bool important) {
+    int group, index;
+    if (!find(line, group, index)) return false;
+    const auto task = groups_[group].tasks[index];
+    if (task.important == important) return false;
+    const auto parts = tokens(task.text);
+    mark(lines_[line].text, parts.title + (important ? " !" : "") + (parts.due.isValid() ? " " + parts.due.token() : QString()),
+         task.done, task.doneOn);
+    settle();
+    return true;
+}
 bool Document::setNote(int line, const QString &note) {
     int group, index;
     if (!find(line, group, index)) return false;

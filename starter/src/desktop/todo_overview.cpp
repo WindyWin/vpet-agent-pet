@@ -22,7 +22,6 @@
 
 namespace pet {
 namespace {
-constexpr int busy = 15, swamped = 30; // Open tasks from which the pet remarks on the load.
 const QString emptyFold = QStringLiteral("*empty");
 
 QString shortFolder(const QString &folder) {
@@ -44,7 +43,6 @@ QPixmap tick(int side, qreal ratio) {
     painter.drawPolyline(QPolygonF{{side * 0.32, side * 0.52}, {side * 0.45, side * 0.65}, {side * 0.69, side * 0.37}});
     return pixmap;
 }
-int levelOf(int open) { return open >= swamped ? 2 : open >= busy ? 1 : 0; }
 }
 
 void TodoPanel::makeOverviewParts(QVBoxLayout *layout) {
@@ -73,6 +71,13 @@ void TodoPanel::makeOverviewParts(QVBoxLayout *layout) {
     ask->addWidget(askText_); ask->addLayout(buttons);
     layout->addWidget(ask_);
 
+    filter_ = new QWidget;
+    auto *filter = new QHBoxLayout(filter_); filter->setContentsMargins(0, 0, 0, 0); filter->setSpacing(0);
+    allTasks_ = new QPushButton; allTasks_->setObjectName("tab"); allTasks_->setProperty("filter", "all");
+    urgentTasks_ = new QPushButton; urgentTasks_->setObjectName("tab"); urgentTasks_->setProperty("filter", "urgent");
+    for (auto *button : {allTasks_, urgentTasks_}) { button->setCheckable(true); filter->addWidget(button, 1); }
+    layout->addWidget(filter_);
+
     nudgeRow_ = new QWidget;
     auto *nudge = new QHBoxLayout(nudgeRow_); nudge->setContentsMargins(4, 0, 0, 0);
     nudge_ = new QLabel; nudge_->setObjectName("todoNudge"); nudge_->setWordWrap(true); nudge_->setTextFormat(Qt::PlainText);
@@ -86,8 +91,15 @@ void TodoPanel::makeOverviewParts(QVBoxLayout *layout) {
     banner_->setWordWrap(true); banner_->setStyleSheet("font-weight:700; padding:4px;");
     layout->addWidget(doneMark_); layout->addWidget(banner_);
     for (QWidget *part : {static_cast<QWidget *>(sessionButton_), ask_, nudgeRow_,
-                          static_cast<QWidget *>(doneMark_), static_cast<QWidget *>(banner_)}) part->hide();
+                          static_cast<QWidget *>(doneMark_), static_cast<QWidget *>(banner_), filter_}) part->hide();
 
+    const auto show = [this](bool only) {
+        urgent_ = only;
+        shown_.clear();
+        refresh();
+    };
+    connect(allTasks_, &QPushButton::clicked, this, [show] { show(false); });
+    connect(urgentTasks_, &QPushButton::clicked, this, [show] { show(true); });
     connect(sessionButton_, &QPushButton::clicked, this, [this] { if (showList(session_)) present(); });
     // Until the next level, for the rest of the day.
     connect(nudgeClose_, &QToolButton::clicked, this, [this] {
@@ -125,10 +137,10 @@ void TodoPanel::updateStrip() {
         create_->setText(create_->fontMetrics().elidedText(words, Qt::ElideMiddle, 150));
         create_->setToolTip(tr("Make a list for this folder"));
     }
-    if (!overview_) { nudgeRow_->hide(); doneMark_->hide(); banner_->hide(); }
+    if (!overview_) { nudgeRow_->hide(); doneMark_->hide(); banner_->hide(); filter_->hide(); }
 }
 void TodoPanel::updateNudge(int open) {
-    const int level = overview_ ? levelOf(open) : 0;
+    const int level = overview_ ? loadLevel(open) : 0;
     const auto today = now().date();
     const auto dismissed = level ? todo::readState(store_.folder()).value("nudge_dismissed").toObject() : QJsonObject();
     if (!level || (dismissed.value("day").toString() == today.toString(Qt::ISODate) && dismissed.value("level").toInt() >= level)) {
@@ -148,6 +160,26 @@ void TodoPanel::updateNudge(int open) {
     nudge_->setText(lines[(today.toJulianDay() + level) % lines.size()].arg(open));
     nudgeRow_->setProperty("level", level);
     nudgeRow_->show();
+}
+// The two buttons show only while something needs attention; with nothing left that does, everything shows again.
+void TodoPanel::updateFilter(const Documents &documents, const QDateTime &time) {
+    int open = 0, pressing = 0;
+    bool late = false;
+    for (const auto &[slug, document] : documents) {
+        open += document.openCount();
+        for (const auto &group : document.groups())
+            for (const auto &task : group.tasks) {
+                pressing += urgent(task, time);
+                late = late || (!task.done && task.due.overdue(time));
+            }
+    }
+    if (overview_ && !pressing) urgent_ = false;
+    filter_->setVisible(overview_ && pressing > 0);
+    allTasks_->setText(tr("All %1").arg(open));
+    allTasks_->setChecked(!urgent_);
+    urgentTasks_->setText(tr("Needs attention %1").arg(pressing));
+    urgentTasks_->setChecked(urgent_);
+    urgentTasks_->setStyleSheet(late ? "color:#9a4a00;" : "");
 }
 void TodoPanel::updateTarget() { composer_->setTarget(overview_ ? nameOf(target_) : QString()); }
 QVector<todo::ListInfo> TodoPanel::sortedLists() const {
@@ -191,7 +223,13 @@ void TodoPanel::buildOverview(const Documents &documents, const QDateTime &time)
     }
     QStringList empty;
     for (const auto &[slug, document] : std::as_const(order)) {
-        const int count = document.openCount();
+        int count = document.openCount();
+        if (urgent_) {
+            count = 0;
+            for (const auto &group : document.groups())
+                for (const auto &task : group.tasks) count += urgent(task, time);
+            if (!count) continue;
+        }
         if (!count && slug != session_) { empty << slug; continue; }
         const auto name = nameOf(slug);
         auto *project = row(new QTreeWidgetItem(tree_), TodoTree::Project, name, slug);
@@ -202,10 +240,12 @@ void TodoPanel::buildOverview(const Documents &documents, const QDateTime &time)
                 groups << &group;
         bool late = false;
         for (const auto *group : std::as_const(groups)) {
+            if (urgent_ && std::none_of(group->tasks.begin(), group->tasks.end(), [&](const todo::Task &t) { return urgent(t, time); }))
+                continue;
             if (groups.size() > 1 && !group->name.isEmpty())
                 row(new QTreeWidgetItem(project), TodoTree::Label, group->name, slug, group->name);
             for (const auto &[task, nth] : ordered(*group, time)) {
-                if (task.done) continue;
+                if (task.done || (urgent_ && !urgent(task, time))) continue;
                 auto *item = new QTreeWidgetItem(project);
                 fillTask(item, slug, group->name, task, nth, time);
                 item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);

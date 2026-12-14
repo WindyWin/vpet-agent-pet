@@ -784,7 +784,8 @@ private slots:
             QVERIFY2(!trigger.cues.isEmpty(), qPrintable(trigger.name));
             for (const auto &cue : trigger.cues) {
                 const auto *known = pet::findCue(cue);
-                QVERIFY2(known && known->reaction, qPrintable(trigger.name + " draws from " + cue));
+                // A state cue ends the list: every pet has its state, so nothing after it would ever be asked.
+                QVERIFY2(known && (known->reaction || cue == trigger.cues.last()), qPrintable(trigger.name + " draws from " + cue));
                 reached.insert(cue);
             }
         }
@@ -850,7 +851,7 @@ private slots:
         pet::Player player(nullptr, pet::Catalog::build(source, &error));
         player.setRules(loaded.rules());
         const auto &rules = player.rules();
-        QCOMPARE(rules.size(), 4 + 5); // celebrate, lunch, Break Buddy and todo-done (through celebrate), then the pack's.
+        QCOMPARE(rules.size(), 5 + 5); // celebrate, lunch, Break Buddy, todo-done (through celebrate) and todo-undone (the error state).
         QCOMPARE(rules.draw("break-buddy")->state, QString("cheer")); // An existing pet needs no new art.
         QCOMPARE(rules.draw("danger")->state, QString("wave.dance")); QCOMPARE(rules.draw("danger")->say, QString("Whoa!"));
         QCOMPARE(rules.pick("custom:deploy", 0)->state, QString("cheer"));

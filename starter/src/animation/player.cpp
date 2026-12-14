@@ -27,18 +27,26 @@ Player::Player(QObject *parent, const QString &root, const QString &pet) : QObje
 Player::Player(QObject *parent, const Catalog &catalog) : QObject(parent) {
     open(catalog, "Empty animation catalog.");
 }
+// The state cues a trigger falls back to, as this pet plays them.
+static EventRules ownRules(const Catalog &catalog) {
+    QMap<QString, QString> states;
+    for (const auto &trigger : triggers())
+        for (const auto &cue : trigger.cues)
+            if (const auto state = catalog.stateFor(cue); !state.isEmpty()) states.insert(cue, state);
+    return EventRules(catalog.pools, states);
+}
 void Player::open(const Catalog &catalog, const QString &error) {
     timer_.setSingleShot(true);
     timer_.setTimerType(Qt::PreciseTimer);
     connect(&timer_, &QTimer::timeout, this, &Player::advance);
     if (!catalog.valid()) { fail(error); return; }
     catalog_ = catalog;
-    rules_ = EventRules(catalog_.pools);
+    rules_ = ownRules(catalog_);
     // The first idle is always the catalog's own entry; variants start with the second pass.
     variants_ = false; enter("idle"); variants_ = true;
 }
 void Player::setRules(const QVector<EventRule> &packs) {
-    rules_ = EventRules(catalog_.pools);
+    rules_ = ownRules(catalog_);
     rules_.add(packs);
 }
 const Move *Player::move(const QString &state) const {

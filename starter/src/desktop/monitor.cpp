@@ -178,9 +178,26 @@ void Monitor::todoDone(const QString &remark) {
     }
     using namespace behavior;
     auto &runtime = window_.stage().runtime();
+    runtime.withdraw("todo", "undone");
     runtime.submit({"todo", "done", "todo-done", Policy::Celebration, Lifetime::OneShot, runtime.now() + EasterEggs::surpriseMs,
                     {}, reaction->state, free ? text : QString()});
 }
+void Monitor::todoSurprise(const QString &trigger, const QString &key) {
+    if (!active_) return;
+    using namespace behavior;
+    auto &runtime = window_.stage().runtime();
+    const auto reaction = window_.player().rules().draw(trigger, random);
+    if (!reaction) return; // A pet with nothing for it leaves what is playing.
+    runtime.withdraw("todo", "done"); // What was just done is taken back, or bigger news.
+    const bool free = reminder_.isEmpty() && restLeft_ == 0 && !quiet() && !window_.petHidden();
+    if (reaction->state.isEmpty()) {
+        if (free && sessions_.unresolvedAttention() == 0 && !reaction->say.isEmpty()) say(reaction->say);
+        return;
+    }
+    runtime.submit({"todo", key, trigger, Policy::Surprise, Lifetime::OneShot, 0, {}, reaction->state, free ? reaction->say : QString()});
+}
+void Monitor::todoUndone() { todoSurprise("todo-undone", "undone"); }
+void Monitor::todoHeavy() { todoSurprise("todo-heavy", "heavy"); }
 void Monitor::update(qint64 now) {
     if (!active_) return;
     now_ = now;

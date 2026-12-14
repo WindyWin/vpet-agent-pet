@@ -24,6 +24,8 @@ class NotePage;
 class TodoComposer;
 // A group's tasks as they are shown, each with its place among the tasks of the same title and state.
 QVector<std::pair<todo::Task, int>> ordered(const todo::Group &group, const QDateTime &time);
+// Unfinished and late, due today or important: what "Needs attention" keeps.
+bool urgent(const todo::Task &task, const QDateTime &time);
 // The checklist: group rows and task rows. It only reports what the user asked for; the panel changes the files.
 class TodoTree : public QTreeWidget {
     Q_OBJECT
@@ -50,10 +52,12 @@ signals:
     void typed(const QString &text); // Typing goes to the add box.
     void editingDone();
     void noteRequested(QTreeWidgetItem *item);
+    void menuRequested(QTreeWidgetItem *item, const QPoint &where); // ⋯, the right button, the Menu key.
     // Pasted onto the current task, or dropped onto one.
     void pictured(QTreeWidgetItem *item, const QVector<QImage> &pictures);
 protected:
     void keyPressEvent(QKeyEvent *) override;
+    void contextMenuEvent(QContextMenuEvent *) override;
     // The delegate draws the fold arrows; the style would paint its selection colour beside the rows.
     void drawBranches(QPainter *, const QRect &, const QModelIndex &) const override {}
     void dragEnterEvent(QDragEnterEvent *) override;
@@ -70,6 +74,9 @@ protected:
 class TodoPanel : public QWidget {
     Q_OBJECT
 public:
+    // Open tasks, in every list together, from which the pet remarks on the load.
+    static constexpr int busyAt = 15, swampedAt = 30;
+    static int loadLevel(int open) { return open >= swampedAt ? 2 : open >= busyAt ? 1 : 0; }
     explicit TodoPanel(todo::Store &store, QWidget *parent = nullptr);
     // False when unsaved text that conflicts with the file keeps the current list open.
     bool showList(const QString &slug);
@@ -97,6 +104,8 @@ public:
 signals:
     void changed();               // The panel wrote the files.
     void ticked(int left);        // A task was finished; `left` are still open in its list.
+    void unticked();              // A finished task is open again.
+    void added();                 // The user added a task.
     void notNow(const QString &folder);
     void linked();                // A folder got a list, or was told to get none.
     void resized();               // It needs placing again.
@@ -133,6 +142,7 @@ private:
     void makeOverviewParts(QVBoxLayout *layout);
     void retranslateOverview();
     void updateStrip();
+    void updateFilter(const Documents &documents, const QDateTime &time);
     void updateNudge(int open);
     void updateTarget();
     void openSwitcher(TodoSwitcher::Mode mode);
@@ -155,7 +165,8 @@ private:
     void expandTyped(bool all); // Shorthands of the Markdown lines the user changed.
     void moveTask(QTreeWidgetItem *item, QTreeWidgetItem *target, bool below);
     void actionMenu();
-    void remember(const todo::Undo &undo, const QString &message);
+    void taskMenu(QTreeWidgetItem *item, const QPoint &where);
+    void remember(const todo::Undo &undo, const QString &message, bool tick = false);
     void forgetUndo();
     void setStatus(const QString &text, const QString &action = {}, const QString &other = {});
     void report(const QString &what); // A write that failed.
@@ -186,7 +197,8 @@ private:
     todo::Repo asked_;      // The folder the question is about.
     Name naming_ = Name::New;
     QSet<QString> collapsed_, expandedDone_;
-    QVector<todo::Undo> undos_;
+    QVector<std::pair<todo::Undo, bool>> undos_; // Whether each was a tick.
+    bool urgent_ = false;   // The overview shows only what needs attention.
     QTimer saveTimer_, statusTimer_;
     QSize bound_;           // What the pet's screen leaves for the panel.
 
@@ -202,7 +214,8 @@ private:
     QString noteSlug_, noteGroup_, noteTitle_, noteLoaded_; // The task whose note is open, and the note as read.
     bool noteDone_ = false, noteDirty_ = false, noteConflicted_ = false;
     int noteNth_ = 0;
-    QPushButton *sessionButton_, *create_, *join_;
+    QPushButton *sessionButton_, *create_, *join_, *allTasks_, *urgentTasks_;
+    QWidget *filter_;
     QWidget *ask_, *nudgeRow_;
     QAction *never_;
     QLabel *askText_, *nudge_, *doneMark_, *banner_;
