@@ -74,6 +74,7 @@ the order the decisions were made. For a map of the code, start with the
 | [0065](0065-clock-in-days-and-page.md) | Clock-in days and page | 2026-12-07 |
 | [0066](0066-todo-lists.md) | Todo lists in Markdown, one per project (built) | 2026-12-13 |
 | [0067](0067-input-methods-on-x11.md) | Input methods for X11 windows | 2026-12-14 |
+| [0068](0068-todo-overview.md) | Todo overview page and list switcher (proposed) | 2026-12-14 |
 
 ## Writing a record
 
