@@ -1,6 +1,7 @@
 #include "schedule.h"
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -30,12 +31,42 @@ Morning morning(const QVector<DueTask> &tasks, const QDateTime &now) {
     return count;
 }
 
-Schedule::Schedule(const QString &folder) : path_(folder + "/state.json") {
-    QFile file(path_);
-    if (!file.open(QIODevice::ReadOnly)) return;
+QJsonObject readState(const QString &folder) {
+    QFile file(folder + "/state.json");
+    if (!file.open(QIODevice::ReadOnly)) return {};
     // It only holds conveniences: a broken or newer file is started afresh.
     const auto object = QJsonDocument::fromJson(file.readAll()).object();
-    if (object.value("schema_version").toInt() != schema) return;
+    return object.value("schema_version").toInt() == schema ? object : QJsonObject();
+}
+void changeState(const QString &folder, const std::function<void(QJsonObject &)> &change) {
+    auto object = readState(folder);
+    change(object);
+    object.insert("schema_version", schema);
+    QDir().mkpath(folder);
+    QSaveFile file(folder + "/state.json");
+    if (file.open(QIODevice::WriteOnly)) { file.write(QJsonDocument(object).toJson()); file.commit(); }
+}
+QStringList recentLists(const Store &store) {
+    QStringList found;
+    for (const auto &value : readState(store.folder()).value("recent_lists").toArray()) {
+        const auto slug = value.toString();
+        if (found.size() < recentCount && !found.contains(slug) && Store::validSlug(slug)
+            && (slug == Store::inbox || !store.find(slug).isEmpty()))
+            found << slug;
+    }
+    return found;
+}
+void noteRecentList(const Store &store, const QString &slug) {
+    auto lists = recentLists(store);
+    if (lists.value(0) == slug) return;
+    lists.removeAll(slug);
+    lists.prepend(slug);
+    while (lists.size() > recentCount) lists.removeLast();
+    changeState(store.folder(), [&](QJsonObject &state) { state.insert("recent_lists", QJsonArray::fromStringList(lists)); });
+}
+
+Schedule::Schedule(const QString &folder) : folder_(folder) {
+    const auto object = readState(folder_);
     morning_ = QDate::fromString(object.value("morning").toString(), Qt::ISODate);
     const auto tasks = object.value("tasks").toObject();
     for (auto it = tasks.begin(); it != tasks.end(); ++it) {
@@ -53,11 +84,10 @@ void Schedule::save() const {
         if (it->reminded) entry.insert("reminded", true);
         tasks.insert(it.key(), entry);
     }
-    QJsonObject object{{"schema_version", schema}, {"tasks", tasks}};
-    if (morning_.isValid()) object.insert("morning", morning_.toString(Qt::ISODate));
-    QDir().mkpath(QFileInfo(path_).absolutePath());
-    QSaveFile file(path_);
-    if (file.open(QIODevice::WriteOnly)) { file.write(QJsonDocument(object).toJson()); file.commit(); }
+    changeState(folder_, [&](QJsonObject &object) {
+        object.insert("tasks", tasks);
+        if (morning_.isValid()) object.insert("morning", morning_.toString(Qt::ISODate));
+    });
 }
 QVector<DueTask> Schedule::ringing(const QVector<DueTask> &tasks, const QDateTime &now) {
     const bool watching = watched_.isValid() && watched_ <= now && watched_.msecsTo(now) <= gapMs;

@@ -1,6 +1,7 @@
 #pragma once
 #include "store.h"
 #include <QHash>
+#include <QJsonObject>
 #include <QSet>
 
 // When the dated tasks of every list ask for attention (docs/adr/0066-todo-lists.md): which ring now, and what
@@ -24,6 +25,14 @@ struct Morning {
 };
 Morning morning(const QVector<DueTask> &tasks, const QDateTime &now);
 
+// state.json: what only the app needs to remember, never the user's words. Each writer keeps the others' keys.
+QJsonObject readState(const QString &folder);
+void changeState(const QString &folder, const std::function<void(QJsonObject &)> &change);
+// The lists opened last, newest first, those that are gone left out.
+constexpr int recentCount = 3;
+QStringList recentLists(const Store &store);
+void noteRecentList(const Store &store, const QString &slug);
+
 class Schedule {
 public:
     // Checks further apart than this mean the pet was not watching (off, asleep or locked): what fell due meanwhile
@@ -45,7 +54,7 @@ private:
         bool reminded = false;
     };
     void save() const;
-    QString path_;
+    QString folder_;
     QHash<QString, Entry> entries_;
     QHash<QString, QString> dues_; // Key to date token, of the tasks seen last.
     QSet<QString> rung_;

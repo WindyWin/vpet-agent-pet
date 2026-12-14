@@ -51,8 +51,8 @@ repository root, with mockups `todo-dashboard-concept-v2.png` and `todo-dashboar
 
 - One panel page and one mode (`allLists`) go away; `rebuild()` splits into an overview tree and a list tree.
   A new `desktop/todo_switcher` widget and a target line in `TodoComposer`; no new target or library.
-- The Overview reads every list file on each build, as "All lists" does; a test bounds 30 lists × 100 tasks at
-  50 ms.
+- The Overview reads every list file on each build, as "All lists" does; 30 lists × 100 tasks should build in
+  about 50 ms.
 - The cue vocabulary and trigger table gain `todo-heavy`, documented in `docs/plugins.md`. Task text still never
   leaves the machine or reaches hooks, events, logs or the recap.
 - New strings need Vietnamese translations, including the pet's load lines.
@@ -62,3 +62,18 @@ repository root, with mockups `todo-dashboard-concept-v2.png` and `todo-dashboar
 ## Validation
 
 Each implementation phase appends its dated evidence here.
+
+### 2026-12-14: phase 1 (Overview and switcher)
+
+- Built: the Overview (session strip, projects, empty lists, empty states, load line), the switcher with its
+  search and `recent_lists`, the folder strip instead of the Prompt page, reopening within 120 s, the all-lists
+  chip, undo across pages, and 380 × 520 bounded by the screen.
+- Brought forward from phase 2: the composer's target line, a project's + and the switcher's target mode. The
+  Overview is where the panel opens, so without them phase 1 could not add a task there.
+- Differs from the spec: a task's note page is kept on reopening within 120 s, as before, so that a screenshot
+  can be taken for it. Folder and naming pages return to the main page as specified.
+- `state.json` gained one writer that keeps the other keys; the reminders' schedule used to rewrite the file.
+- On Linux, Release build: `ctest` 37/37, `todo-ui` 51 cases offscreen. Building the
+  Overview of 30 lists × 100 dated tasks took 45–50 ms; the test allows 1 s so that a slow CI runner passes.
+- Layout checked from offscreen renders in Vietnamese against mockup v3. Not yet tried on a live desktop, on
+  Wayland layer-shell, macOS or Windows.

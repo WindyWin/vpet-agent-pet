@@ -135,6 +135,10 @@ menu has **Linked folders…** (add, remove; mockup panel 2), **Rename**, **Merg
 the file to `archive/`). Slugs are the folder's basename, made unique with `-2`, `-3`; renaming changes the
 display name, not the file.
 
+> Since ADR 0068 the panel opens on an Overview, a searchable switcher replaces the dropdown, the question above
+> is a strip on the Overview and the chip counts every list: see
+> [todo-dashboard-spec.vi.md](todo-dashboard-spec.vi.md), which replaces the parts of this section it covers.
+
 The panel opens on the list of the most recent session; the dropdown offers each list with its open count,
 **All lists**, **Inbox** and **New list…**. All lists shows every list grouped by list, with the Markdown view
 off.

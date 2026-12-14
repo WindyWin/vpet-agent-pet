@@ -1,6 +1,9 @@
 # Todo: trang Tổng quan và bộ chuyển danh sách · spec
 
-- Trạng thái: **đã chốt thiết kế, chờ mockup v3 và ADR** (2026-12-14). Chưa có code.
+- Trạng thái: **đợt 1 đã làm** (2026-12-14); đợt 2 và 3 chưa. Bằng chứng ở ADR 0068.
+- Lệch khi làm đợt 1: ô soạn có dòng đích, nút + và bộ chuyển chọn đích được làm sớm từ đợt 2, vì Tổng quan là
+  trang mở đầu nên phải thêm được việc. Trang ghi chú vẫn được giữ khi mở lại trong 120 giây (để đi chụp màn hình rồi
+  dán vào), khác mục "Mở panel và chip đếm".
 - Nối tiếp [todo-spec.md](todo-spec.md) và [ADR 0066](../../starter/docs/adr/0066-todo-lists.md). Khi duyệt xong sẽ
   viết ADR 0068 (Proposed) bằng tiếng Anh, theo quy ước của `starter/docs/adr/`.
 - Hình minh hoạ theo spec: [mockup v3](todo-dashboard-mockup-v3.png), ghi chú [mockup v3](todo-dashboard-mockup-v3.vi.md).

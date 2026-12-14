@@ -39,6 +39,9 @@ TodoComposer::TodoComposer(QWidget *parent) : QWidget(parent) {
     now = [] { return QDateTime::currentDateTime(); };
     setAcceptDrops(true);
     auto *layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(4);
+    target_ = new QToolButton(this); target_->setObjectName("todoTarget"); target_->hide();
+    layout->addWidget(target_, 0, Qt::AlignLeft);
+    connect(target_, &QToolButton::clicked, this, &TodoComposer::targetRequested);
     input_ = new NoteEdit(this); input_->setObjectName("todoAdd");
     input_->setTabChangesFocus(true);
     input_->installEventFilter(this);
@@ -109,6 +112,7 @@ void TodoComposer::retranslate() {
     other_->setTitle(tr("Other day"));
     noDate_->setText(tr("No date"));
     calendar_->setLocale(interfaceLocale());
+    setTarget(targetName_);
     time_->setPlaceholderText(tr("Time"));
     time_->setToolTip(tr("Optional, such as 15:00 or 9am. A task with a time reminds you."));
     time_->setAccessibleName(tr("Time"));
@@ -128,6 +132,14 @@ void TodoComposer::setDate(QDate date) {
     refresh();
 }
 void TodoComposer::focus() { input_->setFocus(); }
+void TodoComposer::setTarget(const QString &list) {
+    targetName_ = list;
+    const auto words = list.isEmpty() ? QString() : tr("Into: %1").arg(list);
+    target_->setText(target_->fontMetrics().elidedText(words, Qt::ElideRight, 280) + QStringLiteral("  ▾"));
+    target_->setAccessibleName(words);
+    target_->setToolTip(tr("Choose where the task goes"));
+    target_->setVisible(!list.isEmpty());
+}
 QString TodoComposer::title() const {
     for (const auto &line : input_->toPlainText().split('\n'))
         if (!line.trimmed().isEmpty()) return line.trimmed();

@@ -130,30 +130,35 @@ stays, hides or quits once no sessions remain; see [install guide](docs/install.
 ## Todo lists
 
 The pet keeps a todo list for each project you work on with an agent. The chip at its feet shows the open
-tasks of the current list; click it to open the panel (also **Todo** in the pet's and tray menus, or
+tasks of all lists and turns amber while something is overdue; click it to open the panel (also **Todo** in the pet's and tray menus, or
 `agent-pet todo open`, which you can bind to a desktop shortcut). The panel closes on a click elsewhere unless
 you pin it. **Settings → Pet → Show todo counter** hides the chip.
 
-- **Projects.** The first time you open the panel after a session starts somewhere new, it asks whether to make
-  a list for that folder or add it to one you have. Folders with the same `origin` remote, and Git worktrees,
-  share a list. **⋯ → Linked folders…** adds or removes folders; a folder inside a repository can have its own
-  list.
+- **Overview.** The panel opens on every list at once: the latest session's project first, then the others by
+  name, the Inbox last, each with all its open tasks. A project's **›** opens its own page, **+** aims the add
+  box at it, and lists with nothing open fold into **Empty lists**. Reopening within two minutes returns you to
+  where you were. From 15 open tasks the pet says something about the load (✕ hides it for the day).
+- **Switching lists.** Click the title, or press Ctrl+K, to search lists by name or folder (accents are not
+  needed) and see the ones you opened last. **← Overview**, Alt+← or Esc goes back.
+- **Projects.** When a session starts somewhere new, a strip on the Overview offers to make a list for that
+  folder or add it to one you have. Folders with the same `origin` remote, and Git worktrees, share a list.
+  **⋯ → Linked folders…** on a list's page adds or removes folders; a folder inside a repository can have its
+  own list.
 - **Adding.** Write the task in the box at the bottom and press **+** or Ctrl+Enter (⌘↩ on macOS). The first
   line is the title; Enter starts another, and further lines become the task's note. Paste a screenshot or drop
   an image into the box to attach it (✕ removes one before adding). The **Date** button and **Time** field are
   optional; a time alone means its next coming. The box keeps what you wrote while the panel is closed, so you
   can leave to take the screenshot.
 - **Checklist.** Ticking moves a task to Done, and the pet celebrates.
-  Click a title to edit it, drag to reorder or move between groups. Space ticks, F2 edits, Delete deletes,
-  Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc closes.
+  Click a title to edit it; on a list's page, drag to reorder or move between groups. Space ticks, F2 edits,
+  Delete deletes, Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc steps back and then closes.
 - **Important and due.** A lone `!` marks a task important, and `@2026-12-14` or `@2026-12-14 15:00` dates
   it. When adding or editing you can type a shorthand instead: `@30m`, `@2h`, `@1h30m`, `@2d`, `@1w`, `@today`,
   `@tomorrow`, `@fri`, `@15:00`, `@9am`, `@fri 15:00`, or in Vietnamese `@nay`, `@mai`, `@t2`–`@t7`, `@cn` with
   `p`, `g`, `ng`, `tuan` for minutes, hours, days and weeks. The file always holds the date. In each group,
-  overdue tasks show first, then today's, then important ones; the file keeps your order. The chip turns amber
-  while something is overdue.
+  overdue tasks show first, then today's, then important ones; the file keeps your order.
 - **Reminders.** A task with a time asks when it comes, with **Done** and **Snooze** (15 minutes, 1 hour,
-  tomorrow at the same time); clicking the words opens the list. It waits while a session needs you and follows
+  tomorrow at the same time); clicking the words opens the Overview on that task. It waits while a session needs you and follows
   mute and snooze. The first activity of the day says how many are due today and overdue, as part of the
   clock-in question when that is on. What fell due while the pet was off or the screen locked does not ring.
   **Settings → Alerts and reminders → Remind me when tasks are due** turns both off.

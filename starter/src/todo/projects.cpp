@@ -11,6 +11,16 @@ static constexpr Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;
 static constexpr Qt::CaseSensitivity pathCase = Qt::CaseSensitive;
 #endif
 
+QString foldForSearch(const QString &text) {
+    const auto parts = text.normalized(QString::NormalizationForm_D).toCaseFolded();
+    QString folded;
+    folded.reserve(parts.size());
+    for (const auto c : parts) {
+        if (c.category() == QChar::Mark_NonSpacing) continue;
+        folded += c == QChar(0x0111) ? QChar('d') : c; // "đ" has no accent to take off.
+    }
+    return folded;
+}
 QString cleanFolder(const QString &folder) {
     if (folder.isEmpty() || !QDir::isAbsolutePath(folder)) return {};
     const auto canonical = QFileInfo(folder).canonicalFilePath(); // Empty when it no longer exists.
