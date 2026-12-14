@@ -7,6 +7,10 @@
 // under a lock and writes atomically, so the pet, `agent-pet todo` and an editor can all write them.
 namespace pet::todo {
 // What a change did, so that it can be taken back while the files are still as it left them.
+// How a picture in images/ is linked from a note.
+QString imageLink(const QString &path);
+// The pictures of the folder that the text links to, such as "images/api/review-pr-1.png".
+QStringList linkedImages(const QString &text);
 struct Undo {
     struct File {
         QString path;
@@ -49,6 +53,16 @@ public:
     bool rename(const QString &slug, const QString &name); // The display name; the file keeps its slug.
     bool merge(const QString &from, const QString &into, Undo *undo = nullptr);
     bool remove(const QString &slug, Undo *undo = nullptr); // The file moves to the archive.
+    // Deletes the task on the line `find` gives, with its note.
+    bool removeTask(const QString &slug, const std::function<int(const Document &)> &find, Undo *undo = nullptr);
+    // Files a picture as images/<list>/<task>-N.png and returns that path, relative to the folder; empty when it
+    // could not be written. Added to `undo`, so that taking the change back takes the file too.
+    QString addImage(const QString &slug, const QString &title, const QByteArray &png, Undo *undo = nullptr);
+    // The file a link in a note names, or empty for one outside the folder's images.
+    QString imagePath(const QString &link) const;
+    // Removes the pictures no list mentions; those an archived list mentions move to archive/images, where its
+    // links lead. Returns how many left images/.
+    int cleanImages(Undo *undo = nullptr);
     bool undo(const Undo &undo);
     QString error() const { return error_; }
 
@@ -61,6 +75,8 @@ private:
     bool save(const QString &path, const QByteArray &data);
     void keep(Undo *undo, const QStringList &paths) const; // Before a change.
     void kept(Undo *undo) const;                           // After it.
+    // The pictures of `candidates` (paths like images/api/x.png) that no list mentions leave images/. Locked.
+    int release(const QStringList &candidates, Undo *undo);
     QString uniqueSlug(const QString &name, const Index &index) const;
     QString archivePath(const QString &slug) const { return folder_ + "/archive/" + slug + ".md"; }
     bool archive(const QString &slug, const QByteArray &data);

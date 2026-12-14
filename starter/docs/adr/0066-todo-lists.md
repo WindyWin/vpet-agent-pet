@@ -1,6 +1,6 @@
 # 0066. Todo lists in Markdown, one per project
 
-- Status: Accepted; phases 1 and 2 built
+- Status: Accepted; built (phases 1 to 3)
 - Date: 2026-12-13
 
 ## Context
@@ -86,3 +86,50 @@ Decisions made while building it:
 - The Markdown view converts shorthands only on lines typed there, and leaves the cursor's line until the cursor
   leaves it, so `@1h` is not converted before `30m` follows.
 - One setting turns off both the reminders and the morning line.
+
+2026-12-13, phase 3, Linux (Arch, Qt 6.12.1):
+
+- `ctest`: all 37 suites pass. `todo` adds note parsing and rewriting (indent and line endings kept), picture
+  naming and links, removal with a deleted task, moving with cleared and deleted lists, cleaning, undo, and
+  paths outside `images/`. `todo-ui` adds the note page (click and Right key, formatted view, autosave, outside
+  changes, a task that vanished), pasting into the note, onto a row and into the Markdown view, a synthetic drop
+  on a row, and that pictures outside the folder are not read.
+- Offscreen renders of the rows and the note page were looked at. Not yet tried on a desktop: pasting a real
+  screenshot and dragging a file from a file manager or browser.
+
+Decisions made while building it:
+
+- A note is a page of the panel rather than a row that unfolds, so that a long note and its pictures have room.
+- A picture that an archived list still links to moves to `archive/images/` instead of being deleted: the
+  archive is there so that nothing is lost, and the same relative link works from it. Only a deleted task's
+  pictures and those no file mentions are removed, both with Undo.
+- Editing a link out of a note leaves its file until **Clean up pictures**.
+- A picture the note names outside `todo/images/` (a web address, another path) is never loaded; its address is
+  shown.
+- A paste that carries words as well as a picture of them (spreadsheet cells) stays words.
+
+2026-12-14, after first use: pictures could not be pasted into the one-line add box, and dating needed the
+shorthands. The add box became a composer: several lines (title, then note), pasted and dropped pictures filed
+only when the task is added, an optional date button and time field, and **+** or Ctrl+Enter to add. Enter
+alone now starts a new line. A picked day replaces one written in the title; a written time stays unless the time
+field has one. `ctest` passes all 37 suites, with `todo-ui` covering the composer; pasting a real screenshot has
+not been tried.
+
+2026-12-14, pictures on the note page: 64 px thumbnails were too small to read, and clicking one did not open
+the user's viewer. The note view now shows the pictures at its width, never larger than they are, and the panel
+grows to 520 × 640 (bounded by the screen) while such a note is open. Thumbnails remain while editing.
+
+- The viewer: on native Wayland with KDE, `QDesktopServices::openUrl` returned true and started no program
+  itself: it hands the file to the desktop portal, which asks "Open with" until the same application has been
+  picked three times for that type (its permission store held `org.kde.gwenview`, 2 of 3, for `image/png`),
+  whatever the default is. On Linux the todo panel
+  now runs `xdg-open`, without the pet's `QT_QPA_PLATFORM` and `AGENT_PET_LAYER_SHELL` in its environment, and
+  falls back to Qt where `xdg-open` is missing.
+- Re-rendering the note from inside the view's resize event crashed Qt (`QTextDocument::setHtml`); it is now
+  queued and keyed on a width that ignores whether the scrollbar is shown.
+- With a stand-in default viewer on KDE Wayland, a click on a picture started it in 12 of 12 runs.
+
+2026-12-14, rows: the small mark at the end of a row did not say whether a task had a description or pictures. A
+task with a note now has a second line under its title, the note's first line without the Markdown, led by a
+picture mark when there are pictures (with their count above one). The line opens the note; the faint mark on
+hover remains for tasks without one. `todo-ui` checks the line's text, the counts, the row height and the click.

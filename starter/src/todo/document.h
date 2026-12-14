@@ -17,6 +17,7 @@ struct Task {
     QString text;  // With them, as the line has it.
     bool important = false;
     Due due;
+    QString note; // The indented lines under it, without their indent.
     bool done = false;
     QDate doneOn;
 };
@@ -34,9 +35,14 @@ public:
     // The unnamed group first (it may be empty), then one per `##` heading.
     const QVector<Group> &groups() const { return groups_; }
     int openCount() const;
-    // Adds an open task to the first group that is not Done, its tokens at the end. False for an empty one.
-    bool add(const QString &title);
+    // Adds an open task to the first group that is not Done, its tokens at the end and `note` under it. False for
+    // an empty one.
+    bool add(const QString &title, const QString &note = {});
     bool rename(int line, const QString &text);
+    // Replaces the lines under the task, indented as they were. False when the note would not change.
+    bool setNote(int line, const QString &note);
+    // A note as a task would keep it: no blank lines at either end, no indent common to all of it.
+    static QString tidyNote(const QString &note);
     // Makes the shorthands of the open tasks `which` picks into dates, where they stand. True when any changed.
     bool expand(const QDateTime &now, const std::function<bool(int line)> &which);
     QByteArray lineText(int line) const { return lines_.value(line).text; }

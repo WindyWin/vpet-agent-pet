@@ -1,9 +1,10 @@
 #include "todo_panel.h"
 #include "desktop/overlay.h"
+#include "desktop/todo_composer.h"
+#include "desktop/todo_note.h"
 #include "i18n/contexts.h"
-#include "i18n/language.h"
 #include <QApplication>
-#include <QDesktopServices>
+#include <QClipboard>
 #include <QDir>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -12,41 +13,43 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMimeData>
 #include <QPainter>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScreen>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QStringDecoder>
 #include <QStyledItemDelegate>
 #include <QTextBlock>
+#include <QTextDocument>
 #include <QTreeWidgetItemIterator>
 #include <QToolButton>
-#include <QUrl>
 #include <QVBoxLayout>
 
 namespace pet {
 const QString TodoPanel::allLists = QStringLiteral("*");
 
 namespace {
-constexpr int box = 15, boxLeft = 4, textLeft = 26, rowPadding = 5, maxUndos = 20;
+constexpr int box = 15, boxLeft = 4, textLeft = 26, rowPadding = 5, previewGap = 2, maxUndos = 20;
 const QColor ink("#453324"), muted("#7a6450"), accent("#8a4b12"), soft("#f3e3c3"), paper("#fff7e3");
 // The important mark is orange, not red: red is the session badge.
 const QColor important("#e8741a"), todayInk("#9a4a00"), todayFill("#ffe0bd"), lateInk("#b3261e"), lateFill("#ffdcd6"), laterFill("#ece6da");
 constexpr int chipGap = 6, markSize = 16;
+constexpr QSize usualSize(340, 420), pictureSize(520, 640);
 
-// "Today 15:00", "Yesterday", "Fri", "18 Dec", in the interface's language.
-QString dueLabel(const todo::Due &due, QDate today) {
-    if (!due.isValid()) return {};
-    const QLocale locale(i18n::installed() == i18n::Language::Vietnamese ? QLocale::Vietnamese : QLocale::English);
-    const auto days = today.daysTo(due.date);
-    const QString day = days == 0 ? ::Todo::tr("Today")
-        : days == -1 ? ::Todo::tr("Yesterday")
-        : days == 1 ? ::Todo::tr("Tomorrow")
-        : days > 1 && days < 7 ? locale.dayName(due.date.dayOfWeek(), QLocale::ShortFormat)
-        : locale.toString(due.date, due.date.year() == today.year() ? QStringLiteral("d MMM") : QStringLiteral("d MMM yyyy"));
-    return due.time.isValid() ? day + ' ' + due.time.toString("HH:mm") : day;
+// What a row says about a task's note: how many pictures it has, and its first line of words without the Markdown.
+std::pair<int, QString> preview(const QString &note) {
+    static const QRegularExpression picture("!\\[[^\\]]*\\]\\([^)\\n]*\\)");
+    const int count = note.count(picture);
+    auto words = note;
+    QTextDocument document;
+    document.setMarkdown(words.remove(picture).left(500), QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) | QTextDocument::MarkdownNoHTML);
+    for (const auto &line : document.toPlainText().split('\n'))
+        if (!line.trimmed().isEmpty()) return {count, line.simplified()};
+    return {count, {}};
 }
 
 class Delegate : public QStyledItemDelegate {
@@ -59,9 +62,21 @@ public:
         font.setBold(true);
         return font;
     }
-    // The room the "!" and the due label take at the end of a row.
+    static bool noted(const QModelIndex &index) { return !index.data(TodoTree::NoteRole).toString().isEmpty(); }
+    static QFont previewFont(const QFont &base) {
+        auto font = chipFont(base);
+        font.setBold(false);
+        return font;
+    }
+    // The height of the box and the title: the preview of a note starts below it.
+    int titleHeight(const QFont &font, const QModelIndex &index) const {
+        const auto text = QFontMetrics(font).boundingRect(QRect(0, 0, textWidth(font, index), 10000), Qt::TextWordWrap,
+                                                          index.data(Qt::DisplayRole).toString());
+        return qMax(box, text.height());
+    }
+    // The room the note mark, the "!" and the due label take at the end of a row.
     static int chipsWidth(const QFont &base, const QModelIndex &index) {
-        int width = 0;
+        int width = markSize + chipGap;
         if (index.data(TodoTree::ImportantRole).toBool()) width += markSize + chipGap;
         const auto due = index.data(TodoTree::DueRole).toString();
         if (!due.isEmpty()) width += QFontMetrics(chipFont(base)).horizontalAdvance(due) + 14 + chipGap;
@@ -73,9 +88,8 @@ public:
     }
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         if (header(index)) return {100, option.fontMetrics.height() + 2 * rowPadding};
-        const auto text = option.fontMetrics.boundingRect(QRect(0, 0, textWidth(option.font, index), 10000), Qt::TextWordWrap,
-                                                          index.data(Qt::DisplayRole).toString());
-        return {100, qMax(box, text.height()) + 2 * rowPadding};
+        const int second = noted(index) ? QFontMetrics(previewFont(option.font)).height() + previewGap : 0;
+        return {100, titleHeight(option.font, index) + second + 2 * rowPadding};
     }
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         painter->save();
@@ -113,6 +127,37 @@ public:
                               Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, text);
             int right = row.right() - 4;
             const int top = row.top() + rowPadding;
+            // A note shows below the title: a picture mark when it has any, then its first words.
+            if (noted(index)) {
+                const auto small = previewFont(option.font);
+                const QFontMetrics metrics(small);
+                qreal left = row.left() + textLeft;
+                const qreal second = row.top() + rowPadding + titleHeight(option.font, index) + previewGap;
+                if (index.data(TodoTree::PicturesRole).toInt() > 0) {
+                    const QRectF frame(left + 0.5, second + (metrics.height() - 11) / 2.0, 14, 11);
+                    painter->setPen(QPen(accent, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); painter->setBrush(Qt::NoBrush);
+                    painter->drawRoundedRect(frame, 2, 2);
+                    painter->drawPolyline(QPolygonF{{frame.left() + 2, frame.bottom() - 2}, {frame.left() + 6, frame.top() + 5},
+                                                    {frame.left() + 9, frame.bottom() - 3}, {frame.left() + 11, frame.top() + 6},
+                                                    {frame.right() - 1.5, frame.bottom() - 2}});
+                    painter->setPen(Qt::NoPen); painter->setBrush(accent);
+                    painter->drawEllipse(QPointF(frame.right() - 4, frame.top() + 3.2), 1.3, 1.3);
+                    left = frame.right() + 5;
+                }
+                const QRectF line(left, second, row.right() - 4 - left, metrics.height());
+                painter->setFont(small); painter->setPen(muted);
+                painter->drawText(line, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                                  metrics.elidedText(index.data(TodoTree::PreviewRole).toString(), Qt::ElideRight, int(line.width())));
+            } else if (option.state & (QStyle::State_MouseOver | QStyle::State_Selected)) {
+                // Where a note would be written.
+                auto ink2 = muted;
+                ink2.setAlpha(80);
+                painter->setPen(QPen(ink2, 1.6, Qt::SolidLine, Qt::RoundCap));
+                const qreal left = right - markSize + 2;
+                for (int i = 0; i < 3; ++i)
+                    painter->drawLine(QPointF(left, top + 4 + i * 4.5), QPointF(left + (i == 2 ? 7 : 12), top + 4 + i * 4.5));
+            }
+            right -= markSize + chipGap;
             if (const auto due = index.data(TodoTree::DueRole).toString(); !due.isEmpty()) {
                 const auto urgency = index.data(TodoTree::UrgencyRole).toInt();
                 painter->setFont(chipFont(option.font));
@@ -144,18 +189,25 @@ public:
         if (header(index)) { item->setExpanded(!item->isExpanded()); return true; }
         const int x = mouse->position().toPoint().x() - option.rect.left();
         if (x < textLeft) { emit tree_->toggled(item); return true; }
+        if (noted(index) && mouse->position().y() - option.rect.top() > rowPadding + titleHeight(option.font, index)) {
+            emit tree_->noteRequested(item);
+            return true;
+        }
         const auto words = option.fontMetrics.boundingRect(QRect(0, 0, textWidth(option.font, index), 10000), Qt::TextWordWrap,
                                                            index.data(Qt::DisplayRole).toString());
         if (x <= textLeft + words.width() + 4) { tree_->edit(item); return true; }
-        return false;
+        emit tree_->noteRequested(item);
+        return true;
     }
     QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const override {
         auto *editor = new QLineEdit(parent);
         editor->setStyleSheet("QLineEdit{color:#453324; background:#fffdf6; border:1px solid #d8c4a0; border-radius:6px;}");
         return editor;
     }
-    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &) const override {
-        editor->setGeometry(option.rect.adjusted(textLeft - 4, 1, 0, -1));
+    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        auto area = option.rect.adjusted(textLeft - 4, 1, 0, -1);
+        area.setHeight(titleHeight(option.font, index) + 2 * rowPadding - 2); // The title, not the preview under it.
+        editor->setGeometry(area);
     }
     void setEditorData(QWidget *editor, const QModelIndex &index) const override {
         static_cast<QLineEdit *>(editor)->setText(index.data(TodoTree::TextRole).toString());
@@ -210,7 +262,7 @@ TodoTree::TodoTree(QWidget *parent) : QTreeWidget(parent) {
     setDragDropMode(QAbstractItemView::InternalMove);
     setFrameShape(QFrame::NoFrame);
     viewport()->setAutoFillBackground(false);
-    setStyleSheet("QTreeWidget{background:transparent; outline:0;} QTreeView::item:selected{background:transparent;}"
+    setStyleSheet("QTreeWidget{background:transparent; outline:0; selection-background-color:transparent;} QTreeView::item:selected{background:transparent;}"
                   "QTreeView::branch{background:transparent; image:none;}");
 }
 void TodoTree::edit(QTreeWidgetItem *item) {
@@ -224,6 +276,11 @@ void TodoTree::keyPressEvent(QKeyEvent *event) {
     if (editing()) return;
     auto *item = currentItem();
     const bool task = item && !item->data(0, HeaderRole).toBool();
+    if (task && event->matches(QKeySequence::Paste)) {
+        const auto images = pictures(QGuiApplication::clipboard()->mimeData());
+        if (!images.isEmpty()) { emit pictured(item, images); return; }
+    }
+    if (task && event->key() == Qt::Key_Right) { emit noteRequested(item); return; }
     switch (event->key()) {
     case Qt::Key_Space:
     case Qt::Key_Return:
@@ -247,7 +304,29 @@ void TodoTree::keyPressEvent(QKeyEvent *event) {
     }
     event->ignore(); // Esc and the panel's shortcuts.
 }
+void TodoTree::dragEnterEvent(QDragEnterEvent *event) {
+    if (event->source() != this && hasPictures(event->mimeData())) { event->acceptProposedAction(); return; }
+    QTreeWidget::dragEnterEvent(event);
+}
+void TodoTree::dragMoveEvent(QDragMoveEvent *event) {
+    if (event->source() != this && hasPictures(event->mimeData())) {
+        const auto *over = itemAt(event->position().toPoint());
+        if (over && !over->data(0, HeaderRole).toBool()) event->acceptProposedAction();
+        else event->ignore();
+        return;
+    }
+    QTreeWidget::dragMoveEvent(event);
+}
 void TodoTree::dropEvent(QDropEvent *event) {
+    if (event->source() != this) {
+        auto *over = itemAt(event->position().toPoint());
+        const auto images = pictures(event->mimeData());
+        if (!over || over->data(0, HeaderRole).toBool() || images.isEmpty()) return;
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        emit pictured(over, images);
+        return;
+    }
     auto *item = currentItem();
     auto *target = itemAt(event->position().toPoint());
     const bool below = dropIndicatorPosition() == QAbstractItemView::BelowItem;
@@ -267,12 +346,13 @@ void TodoTree::closeEditor(QWidget *editor, QAbstractItemDelegate::EndEditHint h
 
 TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), store_(store) {
     now = [] { return QDateTime::currentDateTime(); };
+    openFile = openOutside;
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_MacAlwaysShowToolWindow);
     overlay::prepare(this, true, true);
     setObjectName("todoPanel");
-    setFixedSize(340, 420);
+    setFixedSize(usualSize);
     setStyleSheet("#todoPanel{background:transparent;} QLabel{color:#453324;}"
                   "QPushButton{color:#8a4b12; background:#f3e3c3; border:0; border-radius:8px; padding:4px 10px; font-weight:600; min-height:24px;}"
                   "QPushButton:hover, QPushButton:focus{background:#ecd3a5;}"
@@ -305,9 +385,10 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
     auto *checklist = new QWidget;
     auto *checklistLayout = new QVBoxLayout(checklist); checklistLayout->setContentsMargins(0, 0, 0, 0);
     tree_ = new TodoTree(checklist);
-    add_ = new QLineEdit(checklist); add_->setObjectName("todoAdd");
-    checklistLayout->addWidget(tree_, 1); checklistLayout->addWidget(add_);
-    editor_ = new QPlainTextEdit; editor_->setObjectName("todoMarkdown");
+    composer_ = new TodoComposer(checklist);
+    composer_->now = [this] { return now(); };
+    checklistLayout->addWidget(tree_, 1); checklistLayout->addWidget(composer_);
+    editor_ = new NoteEdit; editor_->setObjectName("todoMarkdown");
     views_->addWidget(checklist); views_->addWidget(editor_);
     listsLayout->addWidget(views_, 1);
     pages_->addWidget(lists);
@@ -339,6 +420,8 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
     nameOk_ = new QPushButton; nameCancel_ = new QPushButton;
     auto *nameButtons = new QHBoxLayout; nameButtons->addStretch(1); nameButtons->addWidget(nameCancel_); nameButtons->addWidget(nameOk_);
     naming->addStretch(1); naming->addWidget(nameLabel_); naming->addWidget(name_); naming->addLayout(nameButtons); naming->addStretch(1);
+    note_ = new NotePage;
+    pages_->addWidget(note_);
 
     auto *footer = new QHBoxLayout;
     status_ = new QLabel(this); status_->setObjectName("todoStatus"); status_->setTextFormat(Qt::PlainText);
@@ -350,7 +433,7 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
     action_->hide(); otherAction_->hide();
 
     saveTimer_.setSingleShot(true); saveTimer_.setInterval(600);
-    connect(&saveTimer_, &QTimer::timeout, this, [this] { flush(false); });
+    connect(&saveTimer_, &QTimer::timeout, this, [this] { if (noteDirty_) saveNote(); else flush(false); });
     statusTimer_.setSingleShot(true); statusTimer_.setInterval(8000);
     connect(&statusTimer_, &QTimer::timeout, this, [this] { setStatus(markdown_ ? tr("%1 · saved").arg(list_ + ".md") : QString()); });
     connect(editor_, &QPlainTextEdit::textChanged, this, [this] {
@@ -364,12 +447,28 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
         const auto line = editor_->textCursor().block().text();
         if (todo::expandShorthands(line, now()) == line) { dirty_ = true; saveTimer_.start(); }
     });
+    connect(tree_, &TodoTree::noteRequested, this, &TodoPanel::openNote, Qt::QueuedConnection);
+    // While the drop is handled its item stays; the rows are rebuilt afterwards.
+    connect(tree_, &TodoTree::pictured, this, &TodoPanel::attach, Qt::QueuedConnection);
+    connect(note_, &NotePage::back, this, &TodoPanel::leaveNote);
+    connect(note_, &NotePage::openRequested, this, [this](const QString &path) { openFile(path); });
+    connect(note_, &NotePage::picturesChanged, this, &TodoPanel::fit);
+    connect(note_, &NotePage::edited, this, [this] {
+        noteDirty_ = true;
+        if (!noteConflicted_) { setStatus(QString()); saveTimer_.start(); }
+    });
+    const auto intoNote = [this](const QVector<QImage> &images) {
+        for (const auto &link : file(noteSlug_, noteTitle_, images)) note_->insertLink(link);
+    };
+    note_->editor()->picture = intoNote;
+    connect(note_, &NotePage::dropped, this, intoNote);
+    editor_->picture = [this](const QVector<QImage> &images) { pictureMarkdown(images); };
     connect(checklistTab_, &QPushButton::clicked, this, [this] { setMarkdown(false); });
     connect(markdownTab_, &QPushButton::clicked, this, [this] { setMarkdown(true); });
     connect(picker_, &QToolButton::clicked, this, &TodoPanel::listMenu);
     connect(menu_, &QToolButton::clicked, this, &TodoPanel::actionMenu);
     connect(pin_, &QToolButton::toggled, this, [this](bool on) { pin_->setIcon(pinIcon(on)); });
-    connect(add_, &QLineEdit::returnPressed, this, &TodoPanel::add);
+    connect(composer_, &TodoComposer::submitted, this, &TodoPanel::add);
     // The tree's own events are still running when it reports; rebuild the rows afterwards.
     connect(tree_, &TodoTree::toggled, this, [this](QTreeWidgetItem *item) { toggle(item); }, Qt::QueuedConnection);
     connect(tree_, &TodoTree::removeRequested, this, [this](QTreeWidgetItem *item) { removeTask(item); }, Qt::QueuedConnection);
@@ -377,8 +476,8 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
     connect(tree_, &TodoTree::renamed, this, &TodoPanel::renameTask);
     connect(tree_, &TodoTree::editingDone, this, [this] { if (stale_) refresh(); }, Qt::QueuedConnection);
     connect(tree_, &TodoTree::typed, this, [this](const QString &text) {
-        if (!add_->isVisible()) return;
-        add_->setFocus(); add_->insert(text);
+        if (!composer_->isVisible()) return;
+        composer_->focus(); composer_->input()->insertPlainText(text);
     });
     connect(tree_, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem *item) {
         if (loading_) return;
@@ -391,10 +490,21 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
         collapsed_.remove(key); expandedDone_.insert(key);
     });
     connect(action_, &QPushButton::clicked, this, [this] {
-        if (conflicted_) { dirty_ = false; conflicted_ = false; loadMarkdown(); setStatus(tr("Reloaded")); statusTimer_.start(); }
+        if (noteConflicted_) { noteConflicted_ = noteDirty_ = false; reloadNote(); setStatus(tr("Reloaded")); statusTimer_.start(); }
+        else if (conflicted_) { dirty_ = false; conflicted_ = false; loadMarkdown(); setStatus(tr("Reloaded")); statusTimer_.start(); }
         else undo();
     });
     connect(otherAction_, &QPushButton::clicked, this, [this] { // Keep mine.
+        if (noteConflicted_) {
+            noteConflicted_ = false;
+            const auto document = store_.load(noteSlug_);
+            const int line = locate(document, {noteSlug_, noteGroup_, noteTitle_, noteDone_, noteNth_});
+            for (const auto &group : document.groups())
+                for (const auto &task : group.tasks)
+                    if (task.line == line) noteLoaded_ = task.note;
+            saveNote();
+            return;
+        }
         conflicted_ = false;
         loaded_ = store_.read(list_); // What is being replaced is now the file as it is.
         flush();
@@ -440,7 +550,7 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
         s->setContext(Qt::WidgetWithChildrenShortcut);
         connect(s, &QShortcut::activated, this, slot);
     };
-    shortcut(QKeySequence("Ctrl+N"), [this] { if (pages_->currentIndex() == Lists) { setMarkdown(false); add_->setFocus(); } });
+    shortcut(QKeySequence("Ctrl+N"), [this] { if (pages_->currentIndex() == Lists) { setMarkdown(false); composer_->focus(); } });
     shortcut(QKeySequence(Qt::CTRL | Qt::Key_Tab), [this] { if (pages_->currentIndex() == Lists) setMarkdown(!markdown_); });
     // The text fields keep their own undo; everywhere else Ctrl+Z takes back the last change to the files.
     shortcut(QKeySequence::Undo, [this] { undo(); });
@@ -452,8 +562,7 @@ void TodoPanel::retranslate() {
     setWindowTitle(::Todo::tr("Todo"));
     setAccessibleName(::Todo::tr("Todo"));
     checklistTab_->setText(tr("Checklist")); markdownTab_->setText("Markdown");
-    add_->setPlaceholderText(tr("Add a task… (@2d, !)"));
-    add_->setAccessibleName(tr("Add a task… (@2d, !)"));
+    composer_->retranslate();
     editor_->setAccessibleName("Markdown");
     tree_->setAccessibleName(tr("Tasks"));
     pin_->setToolTip(tr("Keep open")); pin_->setAccessibleName(tr("Keep open"));
@@ -466,6 +575,7 @@ void TodoPanel::retranslate() {
     linkFolder_->setText(tr("+ Link folder…"));
     foldersBack_->setText(tr("Back"));
     nameOk_->setText(tr("OK")); nameCancel_->setText(tr("Cancel"));
+    note_->retranslate();
 }
 void TodoPanel::changeEvent(QEvent *event) {
     if (event->type() == QEvent::LanguageChange && picker_) {
@@ -496,7 +606,11 @@ void TodoPanel::hideEvent(QHideEvent *event) {
     emit visibilityChanged(false);
 }
 void TodoPanel::keyPressEvent(QKeyEvent *event) {
-    if (event->key() == Qt::Key_Escape) { close(); return; }
+    if (event->key() == Qt::Key_Escape) {
+        if (pages_->currentIndex() == Note) leaveNote();
+        else close();
+        return;
+    }
     QWidget::keyPressEvent(event);
 }
 void TodoPanel::paintEvent(QPaintEvent *) {
@@ -509,9 +623,10 @@ bool TodoPanel::pinned() const { return pin_->isChecked(); }
 void TodoPanel::setPinned(bool pinned) { pin_->setChecked(pinned); }
 void TodoPanel::present() {
     show(); raise(); activateWindow();
+    if (pages_->currentIndex() == Note) note_->takeFocus();
     if (pages_->currentIndex() != Lists) return;
     if (markdown_) editor_->setFocus();
-    else if (add_->isVisibleTo(this)) add_->setFocus();
+    else if (composer_->isVisibleTo(this)) composer_->focus();
     else tree_->setFocus();
 }
 void TodoPanel::place(const QRect &pet, const QVector<QRect> &screens) {
@@ -537,6 +652,8 @@ int TodoPanel::openCount() const {
 }
 bool TodoPanel::showList(const QString &slug) {
     if (slug == list_) {
+        // Reopening the panel keeps the note that was being read: a picture may be on its way from elsewhere.
+        if (pages_->currentIndex() == Note) { refresh(); return true; }
         setPage(Lists);
         refresh();
         return true;
@@ -555,15 +672,27 @@ bool TodoPanel::showList(const QString &slug) {
 }
 void TodoPanel::setPage(Page page) {
     pages_->setCurrentIndex(page);
+    fit();
     updateHeader();
     if (page != Lists) setStatus(QString());
+}
+void TodoPanel::fit() {
+    auto wanted = usualSize;
+    if (pages_->currentIndex() == Note && note_->hasPictureFiles()) {
+        wanted = pictureSize;
+        if (const auto *on = screen()) wanted = wanted.boundedTo(on->availableGeometry().size()).expandedTo(usualSize);
+    }
+    if (wanted == size()) return;
+    setFixedSize(wanted);
+    emit resized();
 }
 void TodoPanel::updateHeader() {
     picker_->setText((pages_->currentIndex() == Prompt ? tr("Todo") : shownName()) + QStringLiteral("  ▾"));
     picker_->setAccessibleName(tr("List: %1").arg(shownName()));
     menu_->setVisible(pages_->currentIndex() == Lists && list_ != allLists);
     markdownTab_->setEnabled(list_ != allLists);
-    add_->setVisible(list_ != allLists);
+    composer_->setVisible(list_ != allLists);
+    composer_->refresh();
 }
 bool TodoPanel::asking() const { return pages_->currentIndex() == Prompt; }
 void TodoPanel::askAbout(const todo::Repo &repo) {
@@ -583,13 +712,14 @@ void TodoPanel::reload() {
         // Its file is gone: deleted or merged elsewhere.
         bool listed = false;
         for (const auto &entry : store_.index().lists) listed = listed || entry.slug == list_;
-        if (!listed) { dirty_ = conflicted_ = false; showList(todo::Store::inbox); return; }
+        if (!listed && !noteDirty_) { dirty_ = conflicted_ = false; setPage(Lists); showList(todo::Store::inbox); return; }
     }
     if (pages_->currentIndex() == Folders) { showFolders(); return; }
     refresh();
 }
 void TodoPanel::refresh() {
     updateHeader();
+    if (pages_->currentIndex() == Note) { reloadNote(); return; }
     if (tree_->editing()) { stale_ = true; return; }
     stale_ = false;
     if (markdown_) {
@@ -671,6 +801,13 @@ void TodoPanel::rebuild() {
                 item->setData(0, TodoTree::TitleRole, task.title); item->setData(0, TodoTree::DoneRole, task.done);
                 item->setData(0, TodoTree::NthRole, nth);
                 item->setData(0, TodoTree::TextRole, task.text);
+                item->setData(0, TodoTree::NoteRole, task.note);
+                auto [pictureCount, words] = preview(task.note);
+                const auto counted = pictureCount == 1 ? tr("Picture") : tr("%1 pictures").arg(pictureCount);
+                if (words.isEmpty()) words = pictureCount ? counted : QStringLiteral("…");
+                else if (pictureCount > 1) words = QString("%1 · %2").arg(pictureCount).arg(words);
+                item->setData(0, TodoTree::PreviewRole, task.note.isEmpty() ? QString() : words);
+                item->setData(0, TodoTree::PicturesRole, pictureCount);
                 const auto label = task.done ? QString() : dueLabel(task.due, time.date());
                 item->setData(0, TodoTree::ImportantRole, !task.done && task.important);
                 item->setData(0, TodoTree::DueRole, label);
@@ -679,6 +816,8 @@ void TodoPanel::rebuild() {
                 auto spoken = task.done ? tr("Done: %1").arg(task.title) : task.title;
                 if (!task.done && task.important) spoken += ", " + tr("important");
                 if (!label.isEmpty()) spoken += ", " + (task.due.overdue(time) ? tr("overdue: %1") : tr("due: %1")).arg(label);
+                if (!task.note.isEmpty()) spoken += ", " + tr("has a note");
+                if (pictureCount) spoken += ", " + counted;
                 item->setData(0, Qt::AccessibleTextRole, spoken);
                 item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | (every ? Qt::NoItemFlags : Qt::ItemIsDragEnabled));
                 // Only where it was: following a ticked task into Done would unfold it.
@@ -708,15 +847,23 @@ QVector<QTreeWidgetItem *> TodoPanel::openRows() const {
     return rows;
 }
 void TodoPanel::add() {
-    const auto title = add_->text().trimmed();
-    if (title.isEmpty() || list_ == allLists) return;
-    todo::Undo undo;
-    const auto text = todo::expandShorthands(title, now());
-    if (!store_.edit(list_, [&](todo::Document &document) { return document.add(text); }, &undo)) {
+    if (list_ == allLists || composer_->isEmpty()) return;
+    const auto complain = [this](const QString &what) { setStatus(what); statusTimer_.start(); };
+    if (composer_->title().isEmpty()) { complain(tr("Write what the task is first.")); return; }
+    if (composer_->timeUnreadable()) { complain(tr("Write the time like 15:00 or 9am.")); return; }
+    const auto text = composer_->taskText();
+    const auto images = composer_->pictures();
+    todo::Undo filed, undo;
+    const auto links = file(list_, todo::tokens(text).title, images, &filed);
+    if (links.size() != images.size()) { store_.undo(filed); return; } // Already said why.
+    const auto note = (QStringList{composer_->note()} + links).join('\n'); // Blank ends are dropped.
+    if (!store_.edit(list_, [&](todo::Document &document) { return document.add(text, note); }, &undo)) {
+        store_.undo(filed);
         report(tr("Could not add the task."));
         return;
     }
-    add_->clear();
+    composer_->clear();
+    undo.files += filed.files;
     remember(undo, {});
     refresh(); emit changed();
 }
@@ -739,10 +886,10 @@ void TodoPanel::toggle(QTreeWidgetItem *item) {
 void TodoPanel::removeTask(QTreeWidgetItem *item) {
     const auto ref = refOf(item);
     todo::Undo undo;
-    if (!store_.edit(ref.slug, [&](todo::Document &document) {
-            const int line = locate(document, ref);
-            return line >= 0 && document.remove(line);
-        }, &undo)) { report(tr("Could not delete the task.")); return; }
+    if (!store_.removeTask(ref.slug, [&](const todo::Document &document) { return locate(document, ref); }, &undo)) {
+        report(tr("Could not delete the task."));
+        return;
+    }
     remember(undo, tr("Task deleted"));
     refresh(); emit changed();
 }
@@ -881,6 +1028,7 @@ void TodoPanel::expandTyped(bool all) {
 }
 bool TodoPanel::flush(bool all) {
     saveTimer_.stop();
+    if (noteDirty_) return saveNote();
     // Closing or switching views also converts what was left on the cursor's line.
     if (unexpanded_ && !dirty_ && store_.read(list_) != loaded_) unexpanded_ = false; // Changed since: not ours to redo.
     if (!dirty_ && !(all && unexpanded_)) return true;
@@ -909,10 +1057,147 @@ void TodoPanel::conflict() {
     setStatus(tr("Changed outside Agent Pet"), tr("Reload"), tr("Keep mine"));
 }
 void TodoPanel::stashUnsaved() {
-    if (flush() || !dirty_) return;
+    if (flush() || (!dirty_ && !noteDirty_)) return;
     QDir().mkpath(store_.folder() + "/archive");
-    QSaveFile file(store_.folder() + "/archive/" + list_ + "-unsaved.md");
-    if (file.open(QIODevice::WriteOnly)) { file.write(editor_->toPlainText().toUtf8()); file.commit(); }
+    QSaveFile file(store_.folder() + "/archive/" + (noteDirty_ ? noteSlug_ : list_) + "-unsaved.md");
+    const auto text = noteDirty_ ? "- [ ] " + noteTitle_ + "\n  " + note_->note().replace('\n', "\n  ") + "\n"
+                                 : editor_->toPlainText();
+    if (file.open(QIODevice::WriteOnly)) { file.write(text.toUtf8()); file.commit(); }
+}
+
+static const todo::Task *taskAt(const todo::Document &document, int line) {
+    for (const auto &group : document.groups())
+        for (const auto &task : group.tasks)
+            if (task.line == line) return &task;
+    return nullptr;
+}
+// The task the note page is about: where it was, or the only one of its title wherever it went.
+static int locateNoted(const todo::Document &document, const Ref &ref) {
+    const int line = locate(document, ref);
+    if (line >= 0) return line;
+    int found = -1, count = 0;
+    for (const auto &group : document.groups())
+        for (const auto &task : group.tasks)
+            if (task.title == ref.title) { found = task.line; ++count; }
+    return count == 1 ? found : -1;
+}
+void TodoPanel::openNote(QTreeWidgetItem *item) {
+    const auto ref = refOf(item);
+    const auto document = store_.load(ref.slug);
+    const auto *task = taskAt(document, locate(document, ref));
+    if (!task) { report(tr("Could not change the task.")); return; }
+    noteSlug_ = ref.slug; noteGroup_ = ref.group; noteTitle_ = ref.title; noteDone_ = ref.done; noteNth_ = ref.nth;
+    noteLoaded_ = task->note;
+    noteDirty_ = noteConflicted_ = false;
+    forgetUndo();
+    note_->open(task->title, task->note, store_.folder()); // Before the page is up, so that the editor keeps focus.
+    setPage(Note);
+    note_->takeFocus();
+}
+bool TodoPanel::saveNote() {
+    saveTimer_.stop();
+    if (!noteDirty_) return true;
+    if (noteConflicted_) return false;
+    const Ref ref{noteSlug_, noteGroup_, noteTitle_, noteDone_, noteNth_};
+    const auto words = todo::Document::tidyNote(note_->note());
+    bool same = false;
+    const bool written = store_.edit(noteSlug_, [&](todo::Document &document) {
+        const auto *task = taskAt(document, locateNoted(document, ref));
+        if (!task) return false;
+        if (task->note == words) { same = true; return false; }
+        return task->note == noteLoaded_ && document.setNote(task->line, words);
+    });
+    if (!written && !same) {
+        if (!store_.error().isEmpty()) { setStatus(tr("Could not save: %1").arg(store_.error())); return false; }
+        noteConflicted_ = true;
+        statusTimer_.stop();
+        setStatus(tr("Changed outside Agent Pet"), tr("Reload"), tr("Keep mine"));
+        return false;
+    }
+    noteLoaded_ = words; noteDirty_ = false;
+    if (written) { undos_.clear(); emit changed(); }
+    return true;
+}
+void TodoPanel::reloadNote() {
+    const auto document = store_.load(noteSlug_);
+    const auto *task = taskAt(document, locateNoted(document, {noteSlug_, noteGroup_, noteTitle_, noteDone_, noteNth_}));
+    if (!task) {
+        if (!noteDirty_) { setPage(Lists); reload(); return; }
+        // Nowhere to put what was typed: keep it beside the lists rather than drop it.
+        noteConflicted_ = true;
+        stashUnsaved();
+        noteConflicted_ = noteDirty_ = false;
+        setPage(Lists); shown_.clear(); reload();
+        setStatus(tr("The task is gone; your note is in the archive."));
+        statusTimer_.start();
+        return;
+    }
+    if (task->note == noteLoaded_) return;
+    if (noteDirty_) {
+        if (noteConflicted_) return;
+        noteConflicted_ = true;
+        saveTimer_.stop();
+        setStatus(tr("Changed outside Agent Pet"), tr("Reload"), tr("Keep mine"));
+        return;
+    }
+    noteLoaded_ = task->note;
+    note_->setNote(task->note);
+}
+void TodoPanel::leaveNote() {
+    if (pages_->currentIndex() != Note || !saveNote()) return; // A conflict is answered first.
+    setPage(Lists);
+    shown_.clear();
+    refresh();
+    tree_->setFocus();
+}
+QStringList TodoPanel::file(const QString &slug, const QString &title, const QVector<QImage> &images, todo::Undo *undo) {
+    QStringList links;
+    for (const auto &image : images) {
+        const auto path = store_.addImage(slug, title, encodePicture(image), undo);
+        if (path.isEmpty()) { setStatus(tr("Could not add the picture.")); statusTimer_.start(); break; }
+        links << todo::imageLink(path);
+    }
+    return links;
+}
+void TodoPanel::attach(QTreeWidgetItem *item, const QVector<QImage> &images) {
+    const auto ref = refOf(item);
+    todo::Undo filed, undo;
+    const auto links = file(ref.slug, ref.title, images, &filed);
+    if (links.isEmpty()) return;
+    if (!store_.edit(ref.slug, [&](todo::Document &document) {
+            const auto *task = taskAt(document, locate(document, ref));
+            return task && document.setNote(task->line, (task->note.isEmpty() ? QString() : task->note + '\n') + links.join('\n'));
+        }, &undo)) {
+        store_.undo(filed);
+        report(tr("Could not add the picture."));
+        return;
+    }
+    undo.files += filed.files;
+    remember(undo, tr("Picture added"));
+    refresh(); emit changed();
+}
+void TodoPanel::pictureMarkdown(const QVector<QImage> &images) {
+    // The picture joins the note of the task the cursor is in, and takes its name.
+    const todo::Document document(editor_->toPlainText().toUtf8());
+    const int cursor = editor_->textCursor().blockNumber();
+    QString title, indent;
+    for (const auto &group : document.groups())
+        for (const auto &task : group.tasks)
+            if (cursor >= task.line && cursor < task.line + task.lines) { title = task.title; indent = "  "; }
+    for (const auto &link : file(list_, title, images)) {
+        auto at = editor_->textCursor();
+        const bool blank = at.block().text().trimmed().isEmpty();
+        if (blank) { at.movePosition(QTextCursor::StartOfBlock); at.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor); }
+        else at.movePosition(QTextCursor::EndOfBlock);
+        at.insertText((blank ? QString() : QStringLiteral("\n")) + indent + link);
+        editor_->setTextCursor(at);
+    }
+}
+void TodoPanel::cleanImages() {
+    todo::Undo undo;
+    const int count = store_.cleanImages(&undo);
+    if (!count) { setStatus(tr("No unused pictures")); statusTimer_.start(); return; }
+    remember(undo, count == 1 ? tr("1 picture removed") : tr("%1 pictures removed").arg(count));
 }
 
 void TodoPanel::listMenu() {
@@ -930,7 +1215,7 @@ void TodoPanel::listMenu() {
     const auto *chosen = menu.exec(picker_->mapToGlobal(picker_->rect().bottomLeft()));
     if (!chosen) return;
     if (chosen == create) askName(Name::New);
-    else showList(chosen->data().toString());
+    else { leaveNote(); showList(chosen->data().toString()); }
 }
 void TodoPanel::actionMenu() {
     if (list_ == allLists || !flush()) return;
@@ -952,6 +1237,7 @@ void TodoPanel::actionMenu() {
     menu.addSeparator();
     auto *openFolder = menu.addAction(tr("Open folder"));
     auto *openEditor = menu.addAction(tr("Open in editor"));
+    auto *clean = menu.addAction(tr("Clean up pictures"));
     const auto *chosen = menu.exec(menu_->mapToGlobal(menu_->rect().bottomLeft()));
     if (!chosen) return;
     todo::Undo undo;
@@ -968,12 +1254,13 @@ void TodoPanel::actionMenu() {
         showList(todo::Store::inbox);
         remember(undo, tr("List moved to the archive"));
         emit changed(); emit linked();
-    } else if (chosen == openFolder) {
+    } else if (chosen == clean) cleanImages();
+    else if (chosen == openFolder) {
         QDir().mkpath(store_.folder());
-        QDesktopServices::openUrl(QUrl::fromLocalFile(store_.folder()));
+        openFile(store_.folder());
     } else if (chosen == openEditor) {
         if (!QFileInfo::exists(store_.path(list_))) store_.write(list_, store_.read(list_));
-        QDesktopServices::openUrl(QUrl::fromLocalFile(store_.path(list_)));
+        openFile(store_.path(list_));
     } else if (mergeInto && chosen->parent() == mergeInto) {
         const auto into = chosen->data().toString();
         if (!store_.merge(list_, into, &undo)) { report(tr("Could not merge the lists.")); return; }
@@ -1033,7 +1320,7 @@ void TodoPanel::acceptName() {
         if (!store_.rename(list_, name)) report(tr("Could not rename the list."));
         setPage(Lists); shown_.clear(); refresh();
     }
-    add_->setFocus();
+    composer_->focus();
     emit changed(); emit linked();
 }
 }

@@ -1,5 +1,6 @@
 #include "store.h"
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -9,6 +10,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QThread>
+#include <QUrl>
 #include <algorithm>
 
 namespace pet::todo {
@@ -21,6 +23,20 @@ static QByteArray contents(const QString &path, bool *exists = nullptr) {
     const bool open = file.open(QIODevice::ReadOnly);
     if (exists) *exists = open;
     return open ? file.readAll() : QByteArray();
+}
+QString imageLink(const QString &path) {
+    // Only what would end a Markdown link early; other letters stay readable.
+    return "![](" + QString(path).replace('%', "%25").replace(' ', "%20").replace('(', "%28").replace(')', "%29") + ")";
+}
+QStringList linkedImages(const QString &text) {
+    static const QRegularExpression link("\\]\\(\\s*(?:<(?:\\./)?(images/[^>\\n]+)>|(?:\\./)?(images/[^)\\s]+))");
+    QStringList found;
+    for (auto matches = link.globalMatch(text); matches.hasNext();) {
+        const auto m = matches.next();
+        const auto path = QUrl::fromPercentEncoding((m.captured(1) + m.captured(2)).toUtf8());
+        if (!found.contains(path)) found << path;
+    }
+    return found;
 }
 QString Store::defaultFolder() { return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/todo"; }
 bool Store::validSlug(const QString &slug) {
@@ -166,6 +182,7 @@ bool Store::clearDone(const QString &slug, Undo *undo) {
         keep(undo, {path(slug), archivePath(slug)});
         if (!archive(slug, done) || !save(path(slug), document.bytes())) return false;
         kept(undo);
+        release(linkedImages(QString::fromUtf8(done)), undo);
         return true;
     });
 }
@@ -317,10 +334,99 @@ bool Store::remove(const QString &slug, Undo *undo) {
         for (int i = 0; i < index.lists.size(); ++i)
             if (index.lists[i].slug == slug) { index.lists.removeAt(i); break; }
         keep(undo, {path(slug), indexPath(), archivePath(slug)});
-        if (QFileInfo::exists(path(slug)) && (!archive(slug, contents(path(slug))) || !QFile::remove(path(slug)))) return false;
+        const auto gone = contents(path(slug));
+        if (QFileInfo::exists(path(slug)) && (!archive(slug, gone) || !QFile::remove(path(slug)))) return false;
         if (!writeIndex(index)) return false;
         kept(undo);
+        release(linkedImages(QString::fromUtf8(gone)), undo);
         return true;
     });
+}
+bool Store::removeTask(const QString &slug, const std::function<int(const Document &)> &find, Undo *undo) {
+    if (!validSlug(slug)) return false;
+    return locked([&] {
+        Document document(read(slug));
+        const int line = find(document);
+        QString note;
+        for (const auto &group : document.groups())
+            for (const auto &task : group.tasks)
+                if (task.line == line) note = task.note;
+        if (line < 0 || !document.remove(line)) return false;
+        keep(undo, {path(slug)});
+        if (!save(path(slug), document.bytes())) return false;
+        kept(undo);
+        release(linkedImages(note), undo);
+        return true;
+    });
+}
+QString Store::imagePath(const QString &link) const {
+    const auto relative = QDir::cleanPath(link);
+    if (!relative.startsWith("images/") || relative.contains("/../") || relative.endsWith("/..")) return {};
+    return folder_ + '/' + relative;
+}
+QString Store::addImage(const QString &slug, const QString &title, const QByteArray &png, Undo *undo) {
+    if (!validSlug(slug) || png.isEmpty()) return {};
+    static const QRegularExpression other("[^\\p{L}\\p{N}]+", QRegularExpression::UseUnicodePropertiesOption);
+    static const QRegularExpression edges("^-+|-+$");
+    auto name = title.normalized(QString::NormalizationForm_C).toLower().replace(other, "-").left(40).remove(edges);
+    if (name.isEmpty()) name = "image";
+    QString relative;
+    locked([&] {
+        for (int n = 1;; ++n) {
+            relative = QString("images/%1/%2-%3.png").arg(slug, name, QString::number(n));
+            // Nor a name a picture in the archive has: it may have to go there one day.
+            if (!QFileInfo::exists(folder_ + '/' + relative) && !QFileInfo::exists(folder_ + "/archive/" + relative)) break;
+        }
+        if (!save(folder_ + '/' + relative, png)) { relative.clear(); return false; }
+        if (undo) undo->files.append({folder_ + '/' + relative, {}, png, false, true});
+        return true;
+    });
+    return relative;
+}
+int Store::release(const QStringList &candidates, Undo *undo) {
+    if (candidates.isEmpty()) return 0;
+    // What the Markdown files of a folder mention. Loose about spelling (percent escapes, backslashes, case,
+    // Unicode form), so that a link written by hand keeps its picture.
+    const auto spelled = [](QString text) { return text.replace('\\', '/').normalized(QString::NormalizationForm_C); };
+    const auto mentions = [&](const QString &folder) {
+        QString text;
+        for (const auto &file : QDir(folder).entryInfoList({"*.md"}, QDir::Files))
+            text += QString::fromUtf8(QByteArray::fromPercentEncoding(contents(file.absoluteFilePath()))) + '\n';
+        return spelled(text);
+    };
+    const auto lists = mentions(folder_), archived = mentions(folder_ + "/archive");
+    int count = 0;
+    for (const auto &relative : candidates) {
+        const auto file = imagePath(relative);
+        if (file.isEmpty() || lists.contains(spelled(relative), Qt::CaseInsensitive)) continue;
+        bool exists = false;
+        const auto data = contents(file, &exists);
+        if (!exists) continue;
+        if (archived.contains(spelled(relative), Qt::CaseInsensitive)) {
+            const auto kept = folder_ + "/archive/" + QDir::cleanPath(relative);
+            bool had = false;
+            const auto before = contents(kept, &had);
+            if (!save(kept, data)) continue;
+            if (undo) undo->files.append({kept, before, data, had, true});
+        }
+        if (!QFile::remove(file)) continue;
+        if (undo) undo->files.append({file, data, {}, true, false});
+        ++count;
+    }
+    return count;
+}
+int Store::cleanImages(Undo *undo) {
+    int count = 0;
+    if (undo) undo->files.clear();
+    locked([&] {
+        QStringList all;
+        const QDir root(folder_);
+        QDirIterator files(folder_ + "/images", {"*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp"},
+                           QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        while (files.hasNext()) all << root.relativeFilePath(files.next());
+        count = release(all, undo);
+        return true;
+    });
+    return count;
 }
 }

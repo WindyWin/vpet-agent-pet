@@ -14,6 +14,29 @@ static QString clean(const QString &title) {
     return QString(title).replace(breaks, " ").trimmed();
 }
 
+// The white space every line with words starts with.
+static QString indentOf(const QStringList &lines) {
+    static const QRegularExpression leading("^[ \\t]*");
+    QString common;
+    bool first = true;
+    for (const auto &line : lines) {
+        if (line.trimmed().isEmpty()) continue;
+        const auto indent = leading.match(line).captured();
+        if (first) common = indent;
+        while (!indent.startsWith(common)) common.chop(1);
+        first = false;
+    }
+    return common;
+}
+QString Document::tidyNote(const QString &note) {
+    static const QRegularExpression breaks("\\r\\n|[\\r\\n\\x{2028}\\x{2029}]");
+    auto lines = note.split(breaks);
+    while (!lines.isEmpty() && lines.first().trimmed().isEmpty()) lines.removeFirst();
+    while (!lines.isEmpty() && lines.last().trimmed().isEmpty()) lines.removeLast();
+    const int indent = int(indentOf(lines).size());
+    for (auto &line : lines) line = line.trimmed().isEmpty() ? QString() : line.mid(indent);
+    return lines.join('\n');
+}
 Document::Document(const QByteArray &data) {
     bom_ = data.startsWith(byteOrderMark);
     const auto body = bom_ ? data.mid(byteOrderMark.size()) : data;
@@ -81,6 +104,9 @@ void Document::parse() {
             end = j + 1;
         }
         task.lines = end - i;
+        QStringList note;
+        for (int j = i + 1; j < end; ++j) note << text(j);
+        task.note = tidyNote(note.join('\n'));
         groups_.last().tasks.append(task);
         i = end - 1;
     }
@@ -137,10 +163,13 @@ void Document::mark(QByteArray &line, const QString &text, bool done, QDate done
     if (done && doneOn.isValid()) made += QString(" ") + tick + doneOn.toString(Qt::ISODate);
     line = made.toUtf8();
 }
-bool Document::add(const QString &text) {
+bool Document::add(const QString &text, const QString &note) {
     const auto name = canonical(clean(text));
     if (name.isEmpty()) return false;
-    addBlock(firstGroup(), {made(("- [ ] " + name).toUtf8())});
+    QVector<Line> block{made(("- [ ] " + name).toUtf8())};
+    if (const auto tidy = tidyNote(note); !tidy.isEmpty())
+        for (const auto &words : tidy.split('\n')) block.append(made(words.isEmpty() ? QByteArray() : ("  " + words).toUtf8()));
+    addBlock(firstGroup(), block);
     return true;
 }
 bool Document::rename(int line, const QString &text) {
@@ -150,6 +179,24 @@ bool Document::rename(int line, const QString &text) {
     const auto task = groups_[group].tasks[index];
     if (canonical(task.text) == name) return false;
     mark(lines_[line].text, name, task.done, task.doneOn);
+    settle();
+    return true;
+}
+bool Document::setNote(int line, const QString &note) {
+    int group, index;
+    if (!find(line, group, index)) return false;
+    const auto task = groups_[group].tasks[index];
+    const auto tidy = tidyNote(note);
+    if (tidy == task.note) return false;
+    QStringList old;
+    for (int i = line + 1; i < line + task.lines; ++i) old << text(i);
+    auto indent = indentOf(old);
+    if (indent.isEmpty()) indent = "  ";
+    take(line + 1, task.lines - 1);
+    QVector<Line> block;
+    if (!tidy.isEmpty())
+        for (const auto &words : tidy.split('\n')) block.append(made(words.isEmpty() ? QByteArray() : (indent + words).toUtf8()));
+    insert(line + 1, block);
     settle();
     return true;
 }

@@ -1344,6 +1344,29 @@ Nguồn: %6</translation>
     </message>
 </context>
 <context>
+    <name>pet::NotePage</name>
+    <message>
+        <source>Back</source>
+        <translation>Quay lại</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Sửa</translation>
+    </message>
+    <message>
+        <source>Add a note… (paste or drop a picture)</source>
+        <translation>Thêm ghi chú… (dán hoặc thả ảnh vào)</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Ghi chú</translation>
+    </message>
+    <message>
+        <source>Picture %1</source>
+        <translation>Ảnh %1</translation>
+    </message>
+</context>
+<context>
     <name>pet::PetPicker</name>
     <message>
         <source>Pet character</source>
@@ -2950,6 +2973,59 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
     </message>
 </context>
 <context>
+    <name>pet::TodoComposer</name>
+    <message>
+        <source>New task… (@2d, !)
+More lines and pictures become its note</source>
+        <translation>Việc mới… (@2d, !)
+Các dòng sau và ảnh sẽ thành ghi chú</translation>
+    </message>
+    <message>
+        <source>New task</source>
+        <translation>Việc mới</translation>
+    </message>
+    <message>
+        <source>Add task (%1)</source>
+        <translation>Thêm việc (%1)</translation>
+    </message>
+    <message>
+        <source>In a week</source>
+        <translation>Sau một tuần</translation>
+    </message>
+    <message>
+        <source>Other day</source>
+        <translation>Ngày khác</translation>
+    </message>
+    <message>
+        <source>No date</source>
+        <translation>Không đặt ngày</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Giờ</translation>
+    </message>
+    <message>
+        <source>Optional, such as 15:00 or 9am. A task with a time reminds you.</source>
+        <translation>Không bắt buộc, ví dụ 15:00 hoặc 9am. Việc có giờ sẽ được nhắc.</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Ngày</translation>
+    </message>
+    <message>
+        <source>Date: %1</source>
+        <translation>Ngày: %1</translation>
+    </message>
+    <message>
+        <source>Remove picture</source>
+        <translation>Bỏ ảnh</translation>
+    </message>
+    <message>
+        <source>Remove picture %1</source>
+        <translation>Bỏ ảnh %1</translation>
+    </message>
+</context>
+<context>
     <name>pet::TodoPanel</name>
     <message>
         <source>%1 · saved</source>
@@ -2978,10 +3054,6 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
     <message>
         <source>Checklist</source>
         <translation>Danh sách</translation>
-    </message>
-    <message>
-        <source>Add a task… (@2d, !)</source>
-        <translation>Thêm việc… (@2d, !)</translation>
     </message>
     <message>
         <source>Tasks</source>
@@ -3057,6 +3129,14 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
         <translation>Đã xong</translation>
     </message>
     <message>
+        <source>Picture</source>
+        <translation>Ảnh</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>%1 ảnh</translation>
+    </message>
+    <message>
         <source>Done: %1</source>
         <translation>Đã xong: %1</translation>
     </message>
@@ -3071,6 +3151,18 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
     <message>
         <source>due: %1</source>
         <translation>hạn: %1</translation>
+    </message>
+    <message>
+        <source>has a note</source>
+        <translation>có ghi chú</translation>
+    </message>
+    <message>
+        <source>Write what the task is first.</source>
+        <translation>Ghi nội dung việc trước đã.</translation>
+    </message>
+    <message>
+        <source>Write the time like 15:00 or 9am.</source>
+        <translation>Ghi giờ kiểu 15:00 hoặc 9am.</translation>
     </message>
     <message>
         <source>Could not add the task.</source>
@@ -3117,6 +3209,30 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
         <translation>Giữ bản của tôi</translation>
     </message>
     <message>
+        <source>The task is gone; your note is in the archive.</source>
+        <translation>Việc này không còn nữa; ghi chú của bạn nằm trong kho lưu trữ.</translation>
+    </message>
+    <message>
+        <source>Could not add the picture.</source>
+        <translation>Không thêm được ảnh.</translation>
+    </message>
+    <message>
+        <source>Picture added</source>
+        <translation>Đã thêm ảnh</translation>
+    </message>
+    <message>
+        <source>No unused pictures</source>
+        <translation>Không có ảnh thừa</translation>
+    </message>
+    <message>
+        <source>1 picture removed</source>
+        <translation>Đã xoá 1 ảnh</translation>
+    </message>
+    <message>
+        <source>%1 pictures removed</source>
+        <translation>Đã xoá %1 ảnh</translation>
+    </message>
+    <message>
         <source>New list…</source>
         <translation>Danh sách mới…</translation>
     </message>
@@ -3147,6 +3263,10 @@ Tiện ích sẽ tắt trừ khi đã được bật trước đó. Tích hợp 
     <message>
         <source>Open in editor</source>
         <translation>Mở bằng trình soạn thảo</translation>
+    </message>
+    <message>
+        <source>Clean up pictures</source>
+        <translation>Dọn ảnh thừa</translation>
     </message>
     <message>
         <source>Could not clear the done tasks.</source>

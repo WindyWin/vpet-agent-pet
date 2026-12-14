@@ -38,6 +38,7 @@ TodoHub::TodoHub(PetWindow &window, const QString &folder, QObject *parent)
         if (!visible) closed_ = clock();
     });
     connect(&panel_, &TodoPanel::ticked, this, &TodoHub::ticked);
+    connect(&panel_, &TodoPanel::resized, this, [this] { if (panel_.isVisible()) layout(); });
     watch();
     count();
 }
@@ -105,6 +106,7 @@ void TodoHub::open() {
     count();
 }
 void TodoHub::showList(const QString &slug) {
+    panel_.leaveNote();
     panel_.showList(slug);
     panel_.reload();
     layout();

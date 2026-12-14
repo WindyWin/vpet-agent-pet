@@ -1,8 +1,17 @@
 #include "desktop/monitor.h"
 #include "desktop/pet_window.h"
+#include "desktop/todo_note.h"
 #include "desktop/todos.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
+#include <QDragEnterEvent>
+#include <QLabel>
+#include <QMenu>
+#include <QMimeData>
+#include <QScrollArea>
+#include <QTextBrowser>
+#include <QToolButton>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
@@ -50,9 +59,9 @@ struct Desk {
         return items.value(0);
     }
     void add(const QString &title) {
-        auto *field = part<QLineEdit>("todoAdd");
-        field->setText(title);
-        QTest::keyClick(field, Qt::Key_Return);
+        auto *field = part<QPlainTextEdit>("todoAdd");
+        field->setPlainText(title);
+        QTest::keyClick(field, Qt::Key_Return, Qt::ControlModifier);
     }
     void press(const QString &title, Qt::Key key) {
         auto *item = row(title);
@@ -148,7 +157,7 @@ private slots:
     void escapeClosesThePanelNotThePet() {
         Desk desk;
         desk.hub.open();
-        QTest::keyClick(desk.part<QLineEdit>("todoAdd"), Qt::Key_Escape);
+        QTest::keyClick(desk.part<QPlainTextEdit>("todoAdd"), Qt::Key_Escape);
         QVERIFY(!desk.panel().isVisible());
         QVERIFY(!desk.window.quitting());
     }
@@ -275,7 +284,7 @@ private slots:
         QVERIFY(readFile(desk.inbox()).contains("- [ ] New"));
         QTRY_VERIFY(desk.row("New"));
         desk.press("New", Qt::Key_N); // Typing goes to the add box.
-        QCOMPARE(desk.part<QLineEdit>("todoAdd")->text(), QString("n"));
+        QCOMPARE(desk.part<QPlainTextEdit>("todoAdd")->toPlainText(), QString("n"));
     }
     void anOutsideChangeIsReadAgain() {
         Desk desk;
@@ -487,6 +496,291 @@ private slots:
         office.pass(60);
         QVERIFY(!office.monitor.note().text().startsWith("1 task"));
         QVERIFY(office.hub.morningLine().isEmpty()); // Counted as said.
+    }
+    void aNoteShowsItsPicturesLargeAndOpensThemOutside() {
+        Desk desk;
+        QDir().mkpath(desk.temp.path() + "/todo/images/inbox");
+        QImage image(1600, 800, QImage::Format_ARGB32); image.fill(Qt::red);
+        const auto file = desk.temp.path() + "/todo/images/inbox/a-1.png";
+        QVERIFY(image.save(file));
+        writeFile(desk.inbox(), "- [ ] a\n  words\n  ![](images/inbox/a-1.png)\n- [ ] b\n  words\n");
+        desk.hub.open();
+        QStringList opened;
+        desk.panel().openFile = [&](const QString &path) { opened << path; };
+        const auto usual = desk.panel().size();
+        desk.press("a", Qt::Key_Right);
+        QVERIFY(desk.panel().width() > usual.width()); // Room to see it.
+        auto *view = desk.part<QTextBrowser>("todoNoteView");
+        QVERIFY(!desk.part<QScrollArea>("todoNotePictures")->isVisible()); // No thumbnails beside the picture itself.
+        const auto pictureAt = [&] {
+            for (int y = 2; y < view->viewport()->height(); y += 4)
+                if (view->anchorAt({view->viewport()->width() / 2, y}).startsWith("picture:")) return QPoint(view->viewport()->width() / 2, y);
+            return QPoint();
+        };
+        QTRY_VERIFY(!pictureAt().isNull());
+        // As wide as the page, not a thumbnail.
+        QVERIFY(view->anchorAt(pictureAt() + QPoint(view->viewport()->width() / 2 - 20, 20)).startsWith("picture:"));
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, pictureAt() + QPoint(0, 8));
+        QCOMPARE(opened, QStringList{file});
+        QCoreApplication::processEvents();
+        QVERIFY(view->isVisible()); // A picture is opened, not edited.
+        desk.part<QPushButton>("todoNoteEdit")->click();
+        QVERIFY(desk.part<QScrollArea>("todoNotePictures")->isVisible());
+        desk.panel().findChild<QToolButton *>("todoThumbnail")->click();
+        QCOMPARE(opened.size(), 2);
+        desk.part<QPushButton>("todoNoteBack")->click();
+        QCOMPARE(desk.panel().size(), usual);
+        desk.press("b", Qt::Key_Right);
+        QCOMPARE(desk.panel().size(), usual); // Words alone need no more.
+        // Resizing while the pictures are about as tall as the page settles (the scrollbar coming and going).
+        desk.part<QPushButton>("todoNoteBack")->click();
+        desk.press("a", Qt::Key_Right);
+        for (int height = 380; height <= 700; height += 20)
+            for (int width : {340, 520, 420}) {
+                desk.panel().setFixedSize(width, height);
+                QCoreApplication::processEvents();
+            }
+        QTRY_VERIFY(view->document()->toHtml().contains("picture:0"));
+    }
+    void rowsShowWhatTheNoteHolds() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] bare\n- [ ] words\n  Seen on **staging**, see [the log](http://x)\n  and more\n"
+                                "- [ ] pictured\n  ![](images/inbox/a-1.png)\n"
+                                "- [ ] both\n  ![](images/inbox/a-1.png)\n  ![](<images/inbox/b 1.png>)\n  # Steps\n");
+        desk.hub.open();
+        const auto said = [&](const char *title) { return desk.row(title)->data(0, TodoTree::PreviewRole).toString(); };
+        const auto count = [&](const char *title) { return desk.row(title)->data(0, TodoTree::PicturesRole).toInt(); };
+        QCOMPARE(said("bare"), QString());
+        QCOMPARE(said("words"), QString("Seen on staging, see the log and more")); // Without the Markdown.
+        QCOMPARE(count("words"), 0);
+        QCOMPARE(said("pictured"), QString("Picture"));
+        QCOMPARE(count("pictured"), 1);
+        QCOMPARE(said("both"), QString("2 · Steps"));
+        QCOMPARE(count("both"), 2);
+        QVERIFY(desk.row("both")->data(0, Qt::AccessibleTextRole).toString().endsWith("has a note, 2 pictures"));
+        const auto height = [&](const char *title) { return desk.tree()->visualItemRect(desk.row(title)).height(); };
+        QVERIFY(height("words") > height("bare") + 8); // A line of its own.
+        // The preview opens the note.
+        const auto rect = desk.tree()->visualItemRect(desk.row("words"));
+        QTest::mouseClick(desk.tree()->viewport(), Qt::LeftButton, {}, {rect.left() + 40, rect.bottom() - 8});
+        QTRY_VERIFY(desk.part<QPushButton>("todoNoteBack")->isVisible());
+    }
+    void theAddBoxTakesDetailsPicturesAndADate() {
+        Desk desk;
+        desk.hub.open();
+        auto *input = desk.part<QPlainTextEdit>("todoAdd");
+        auto *time = desk.part<QLineEdit>("todoTime");
+        auto *day = desk.part<QToolButton>("todoDate");
+        auto *plus = desk.part<QPushButton>("todoAddButton");
+        // Enter starts a new line; the first line is the title, the rest the note.
+        QTest::keyClicks(input, "Fix header !");
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(!readFile(desk.inbox()).contains("Fix header"));
+        QTest::keyClicks(input, "On small screens.");
+        QImage image(20, 20, QImage::Format_ARGB32); image.fill(Qt::red);
+        auto *mime = new QMimeData; mime->setImageData(image);
+        QApplication::clipboard()->setMimeData(mime);
+        QTest::keyClick(input, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(desk.panel().findChildren<QToolButton *>("todoPending").size(), 1);
+        QVERIFY(!QFileInfo::exists(desk.temp.path() + "/todo/images")); // Not filed before the task is added.
+        // The draft outlives the panel closing, as it does when the user goes to take a screenshot.
+        desk.panel().close();
+        desk.hub.open();
+        QVERIFY(input->toPlainText().startsWith("Fix header"));
+        day->menu()->actions().value(1)->trigger(); // Tomorrow.
+        QVERIFY(day->text().startsWith("Tomorrow"));
+        time->setText("3pm");
+        plus->click();
+        QCOMPARE(readFile(desk.inbox()),
+                 QByteArray("## Now\n- [ ] Fix header ! @2026-12-14 15:00\n  On small screens.\n  ![](images/inbox/fix-header-1.png)\n\n## Next\n"));
+        QVERIFY(QFileInfo::exists(desk.temp.path() + "/todo/images/inbox/fix-header-1.png"));
+        QVERIFY(input->toPlainText().isEmpty());
+        QVERIFY(time->text().isEmpty());
+        QVERIFY(day->text().startsWith("Date"));
+        QVERIFY(desk.panel().findChildren<QToolButton *>("todoPending").isEmpty() || !desk.part<QScrollArea>("todoAddPictures")->isVisible());
+        // Undo takes the task and its picture.
+        QVERIFY(desk.panel().undo());
+        QVERIFY(!readFile(desk.inbox()).contains("Fix header"));
+        QVERIFY(!QFileInfo::exists(desk.temp.path() + "/todo/images/inbox/fix-header-1.png"));
+    }
+    void theAddBoxDatesAndRefuses() {
+        Desk desk;
+        desk.hub.open();
+        auto *input = desk.part<QPlainTextEdit>("todoAdd");
+        auto *time = desk.part<QLineEdit>("todoTime");
+        auto *plus = desk.part<QPushButton>("todoAddButton");
+        // A time alone is its next coming; 13:00 has passed at 14:00.
+        time->setText("13:00"); desk.add("past");
+        time->setText("15h30"); desk.add("ahead");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] past @2026-12-14 13:00\n"));
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] ahead @2026-12-13 15:30\n"));
+        // A picked day takes the place of the one written, and keeps its time.
+        desk.part<QToolButton>("todoDate")->menu()->actions().value(2)->trigger(); // In a week.
+        desk.add("both @fri 9:00");
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] both @2026-12-20 09:00\n"));
+        // Nothing is added, and nothing typed is lost, when it cannot be read.
+        time->setText("soon");
+        desk.add("keep me");
+        QVERIFY(!readFile(desk.inbox()).contains("keep me"));
+        QCOMPARE(input->toPlainText(), QString("keep me"));
+        QCOMPARE(desk.part<QLabel>("todoStatus")->text(), QString("Write the time like 15:00 or 9am."));
+        time->clear();
+        input->clear();
+        plus->click(); // Empty: nothing to say.
+        const auto before = readFile(desk.inbox());
+        QImage image(20, 20, QImage::Format_ARGB32); image.fill(Qt::red);
+        QMimeData files; QVERIFY(image.save(desk.temp.path() + "/shot.png")); files.setUrls({QUrl::fromLocalFile(desk.temp.path() + "/shot.png")});
+        auto *composer = input->parentWidget();
+        QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(composer, &enter);
+        QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(composer, &drop);
+        QCOMPARE(desk.panel().findChildren<QToolButton *>("todoPending").size(), 1);
+        plus->click();
+        QCOMPARE(readFile(desk.inbox()), before); // A picture alone has no title.
+        QCOMPARE(desk.part<QLabel>("todoStatus")->text(), QString("Write what the task is first."));
+        desk.panel().findChild<QToolButton *>("todoPending")->click();
+        QTRY_VERIFY(!desk.part<QScrollArea>("todoAddPictures")->isVisible());
+    }
+    void aClickBesideTheTitleOpensTheNote() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] a\n  Some **bold** words.\n  <b>raw</b>\n- [ ] b\n");
+        desk.hub.open();
+        const auto click = [&](const QString &title) {
+            const auto row = desk.tree()->visualItemRect(desk.row(title));
+            QTest::mouseClick(desk.tree()->viewport(), Qt::LeftButton, {}, QPoint(row.right() - 40, row.center().y()));
+            QCoreApplication::processEvents();
+        };
+        click("a");
+        auto *view = desk.part<QTextBrowser>("todoNoteView");
+        auto *editor = desk.part<QPlainTextEdit>("todoNoteText");
+        QVERIFY(view->isVisible());
+        QVERIFY(!editor->isVisible());
+        QVERIFY(view->toPlainText().contains("Some bold words."));
+        QVERIFY(view->toPlainText().contains("<b>raw</b>")); // Shown as written, not as HTML.
+        QCOMPARE(desk.part<QLabel>("todoNoteTitle")->text(), QString("a"));
+        // A click on the words edits them; typing saves by itself.
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, QPoint(10, 10));
+        QTRY_VERIFY(editor->isVisible());
+        editor->moveCursor(QTextCursor::End);
+        editor->insertPlainText("\nmore");
+        QTRY_VERIFY(readFile(desk.inbox()).contains("  <b>raw</b>\n  more\n- [ ] b\n"));
+        QTest::keyClick(editor, Qt::Key_Escape); // Back to the list, not closed.
+        QVERIFY(desk.panel().isVisible());
+        QVERIFY(desk.tree()->isVisible());
+        // A task without one opens ready to type, and Back saves at once.
+        click("b");
+        QVERIFY(editor->isVisible());
+        QVERIFY(editor->toPlainText().isEmpty());
+        editor->insertPlainText("new note");
+        desk.part<QPushButton>("todoNoteBack")->click();
+        QVERIFY(readFile(desk.inbox()).endsWith("- [ ] b\n  new note\n"));
+        desk.press("a", Qt::Key_Right); // And from the keyboard.
+        QVERIFY(view->isVisible());
+    }
+    void aNoteStaysThroughReopeningAndOutsideChanges() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] a\n  one\n");
+        desk.hub.open();
+        desk.press("a", Qt::Key_Right);
+        desk.panel().close();
+        desk.hub.open();
+        auto *view = desk.part<QTextBrowser>("todoNoteView");
+        QVERIFY(view->isVisible());
+        writeFile(desk.inbox(), "- [ ] a\n  two\n");
+        desk.hub.reload();
+        QVERIFY(view->toPlainText().contains("two"));
+        // Typed words are not written over a change made elsewhere.
+        desk.part<QPushButton>("todoNoteEdit")->click();
+        auto *editor = desk.part<QPlainTextEdit>("todoNoteText");
+        editor->insertPlainText(" mine");
+        writeFile(desk.inbox(), "- [ ] a\n  theirs\n");
+        desk.part<QPushButton>("todoNoteBack")->click();
+        QVERIFY(editor->isVisible());
+        QCOMPARE(desk.part<QLabel>("todoStatus")->text(), QString("Changed outside Agent Pet"));
+        desk.part<QPushButton>("todoOtherAction")->click(); // Keep mine.
+        QCOMPARE(readFile(desk.inbox()), QByteArray("- [ ] a\n  two mine\n"));
+        // A task that vanished takes its typed words to the archive.
+        editor->insertPlainText(" still");
+        writeFile(desk.inbox(), "- [ ] other\n");
+        desk.hub.reload();
+        QVERIFY(desk.tree()->isVisible());
+        QVERIFY(readFile(desk.temp.path() + "/todo/archive/inbox-unsaved.md").contains("two mine still"));
+        QCOMPARE(readFile(desk.inbox()), QByteArray("- [ ] other\n"));
+    }
+    void picturesArePastedAndDropped() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] Fix header\n");
+        desk.hub.open();
+        QImage image(3000, 1000, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        auto *mime = new QMimeData; mime->setImageData(image);
+        QApplication::clipboard()->setMimeData(mime);
+        desk.press("Fix header", Qt::Key_Right);
+        auto *editor = desk.part<QPlainTextEdit>("todoNoteText");
+        QTest::keyClick(editor, Qt::Key_V, Qt::ControlModifier);
+        const auto first = desk.temp.path() + "/todo/images/inbox/fix-header-1.png";
+        QCOMPARE(QImage(first).size(), QSize(2560, 853)); // Scaled down to file.
+        QCOMPARE(editor->toPlainText(), QString("![](images/inbox/fix-header-1.png)"));
+        QCOMPARE(desk.panel().findChildren<QToolButton *>("todoThumbnail").size(), 1);
+        desk.part<QPushButton>("todoNoteBack")->click();
+        QCOMPARE(readFile(desk.inbox()), QByteArray("- [ ] Fix header\n  ![](images/inbox/fix-header-1.png)\n"));
+        // Onto the row: to the end of the note, and Undo takes the file back too.
+        QFile::copy(first, desk.temp.path() + "/shot.png");
+        QMimeData files; files.setUrls({QUrl::fromLocalFile(desk.temp.path() + "/shot.png")});
+        const auto at = desk.tree()->visualItemRect(desk.row("Fix header")).center();
+        QDragEnterEvent enter(at, Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(desk.tree()->viewport(), &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(at, Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(desk.tree()->viewport(), &drop);
+        const auto second = desk.temp.path() + "/todo/images/inbox/fix-header-2.png";
+        QTRY_VERIFY(QFileInfo::exists(second));
+        QTRY_VERIFY(readFile(desk.inbox()).contains("fix-header-1.png)\n  ![](images/inbox/fix-header-2.png)\n"));
+        QVERIFY(desk.panel().undo());
+        QVERIFY(!QFileInfo::exists(second));
+        QVERIFY(!readFile(desk.inbox()).contains("fix-header-2"));
+        // Pasted on the selected row, or while reading the note.
+        auto *again = new QMimeData; again->setImageData(image);
+        QApplication::clipboard()->setMimeData(again);
+        desk.tree()->setCurrentItem(desk.row("Fix header"));
+        QTest::keyClick(desk.tree(), Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY(readFile(desk.inbox()).contains("fix-header-2.png"));
+        desk.press("Fix header", Qt::Key_Right);
+        QTest::keyClick(desk.part<QTextBrowser>("todoNoteView"), Qt::Key_V, Qt::ControlModifier);
+        desk.part<QPushButton>("todoNoteBack")->click();
+        QVERIFY(readFile(desk.inbox()).contains("fix-header-3.png"));
+        // Deleting the task takes its pictures.
+        desk.press("Fix header", Qt::Key_Delete);
+        QVERIFY(!QFileInfo::exists(first));
+    }
+    void theMarkdownViewTakesPicturesToo() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] Fix header\n- [ ] other\n");
+        desk.hub.open();
+        desk.panel().findChildren<QPushButton *>("tab").value(1)->click();
+        QImage image(20, 20, QImage::Format_ARGB32); image.fill(Qt::blue);
+        auto *mime = new QMimeData; mime->setImageData(image);
+        QApplication::clipboard()->setMimeData(mime);
+        auto *editor = desk.part<QPlainTextEdit>("todoMarkdown");
+        editor->moveCursor(QTextCursor::Start);
+        editor->paste();
+        desk.panel().close();
+        QCOMPARE(readFile(desk.inbox()), QByteArray("- [ ] Fix header\n  ![](images/inbox/fix-header-1.png)\n- [ ] other\n"));
+        // Words with a picture of themselves stay words.
+        auto *cells = new QMimeData; cells->setImageData(image); cells->setText("A1\tB1");
+        QVERIFY(!hasPictures(cells));
+        delete cells;
+    }
+    void picturesOutsideTheFolderAreNotRead() {
+        Desk desk;
+        QImage image(20, 20, QImage::Format_ARGB32); image.fill(Qt::blue);
+        QVERIFY(image.save(desk.temp.path() + "/secret.png"));
+        writeFile(desk.inbox(), "- [ ] a\n  ![](images/../../secret.png)\n  ![](" + desk.temp.path().toUtf8() + "/secret.png)\n");
+        desk.hub.open();
+        desk.press("a", Qt::Key_Right);
+        QVERIFY(desk.panel().findChildren<QToolButton *>("todoThumbnail").isEmpty());
+        QVERIFY(desk.part<QTextBrowser>("todoNoteView")->toPlainText().contains("secret.png"));
     }
     void thePetSaysTheRemarkAndKeepsQuietForASessionThatNeedsTheUser() {
         PetWindow window(nullptr, {}, false);

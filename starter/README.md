@@ -138,7 +138,12 @@ you pin it. **Settings → Pet → Show todo counter** hides the chip.
   a list for that folder or add it to one you have. Folders with the same `origin` remote, and Git worktrees,
   share a list. **⋯ → Linked folders…** adds or removes folders; a folder inside a repository can have its own
   list.
-- **Checklist.** Type in the box and press Enter to add. Ticking moves a task to Done, and the pet celebrates.
+- **Adding.** Write the task in the box at the bottom and press **+** or Ctrl+Enter (⌘↩ on macOS). The first
+  line is the title; Enter starts another, and further lines become the task's note. Paste a screenshot or drop
+  an image into the box to attach it (✕ removes one before adding). The **Date** button and **Time** field are
+  optional; a time alone means its next coming. The box keeps what you wrote while the panel is closed, so you
+  can leave to take the screenshot.
+- **Checklist.** Ticking moves a task to Done, and the pet celebrates.
   Click a title to edit it, drag to reorder or move between groups. Space ticks, F2 edits, Delete deletes,
   Ctrl+Z or **Undo** takes it back, Ctrl+N goes to the add box, Esc closes.
 - **Important and due.** A lone `!` marks a task important, and `@2026-12-14` or `@2026-12-14 15:00` dates
@@ -152,6 +157,15 @@ you pin it. **Settings → Pet → Show todo counter** hides the chip.
   mute and snooze. The first activity of the day says how many are due today and overdue, as part of the
   clock-in question when that is on. What fell due while the pet was off or the screen locked does not ring.
   **Settings → Alerts and reminders → Remind me when tasks are due** turns both off.
+- **Notes and pictures.** A task with a note shows its first words under the title, with a picture mark (and a
+  count) when it has pictures. Click that line, the row beside the title, or press the Right key, to open the
+  note: the indented lines under it in the file, shown formatted until you click them. Paste a screenshot (Ctrl+V) into
+  the note or onto a selected task, or drop an image file on either; pin the panel first to drag one from
+  another window. Pictures are saved as PNG (2560 px and 4 MiB at most) under `todo/images/`. A note with
+  pictures opens in a larger panel and shows them at its width; click one to open it in your default image
+  viewer (while editing they are thumbnails). Deleting a task removes its pictures. **Clear done** and deleting a
+  list move them to `todo/archive/images/`, where the archived file still finds them. **⋯ → Clean up pictures**
+  removes any that no list links to.
 - **Markdown.** The same list as text (Ctrl+Tab), saved as you type. Each list is a plain file in the todo
   folder (`~/.local/share/agent-pet/todo/` on Linux, **⋯ → Open folder**): GitHub task lists under `##` headings,
   with anything else in the file left as it is. Edit, sync or commit the files elsewhere; the panel reloads them

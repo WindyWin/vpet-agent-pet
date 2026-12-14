@@ -183,6 +183,103 @@ private slots:
         pet::todo::Schedule schedule(QDir::tempPath() + "/no-state-here");
         QVERIFY(!schedule.morningShown(day));
     }
+    void notesAreTheIndentedLines() {
+        const QByteArray file = "- [ ] a\r\n    first\r\n\r\n      deeper\r\n- [ ] b\r\n\r\n## Next\r\n";
+        Document document(file);
+        QCOMPARE(document.groups()[0].tasks[0].note, QString("first\n\n  deeper"));
+        QCOMPARE(document.groups()[0].tasks[1].note, QString());
+        // The same words change nothing; new ones keep the indent and the line endings.
+        QVERIFY(!document.setNote(0, "first\n\n  deeper\n\n"));
+        QCOMPARE(document.bytes(), file);
+        QVERIFY(document.setNote(lineOf(document, "b"), "\n- [ ] sub\n## not a heading\n"));
+        QCOMPARE(document.bytes(), QByteArray("- [ ] a\r\n    first\r\n\r\n      deeper\r\n- [ ] b\r\n  - [ ] sub\r\n"
+                                              "  ## not a heading\r\n\r\n## Next\r\n"));
+        QCOMPARE(document.openCount(), 2);
+        QCOMPARE(document.groups().size(), 2);
+        QVERIFY(document.setNote(0, ""));
+        QVERIFY(document.bytes().startsWith("- [ ] a\r\n- [ ] b\r\n"));
+    }
+    void picturesAreFiledByTaskName() {
+        QTemporaryDir temp;
+        pet::todo::Store store(temp.path() + "/todo");
+        const auto first = store.addImage("inbox", "Review PR: the (big) one!", "png1");
+        QCOMPARE(first, QString("images/inbox/review-pr-the-big-one-1.png"));
+        QCOMPARE(store.addImage("inbox", "Review PR: the (big) one!", "png2"), QString("images/inbox/review-pr-the-big-one-2.png"));
+        QCOMPARE(store.addImage("inbox", QString::fromUtf8("Sửa lỗi"), "p"), QString::fromUtf8("images/inbox/sửa-lỗi-1.png"));
+        QCOMPARE(store.addImage("inbox", "?!", "p"), QString("images/inbox/image-1.png"));
+        QCOMPARE(store.imagePath(first), store.folder() + "/" + first);
+        QVERIFY(store.imagePath("images/../projects.json").isEmpty());
+        QVERIFY(store.imagePath("/etc/passwd").isEmpty());
+        QVERIFY(store.imagePath("//host/share.png").isEmpty());
+        QVERIFY(store.imagePath("https://example.com/a.png").isEmpty());
+        const auto spaced = pet::todo::imageLink("images/My App/a (1).png");
+        QCOMPARE(spaced, QString("![](images/My%20App/a%20%281%29.png)"));
+        QCOMPARE(pet::todo::linkedImages(spaced + " ![x](<images/b c.png>) [y](./images/d.png) ![](other.png)"),
+                 QStringList({"images/My App/a (1).png", "images/b c.png", "images/d.png"}));
+    }
+    void deletedTasksTakeTheirPicturesWithThem() {
+        QTemporaryDir temp;
+        pet::todo::Store store(temp.path() + "/todo");
+        const auto own = store.addImage("inbox", "a", "own"), shared = store.addImage("inbox", "a", "shared");
+        const auto exists = [&](const QString &image) { return QFileInfo::exists(store.folder() + "/" + image); };
+        const auto list = QByteArray("- [ ] a\n  ![](" + own.toUtf8() + ")\n  ![](" + shared.toUtf8() + ")\n- [ ] b\n  ![]("
+                                     + shared.toUtf8() + ")\n");
+        QVERIFY(store.write("inbox", list));
+        pet::todo::Undo undo;
+        QVERIFY(store.removeTask("inbox", [](const Document &d) { return d.groups()[0].tasks[0].line; }, &undo));
+        QVERIFY(!exists(own));
+        QVERIFY(exists(shared)); // Still linked from "b".
+        QVERIFY(!QFileInfo::exists(store.folder() + "/archive/" + own));
+        QVERIFY(store.undo(undo));
+        QVERIFY(exists(own));
+        QCOMPARE(readFile(store.path("inbox")), list);
+    }
+    void archivedTasksKeepTheirPictures() {
+        QTemporaryDir temp;
+        pet::todo::Store store(temp.path() + "/todo");
+        const auto image = store.addImage("inbox", "a", "bytes");
+        const auto exists = [&](const QString &file) { return QFileInfo::exists(store.folder() + "/" + file); };
+        const QByteArray list = "## Done\n- [x] a\n  ![](" + image.toUtf8() + ")\n";
+        QVERIFY(store.write("inbox", list));
+        pet::todo::Undo undo;
+        QVERIFY(store.clearDone("inbox", &undo));
+        QVERIFY(!exists(image));
+        QCOMPARE(readFile(store.folder() + "/archive/" + image), QByteArray("bytes")); // Where its link leads from archive/.
+        QVERIFY(store.undo(undo));
+        QVERIFY(exists(image));
+        QVERIFY(!exists("archive/" + image));
+        // Its number is not given out again while the archive holds it.
+        QVERIFY(store.clearDone("inbox"));
+        QCOMPARE(store.addImage("inbox", "a", "new"), QString("images/inbox/a-2.png"));
+        // A deleted list's too.
+        const auto other = store.create("api");
+        const auto picture = store.addImage(other, "x", "p");
+        QVERIFY(store.write(other, "- [ ] x\n  ![](" + picture.toUtf8() + ")\n"));
+        QVERIFY(store.remove(other, &undo));
+        QVERIFY(!exists(picture));
+        QVERIFY(exists("archive/" + picture));
+        QVERIFY(store.undo(undo));
+        QVERIFY(exists(picture));
+    }
+    void cleaningRemovesOnlyUnlinkedPictures() {
+        QTemporaryDir temp;
+        pet::todo::Store store(temp.path() + "/todo");
+        const auto linked = store.addImage("inbox", "a", "1"), stray = store.addImage("inbox", "b", "2");
+        QVERIFY(store.write("inbox", "- [ ] a\n  ![](" + linked.toUtf8() + ")\n"));
+        // Spelled by hand another way, a link still keeps its picture.
+        const auto other = store.addImage("inbox", "c", "3");
+        QVERIFY(store.write("api", "![](IMAGES\\inbox\\C-1.png)\n"));
+        pet::todo::Undo undo;
+        QCOMPARE(store.cleanImages(&undo), 1);
+        QVERIFY(QFileInfo::exists(store.folder() + "/" + other));
+        QVERIFY(store.write("api", ""));
+        QVERIFY(QFileInfo::exists(store.folder() + "/" + linked));
+        QVERIFY(!QFileInfo::exists(store.folder() + "/" + stray));
+        QVERIFY(store.undo(undo));
+        QCOMPARE(readFile(store.folder() + "/" + stray), QByteArray("2"));
+        QCOMPARE(store.cleanImages(), 2);
+        QCOMPARE(store.cleanImages(), 0);
+    }
     void everyLineSurvivesARoundTrip_data() {
         QTest::addColumn<QByteArray>("file");
         QTest::newRow("empty") << QByteArray();

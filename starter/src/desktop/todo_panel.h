@@ -17,12 +17,16 @@ class QToolButton;
 class QVBoxLayout;
 
 namespace pet {
+class NoteEdit;
+class NotePage;
+class TodoComposer;
 // The checklist: group rows and task rows. It only reports what the user asked for; the panel changes the files.
 class TodoTree : public QTreeWidget {
     Q_OBJECT
 public:
     enum Role { SlugRole = Qt::UserRole, GroupRole, TitleRole, DoneRole, NthRole, HeaderRole, CountRole,
-                TextRole, ImportantRole, DueRole, UrgencyRole };
+                TextRole, ImportantRole, DueRole, UrgencyRole, NoteRole,
+                PreviewRole, PicturesRole };
     // How soon a task's date is: what colours its label.
     enum Urgency { Later, Today, Overdue };
     explicit TodoTree(QWidget *parent = nullptr);
@@ -36,10 +40,15 @@ signals:
     void moved(QTreeWidgetItem *item, QTreeWidgetItem *target, bool below);
     void typed(const QString &text); // Typing goes to the add box.
     void editingDone();
+    void noteRequested(QTreeWidgetItem *item);
+    // Pasted onto the current task, or dropped onto one.
+    void pictured(QTreeWidgetItem *item, const QVector<QImage> &pictures);
 protected:
     void keyPressEvent(QKeyEvent *) override;
     // The delegate draws the fold arrows; the style would paint its selection colour beside the rows.
     void drawBranches(QPainter *, const QRect &, const QModelIndex &) const override {}
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dragMoveEvent(QDragMoveEvent *) override;
     void dropEvent(QDropEvent *) override;
     void resizeEvent(QResizeEvent *) override;
     void closeEditor(QWidget *editor, QAbstractItemDelegate::EndEditHint hint) override;
@@ -59,6 +68,7 @@ public:
     void askAbout(const todo::Repo &repo); // "Session started in …": make a list or join one.
     bool asking() const;
     void reload(); // The files may have changed.
+    void leaveNote(); // Back from a task's note to the checklist, saving it.
     // Saves typed Markdown; false when the file changed underneath. While typing (`all` false), the line with the
     // cursor keeps its shorthand as written.
     bool flush(bool all = true);
@@ -70,12 +80,14 @@ public:
     bool undo();
     void place(const QRect &pet, const QVector<QRect> &screens);
     std::function<QDateTime()> now; // Replaceable for tests.
+    std::function<void(const QString &path)> openFile; // Likewise.
 signals:
     void listChanged(const QString &slug);
     void changed();               // The panel wrote the files.
     void ticked(int left);        // A task was finished; `left` are still open in its list.
     void notNow(const QString &folder);
     void linked();                // A folder got a list, or was told to get none.
+    void resized();               // It needs placing again.
     void visibilityChanged(bool visible);
 protected:
     void changeEvent(QEvent *) override;
@@ -85,10 +97,11 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
     void paintEvent(QPaintEvent *) override;
 private:
-    enum Page { Lists, Prompt, Folders, Naming };
+    enum Page { Lists, Prompt, Folders, Naming, Note };
     enum class Name { New, Rename };
     void retranslate();
     void setPage(Page page);
+    void fit(); // Larger while reading a note with pictures.
     void refresh();     // Rebuilds what is shown from the files.
     void rebuild();     // The checklist.
     QVector<QTreeWidgetItem *> openRows() const; // Unfinished tasks, top to bottom.
@@ -112,6 +125,14 @@ private:
     void report(const QString &what); // A write that failed.
     void conflict();
     QString shownName() const;
+    void openNote(QTreeWidgetItem *item);
+    bool saveNote();   // False when the file changed underneath; the words stay on screen.
+    void reloadNote(); // After a change from outside.
+    // Files the pictures for a task and returns their links; added to `undo` when given.
+    QStringList file(const QString &slug, const QString &title, const QVector<QImage> &pictures, todo::Undo *undo = nullptr);
+    void attach(QTreeWidgetItem *item, const QVector<QImage> &pictures); // To the end of the task's note.
+    void pictureMarkdown(const QVector<QImage> &pictures);               // Into the Markdown view.
+    void cleanImages();
 
     todo::Store &store_;
     QString list_ = todo::Store::inbox;
@@ -132,8 +153,13 @@ private:
     QStackedWidget *pages_, *views_;
     QPushButton *checklistTab_, *markdownTab_;
     TodoTree *tree_;
-    QLineEdit *add_, *name_;
-    QPlainTextEdit *editor_;
+    TodoComposer *composer_;
+    QLineEdit *name_;
+    NoteEdit *editor_;
+    NotePage *note_;
+    QString noteSlug_, noteGroup_, noteTitle_, noteLoaded_; // The task whose note is open, and the note as read.
+    bool noteDone_ = false, noteDirty_ = false, noteConflicted_ = false;
+    int noteNth_ = 0;
     QLabel *promptText_, *foldersTitle_, *nameLabel_, *status_;
     QPushButton *create_, *join_, *later_, *never_, *linkFolder_, *foldersBack_, *nameOk_, *nameCancel_;
     QPushButton *action_, *otherAction_;

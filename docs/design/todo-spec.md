@@ -1,6 +1,6 @@
 # Todo lists: spec
 
-- Status: phases 1 and 2 built (2026-12-13); phase 3 not built.
+- Status: phases 1 to 3 built (2026-12-13).
 - UI concept: [`todo-panel-mockup-v4.png`](todo-panel-mockup-v4.png).
 - Decisions: [ADR 0066](../../starter/docs/adr/0066-todo-lists.md). When a phase ships, its evidence is
   appended there, and the user guide goes into `starter/README.md`.
@@ -169,13 +169,15 @@ file never holds a relative date.
 - **Checklist**: collapsible groups (Done starts collapsed, "Done (2)"); rows with a checkbox, a wrapped
   title, an orange `!` (not red: red is the session badge), and a due label (orange today, red overdue, grey
   later). Click the title to edit inline; click elsewhere on the row to open its note (phase 3). Drag to
-  reorder within or between groups. Add box at the bottom, "Add a task… (@2d, !)", adding to the first group.
+  reorder within or between groups. A composer at the
+  bottom adds to the first group: several lines (title, then note), pasted or dropped pictures, an optional date
+  button and time field, **+** or Ctrl+Enter.
 - **Sorting** (phase 2): within a group the view shows overdue, due today, important, then the file's order.
   The file is not reordered.
 - **Markdown**: the whole file in a `QPlainTextEdit`, saved 600 ms after typing stops and on close; shorthands
   are converted on save. Footer: `agent-pet.md · saved`.
 - **Undo**: ticking, deleting and clearing show "Moved to Done · Undo" in the footer for 8 s; Ctrl+Z works too.
-- **Keyboard**: typing or Ctrl+N focuses the add box; Enter adds; Up/Down move; Space ticks; Delete deletes
+- **Keyboard**: typing or Ctrl+N focuses the add box; Ctrl+Enter adds; Up/Down move; Space ticks; Delete deletes
   (with undo); F2 edits; Ctrl+Tab switches views; Esc closes the panel. The panel is its own window, so the
   pet's Escape-quits and Space shortcuts (`pet_window.cpp:245`) do not fire; a test checks it.
 - **Outside changes**: the panel reloads when a file changes on disk. If the Markdown view has unsaved text
