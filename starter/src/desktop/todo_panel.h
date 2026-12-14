@@ -1,5 +1,6 @@
 #pragma once
 #include "todo/store.h"
+#include "todo_switcher.h"
 #include <QDate>
 #include <QPlainTextEdit>
 #include <QSet>
@@ -7,6 +8,7 @@
 #include <QTreeWidget>
 #include <QWidget>
 #include <functional>
+#include <optional>
 
 class QHBoxLayout;
 class QLabel;
@@ -20,19 +22,26 @@ namespace pet {
 class NoteEdit;
 class NotePage;
 class TodoComposer;
+// A group's tasks as they are shown, each with its place among the tasks of the same title and state.
+QVector<std::pair<todo::Task, int>> ordered(const todo::Group &group, const QDateTime &time);
 // The checklist: group rows and task rows. It only reports what the user asked for; the panel changes the files.
 class TodoTree : public QTreeWidget {
     Q_OBJECT
 public:
     enum Role { SlugRole = Qt::UserRole, GroupRole, TitleRole, DoneRole, NthRole, HeaderRole, CountRole,
                 TextRole, ImportantRole, DueRole, UrgencyRole, NoteRole,
-                PreviewRole, PicturesRole };
+                PreviewRole, PicturesRole, KindRole };
+    // What a row is. Heading is a list's `##` group; the rest but Task are of the overview.
+    enum Kind { Task, Heading, Project, Label, Fold, EmptyList, Hint };
     // How soon a task's date is: what colours its label.
     enum Urgency { Later, Today, Overdue };
     explicit TodoTree(QWidget *parent = nullptr);
     bool editing() const { return state() == EditingState; }
     void edit(QTreeWidgetItem *item);
+    void cancelEdit(); // Closes the editor, keeping nothing.
 signals:
+    void openRequested(const QString &slug); // A project's ›, or Ctrl+Enter on it.
+    void addRequested(const QString &slug);  // A project's +.
     void toggled(QTreeWidgetItem *item);
     void removeRequested(QTreeWidgetItem *item);
     void renamed(QTreeWidgetItem *item, const QString &title);
@@ -54,19 +63,24 @@ protected:
     void closeEditor(QWidget *editor, QAbstractItemDelegate::EndEditHint hint) override;
 };
 
-// The todo panel beside the pet (docs/adr/0066-todo-lists.md): a list picker, a checklist and the file's Markdown,
-// and the questions about a new project's folder. It closes on an outside click unless pinned. The files are the
-// only copy: every action reads them again, and nothing typed is written over a change made elsewhere.
+// The todo panel beside the pet (docs/adr/0066-todo-lists.md, 0068-todo-overview.md): an overview of every list, a
+// page for each with its checklist and Markdown, and the question about a new project's folder. It closes on an
+// outside click unless pinned. The files are the only copy: every action reads them again, and nothing typed is
+// written over a change made elsewhere.
 class TodoPanel : public QWidget {
     Q_OBJECT
 public:
-    static const QString allLists; // Every list, grouped by list; no Markdown view.
     explicit TodoPanel(todo::Store &store, QWidget *parent = nullptr);
     // False when unsaved text that conflicts with the file keeps the current list open.
     bool showList(const QString &slug);
-    QString list() const { return list_; }
-    void askAbout(const todo::Repo &repo); // "Session started in …": make a list or join one.
-    bool asking() const;
+    // Likewise. `top` forgets where the overview was left.
+    bool showOverview(bool top = false);
+    QString list() const { return overview_ ? QString() : list_; } // Empty on the overview.
+    // The list of the latest session's folder; `ask` is that folder while it has none and may be asked about.
+    void setSession(const QString &list, const todo::Repo &ask);
+    void reveal(const QString &slug, const QString &title); // Selects a task on the overview.
+    void resume(); // Reopened soon after closing: back to the page it was on.
+    bool asking() const; // The question about a folder is up.
     void reload(); // The files may have changed.
     void leaveNote(); // Back from a task's note to the checklist, saving it.
     // Saves typed Markdown; false when the file changed underneath. While typing (`all` false), the line with the
@@ -76,13 +90,11 @@ public:
     void present(); // Shows and takes the keyboard.
     bool pinned() const;
     void setPinned(bool pinned);
-    int openCount() const; // Of the list shown.
     bool undo();
     void place(const QRect &pet, const QVector<QRect> &screens);
     std::function<QDateTime()> now; // Replaceable for tests.
     std::function<void(const QString &path)> openFile; // Likewise.
 signals:
-    void listChanged(const QString &slug);
     void changed();               // The panel wrote the files.
     void ticked(int left);        // A task was finished; `left` are still open in its list.
     void notNow(const QString &folder);
@@ -97,14 +109,39 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
     void paintEvent(QPaintEvent *) override;
 private:
-    enum Page { Lists, Prompt, Folders, Naming, Note };
+    enum Page { Lists, Folders, Naming, Note };
     enum class Name { New, Rename };
+    // Where the user was in a tree: the selected task or project and the scroll position.
+    struct Mark {
+        int kind = -1, row = -1, scroll = 0;
+        QString slug, group, title;
+        bool done = false;
+        int nth = 0;
+    };
+    using Documents = QVector<std::pair<QString, todo::Document>>;
     void retranslate();
     void setPage(Page page);
-    void fit(); // Larger while reading a note with pictures.
+    void fit(); // Larger while reading a note with pictures, and never taller than the screen.
     void refresh();     // Rebuilds what is shown from the files.
     void rebuild();     // The checklist.
+    void buildList(const Documents &documents, const QDateTime &time);
+    void buildOverview(const Documents &documents, const QDateTime &time);
+    void fillTask(QTreeWidgetItem *item, const QString &slug, const QString &group, const todo::Task &task, int nth,
+                  const QDateTime &time) const;
+    Mark mark() const;
     QVector<QTreeWidgetItem *> openRows() const; // Unfinished tasks, top to bottom.
+    void makeOverviewParts(QVBoxLayout *layout);
+    void retranslateOverview();
+    void updateStrip();
+    void updateNudge(int open);
+    void updateTarget();
+    void openSwitcher(TodoSwitcher::Mode mode);
+    QVector<TodoSwitcher::Entry> entries() const;
+    QVector<todo::ListInfo> sortedLists() const; // By name, as the interface's language orders them.
+    QString nameOf(const QString &slug) const;
+    void create(const QString &name); // From the switcher; empty asks for one.
+    void createForFolder();
+    void joinFolder();
     void loadMarkdown();
     void showFolders();
     void askName(Name purpose);
@@ -117,7 +154,6 @@ private:
     void renameTask(QTreeWidgetItem *item, const QString &text);
     void expandTyped(bool all); // Shorthands of the Markdown lines the user changed.
     void moveTask(QTreeWidgetItem *item, QTreeWidgetItem *target, bool below);
-    void listMenu();
     void actionMenu();
     void remember(const todo::Undo &undo, const QString &message);
     void forgetUndo();
@@ -135,33 +171,43 @@ private:
     void cleanImages();
 
     todo::Store &store_;
-    QString list_ = todo::Store::inbox;
+    bool overview_ = true;
+    QString list_ = todo::Store::inbox; // The list page's, also while the overview is up.
+    QString session_;                   // The latest session's list, or empty.
+    QString target_ = todo::Store::inbox; // Where the overview adds.
+    Mark overviewAt_;                   // Where the overview was left.
+    std::optional<Mark> next_;          // What the next build restores, when it is of another view.
     QByteArray shown_;      // What the views were built from.
     QByteArray loaded_;     // The file as the Markdown view last read or wrote it.
     QByteArray typedSince_; // The file before what the user typed there since: its lines keep their shorthands.
     bool markdown_ = false, dirty_ = false, conflicted_ = false, loading_ = false, stale_ = false, modal_ = false;
     bool unexpanded_ = false; // Saved while typing, so the cursor's line may still hold a shorthand.
     bool crlf_ = false, bom_ = false;
-    todo::Repo asked_;      // The folder the prompt asks about.
+    todo::Repo asked_;      // The folder the question is about.
     Name naming_ = Name::New;
-    Page back_ = Lists;
     QSet<QString> collapsed_, expandedDone_;
     QVector<todo::Undo> undos_;
     QTimer saveTimer_, statusTimer_;
+    QSize bound_;           // What the pet's screen leaves for the panel.
 
-    QToolButton *picker_, *pin_, *menu_;
+    QToolButton *back_, *picker_, *pin_, *menu_, *later_, *askMore_, *nudgeClose_;
     QStackedWidget *pages_, *views_;
     QPushButton *checklistTab_, *markdownTab_;
     TodoTree *tree_;
     TodoComposer *composer_;
+    TodoSwitcher *switcher_;
     QLineEdit *name_;
     NoteEdit *editor_;
     NotePage *note_;
     QString noteSlug_, noteGroup_, noteTitle_, noteLoaded_; // The task whose note is open, and the note as read.
     bool noteDone_ = false, noteDirty_ = false, noteConflicted_ = false;
     int noteNth_ = 0;
-    QLabel *promptText_, *foldersTitle_, *nameLabel_, *status_;
-    QPushButton *create_, *join_, *later_, *never_, *linkFolder_, *foldersBack_, *nameOk_, *nameCancel_;
+    QPushButton *sessionButton_, *create_, *join_;
+    QWidget *ask_, *nudgeRow_;
+    QAction *never_;
+    QLabel *askText_, *nudge_, *doneMark_, *banner_;
+    QLabel *foldersTitle_, *nameLabel_, *status_;
+    QPushButton *linkFolder_, *foldersBack_, *nameOk_, *nameCancel_;
     QPushButton *action_, *otherAction_;
     QVBoxLayout *folderRows_;
 };

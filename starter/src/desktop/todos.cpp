@@ -17,7 +17,6 @@ TodoHub::TodoHub(PetWindow &window, const QString &folder, QObject *parent)
     clock = steady;
     now = [] { return QDateTime::currentDateTime(); };
     panel_.now = [this] { return now(); };
-    current_ = todo::Store::inbox;
     QDir().mkpath(folder);
     changes_.setSingleShot(true); changes_.setInterval(150);
     connect(&changes_, &QTimer::timeout, this, &TodoHub::reload);
@@ -25,13 +24,11 @@ TodoHub::TodoHub(PetWindow &window, const QString &folder, QObject *parent)
     connect(&watcher_, &QFileSystemWatcher::directoryChanged, &changes_, qOverload<>(&QTimer::start));
     connect(&window_, &PetWindow::todoRequested, this, &TodoHub::toggle);
     connect(&window_, &PetWindow::moved, this, [this] { if (panel_.isVisible()) layout(); });
-    connect(&panel_, &TodoPanel::listChanged, this, [this](const QString &slug) { current_ = slug; count(); });
     connect(&panel_, &TodoPanel::changed, this, [this] { stale_ = true; watch(); count(); });
     connect(&panel_, &TodoPanel::linked, this, [this] { stale_ = true; follow(); count(); });
     connect(&panel_, &TodoPanel::notNow, this, [this](const QString &project) {
         notNow_.insert(project);
-        current_ = panel_.list();
-        count();
+        follow();
     });
     connect(&panel_, &TodoPanel::visibilityChanged, this, [this](bool visible) {
         window_.setWanderHold(visible, "todo");
@@ -64,51 +61,37 @@ bool TodoHub::askable() const {
     return todo::match(index, recent_).isEmpty() && !todo::ignored(index, recent_);
 }
 void TodoHub::follow() {
-    if (recent_.folder.isEmpty()) return;
-    const auto slug = matched_ = todo::match(store_.index(), recent_);
-    if (!slug.isEmpty()) current_ = slug;
-    else if (askable()) current_.clear();
-    else current_ = panel_.list();
+    const auto list = recent_.folder.isEmpty() ? QString() : todo::match(store_.index(), recent_);
+    panel_.setSession(list, askable() ? recent_ : todo::Repo());
 }
 void TodoHub::count() {
-    // While the panel is up, the chip counts what it shows.
-    QString slug = current_;
-    if (panel_.isVisible()) slug = panel_.asking() ? QString() : panel_.list();
-    int open = 0;
-    bool overdue = false;
-    if (slug == TodoPanel::allLists) open = panel_.openCount();
-    else if (!slug.isEmpty()) open = store_.load(slug).openCount();
+    int open = 0, lists = 0, overdue = 0;
+    QStringList slugs{todo::Store::inbox};
+    for (const auto &list : store_.index().lists) slugs << list.slug;
+    for (const auto &slug : std::as_const(slugs)) {
+        const int here = store_.load(slug).openCount();
+        open += here; lists += here > 0;
+    }
     const auto time = now();
-    for (const auto &task : dated())
-        overdue = overdue || ((slug == TodoPanel::allLists || task.slug == slug) && task.due.overdue(time));
-    window_.setTodoCount(open, overdue);
+    for (const auto &task : dated()) overdue += task.due.overdue(time);
+    window_.setTodoCount(open, overdue, lists);
 }
 const QVector<todo::DueTask> &TodoHub::dated() {
     if (stale_) { dated_ = todo::dueTasks(store_); stale_ = false; }
     return dated_;
 }
 void TodoHub::toggle() {
-    if (panel_.isVisible()) { panel_.close(); count(); return; }
-    if (clock() - closed_ < 250) return; // The same click already closed it.
+    if (panel_.isVisible()) { panel_.close(); return; }
+    if (closed_ >= 0 && clock() - closed_ < 250) return; // The same click already closed it.
     open();
 }
+// Back where it was when closed a moment ago, else on the overview.
 void TodoHub::open() {
     follow();
-    if (current_.isEmpty() && askable()) {
-        // The prompt has its own view of the pet's current project.
-        panel_.askAbout(recent_);
-    } else {
-        panel_.showList(current_.isEmpty() ? panel_.list() : current_);
-        panel_.reload();
+    if (!panel_.isVisible()) {
+        if (closed_ >= 0 && clock() - closed_ < resumeMs) panel_.resume();
+        else if (!panel_.showOverview(true)) panel_.reload(); // Unsaved text in conflict stays on screen.
     }
-    layout();
-    panel_.present();
-    count();
-}
-void TodoHub::showList(const QString &slug) {
-    panel_.leaveNote();
-    panel_.showList(slug);
-    panel_.reload();
     layout();
     panel_.present();
     count();
@@ -165,8 +148,13 @@ void TodoHub::letGo(const QString &key) {
         if (reminderKey(task) == key) { schedule_.answered(task.key()); return; }
 }
 void TodoHub::showTask(const QString &key) {
-    for (const auto &task : dated())
-        if (reminderKey(task) == key) { showList(task.slug); return; }
+    for (const auto &task : dated()) {
+        if (reminderKey(task) != key) continue;
+        const auto slug = task.slug, title = task.title;
+        open();
+        panel_.reveal(slug, title);
+        return;
+    }
 }
 QString TodoHub::morningLine() {
     const auto time = now();
@@ -190,11 +178,8 @@ void TodoHub::command(const QString &command) {
 void TodoHub::reload() {
     stale_ = true;
     watch();
+    follow();
     if (panel_.isVisible()) panel_.reload();
-    // Only a change of what the project matches moves the chip: a list the user picked stays picked.
-    if (!recent_.folder.isEmpty() && todo::match(store_.index(), recent_) != matched_) follow();
-    else if (current_ != todo::Store::inbox && current_ != TodoPanel::allLists && !current_.isEmpty()
-             && !QFileInfo::exists(store_.path(current_))) current_ = todo::Store::inbox;
     count();
 }
 // The folder for new, renamed and deleted files; each file for edits in place. An atomic save replaces the file,

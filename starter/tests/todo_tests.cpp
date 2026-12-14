@@ -49,6 +49,11 @@ void repository(const QString &root, const QString &origin) {
 class TodoTests : public QObject {
     Q_OBJECT
 private slots:
+    void searchesIgnoreCaseAndAccents() {
+        QCOMPARE(pet::todo::foldForSearch("Sổ Bếp"), QString("so bep"));
+        QCOMPARE(pet::todo::foldForSearch("ĐẶNG đường"), QString("dang duong"));
+        QCOMPARE(pet::todo::foldForSearch("web-shop"), QString("web-shop"));
+    }
     void onlyWholeWordsAreTokens_data() {
         QTest::addColumn<QString>("text"); QTest::addColumn<QString>("title");
         QTest::addColumn<bool>("important"); QTest::addColumn<QString>("due");

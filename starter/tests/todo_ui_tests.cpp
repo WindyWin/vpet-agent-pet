@@ -13,6 +13,7 @@
 #include <QTextBrowser>
 #include <QToolButton>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
@@ -21,6 +22,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
+#include <QListWidget>
+#include <QTimer>
 
 using namespace pet;
 
@@ -52,6 +55,39 @@ struct Desk {
     QString root() const { return QFileInfo(temp.path()).canonicalFilePath(); }
     QString inbox() const { return temp.path() + "/todo/inbox.md"; }
     TodoPanel &panel() { return hub.panel(); }
+    // The panel opens on the overview; this goes on to a list's own page.
+    void openList(const QString &slug = todo::Store::inbox) {
+        hub.open();
+        panel().showList(slug);
+    }
+    // The titles of the rows under a heading or project.
+    QStringList under(const QString &title) {
+        QStringList shown;
+        if (auto *head = row(title))
+            for (int i = 0; i < head->childCount(); ++i) shown << head->child(i)->text(0);
+        return shown;
+    }
+    QStringList top() {
+        QStringList shown;
+        for (int i = 0; i < tree()->topLevelItemCount(); ++i) shown << tree()->topLevelItem(i)->text(0);
+        return shown;
+    }
+    // Closes the panel and opens it again, `seconds` later.
+    void reopen(int seconds) {
+        panel().close();
+        now += seconds * 1000LL;
+        hub.open();
+    }
+    QWidget *switcher() { return panel().findChild<QWidget *>("todoSwitcher"); }
+    QLineEdit *search() { return panel().findChild<QLineEdit *>("todoSearch"); }
+    // The lists the switcher offers, by name.
+    QStringList offered() {
+        QStringList shown;
+        auto *rows = panel().findChild<QListWidget *>("todoSwitchRows");
+        for (int i = 0; i < rows->count(); ++i) shown << rows->item(i)->text();
+        return shown;
+    }
+    void openSwitcher() { part<QToolButton>("todoLists")->click(); }
     template<typename T> T *part(const char *name) { return panel().findChild<T *>(name); }
     TodoTree *tree() { return panel().findChild<TodoTree *>(); }
     QTreeWidgetItem *row(const QString &title) {
@@ -166,17 +202,15 @@ private slots:
         const auto api = desk.root() + "/api";
         QDir().mkpath(api);
         desk.session(api, "session_start");
-        QCOMPARE(desk.window.todoCount(), 0);
         desk.hub.open();
         QVERIFY(desk.panel().asking());
-        desk.part<QPushButton>("todoNotNow")->click();
+        desk.part<QToolButton>("todoNotNow")->click();
         QVERIFY(!desk.panel().asking());
-        desk.panel().close();
-        desk.now += 1000;
-        desk.hub.open();
+        desk.reopen(1);
         QVERIFY(!desk.panel().asking()); // Not until its next session.
         desk.panel().close();
         desk.session(api, "session_start");
+        desk.now += 1000;
         desk.hub.open();
         QVERIFY(desk.panel().asking());
         auto *create = desk.part<QPushButton>("todoCreate");
@@ -187,38 +221,44 @@ private slots:
         desk.add("From the project");
         QCOMPARE(desk.window.todoCount(), 1);
     }
-    void theListFollowsTheLatestPrompt() {
+    void theStripFollowsTheLatestPrompt() {
         Desk desk;
         const auto a = desk.root() + "/a", b = desk.root() + "/b";
         QDir().mkpath(a); QDir().mkpath(b);
         auto &store = desk.hub.store();
         store.create("a", todo::inspect(a));
         store.create("b", todo::inspect(b));
-        store.edit("b", [](todo::Document &d) { return d.add("x"); });
         desk.session(a);
-        QCOMPARE(desk.window.todoCount(), 0);
-        desk.session(b);
-        QCOMPARE(desk.window.todoCount(), 1);
-        desk.session(a, "tool_start"); // Another session working does not steal the list.
-        QCOMPARE(desk.window.todoCount(), 1);
         desk.hub.open();
+        auto *strip = desk.part<QPushButton>("todoSession");
+        QVERIFY(strip->isVisible());
+        QVERIFY(strip->text().contains("a"));
+        desk.session(b);
+        QVERIFY(strip->text().contains("b"));
+        desk.session(a, "tool_start"); // Another session working does not steal it.
+        QVERIFY(strip->text().contains("b"));
+        QCOMPARE(desk.top().value(0), QString("b")); // First, even with nothing in it.
+        QCOMPARE(desk.part<QLabel>("todoBanner")->text(), QString("All done"));
+        strip->click();
         QCOMPARE(desk.panel().list(), QString("b"));
     }
-    void aPickedListSurvivesAReload() {
+    void theChipCountsEveryList() {
         Desk desk;
         const auto a = desk.root() + "/a";
         QDir().mkpath(a);
-        desk.hub.store().create("a", todo::inspect(a));
-        desk.session(a);
-        desk.hub.open();
-        desk.panel().showList(todo::Store::inbox);
-        desk.add("loose");
-        desk.panel().close();
-        desk.hub.reload(); // As the file watcher does after the add.
-        QCOMPARE(desk.window.todoCount(), 1);
-        desk.hub.store().remove("a");
+        auto &store = desk.hub.store();
+        store.create("a", todo::inspect(a));
+        store.edit("a", [](todo::Document &d) { return d.add("one"); });
+        store.edit(todo::Store::inbox, [](todo::Document &d) { return d.add("loose"); });
         desk.hub.reload();
-        QCOMPARE(desk.window.todoCount(), 0); // Its project has no list any more.
+        QCOMPARE(desk.window.todoCount(), 2);
+        desk.session(a);
+        desk.openList("a");
+        QCOMPARE(desk.window.todoCount(), 2); // Whatever is on screen.
+        desk.panel().close();
+        store.remove("a");
+        desk.hub.reload();
+        QCOMPARE(desk.window.todoCount(), 1);
     }
     void tickingMovesToDoneCelebratesOnceAndUndoes() {
         Desk desk;
@@ -247,7 +287,7 @@ private slots:
     void doneStartsCollapsed() {
         Desk desk;
         writeFile(desk.inbox(), "## Now\n- [ ] open\n\n## Done\n- [x] a\n- [x] b\n");
-        desk.hub.open();
+        desk.openList();
         auto *done = desk.row("Done");
         QVERIFY(done);
         QVERIFY(!done->isExpanded());
@@ -260,7 +300,7 @@ private slots:
     void tickingKeepsDoneFoldedAndSelectsTheNextTask() {
         Desk desk;
         writeFile(desk.inbox(), "## Now\n- [ ] a\n- [ ] b\n\n## Done\n- [x] z\n");
-        desk.hub.open();
+        desk.openList();
         desk.press("a", Qt::Key_Space);
         QVERIFY(!desk.row("Done")->isExpanded());
         QCOMPARE(desk.tree()->currentItem(), desk.row("b"));
@@ -297,7 +337,7 @@ private slots:
     void markdownSavesWhatWasTyped() {
         Desk desk;
         writeFile(desk.inbox(), "## Now\r\n- [ ] a\r\n");
-        desk.hub.open();
+        desk.openList();
         auto *tab = desk.panel().findChildren<QPushButton *>("tab").value(1);
         tab->click();
         auto *editor = desk.part<QPlainTextEdit>("todoMarkdown");
@@ -309,14 +349,14 @@ private slots:
     void typedTextNeverOverwritesAnOutsideChange() {
         Desk desk;
         writeFile(desk.inbox(), "- [ ] a\n");
-        desk.hub.open();
+        desk.openList();
         desk.panel().findChildren<QPushButton *>("tab").value(1)->click();
         auto *editor = desk.part<QPlainTextEdit>("todoMarkdown");
         editor->setPlainText("- [ ] mine\n");
         writeFile(desk.inbox(), "- [ ] theirs\n");
         QVERIFY(!desk.panel().flush());
         QCOMPARE(readFile(desk.inbox()), QByteArray("- [ ] theirs\n"));
-        QVERIFY(!desk.panel().showList(TodoPanel::allLists)); // The text stays until it is decided.
+        QVERIFY(!desk.panel().showOverview()); // The text stays until it is decided.
         auto *keep = desk.part<QPushButton>("todoOtherAction");
         QVERIFY(keep->isVisible());
         keep->click();
@@ -327,20 +367,309 @@ private slots:
         desk.part<QPushButton>("todoAction")->click(); // Reload.
         QCOMPARE(editor->toPlainText(), QString("- [ ] theirs again\n"));
     }
-    void allListsShowsOpenTasks() {
+    void theOverviewShowsEveryOpenTask() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto shop = store.create("web-shop"), api = store.create("api-gateway");
+        for (const auto *title : {"one", "two", "three"}) store.edit(shop, [&](todo::Document &d) { return d.add(title); });
+        for (const auto *title : {"four", "five"}) store.edit(api, [&](todo::Document &d) { return d.add(title); });
+        store.create("blog");
+        desk.hub.open();
+        QVERIFY(desk.panel().list().isEmpty());
+        QCOMPARE(desk.top(), QStringList({"api-gateway", "web-shop", "Empty lists (2)"}));
+        QCOMPARE(desk.under("web-shop"), QStringList({"one", "two", "three"})); // One group: no label.
+        QCOMPARE(desk.under("api-gateway"), QStringList({"four", "five"}));
+        QCOMPARE(desk.under("Empty lists (2)"), QStringList({"blog", "Inbox"}));
+        QVERIFY(!desk.row("Empty lists (2)")->isExpanded());
+        QVERIFY(desk.part<QToolButton>("todoTarget")->isVisible());
+    }
+    void theOverviewOrdersAndLabelsProjects() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto a = desk.root() + "/zebra";
+        QDir().mkpath(a);
+        store.create("zebra", todo::inspect(a));
+        store.create("alpha");
+        writeFile(store.path("zebra"), "## Now\n- [ ] plain\n- [ ] late @2026-12-01\n\n## Next\n- [ ] then\n\n## Done\n- [x] old\n");
+        writeFile(store.path("alpha"), "- [ ] x\n");
+        writeFile(desk.inbox(), "- [ ] loose\n");
+        desk.session(a);
+        desk.hub.open();
+        QCOMPARE(desk.top(), QStringList({"zebra", "alpha", "Inbox"}));
+        QCOMPARE(desk.under("zebra"), QStringList({"Now", "late", "plain", "Next", "then"}));
+        QVERIFY(!desk.row("old"));
+        QCOMPARE(desk.row("zebra")->data(0, TodoTree::CountRole).toInt(), 3);
+        QCOMPARE(desk.row("zebra")->data(0, TodoTree::UrgencyRole).toInt(), int(TodoTree::Overdue));
+    }
+    void theOverviewTicksRenamesDeletesAndUndoes() {
         Desk desk;
         auto &store = desk.hub.store();
         const auto slug = store.create("alpha");
-        store.edit(slug, [](todo::Document &d) { return d.add("in alpha"); });
-        store.edit(todo::Store::inbox, [](todo::Document &d) { return d.add("in inbox"); });
+        for (const auto *title : {"a", "b", "c"}) store.edit(slug, [&](todo::Document &d) { return d.add(title); });
         desk.hub.open();
-        desk.panel().showList(TodoPanel::allLists);
-        QVERIFY(desk.row("in alpha"));
-        QVERIFY(desk.row("in inbox"));
-        QCOMPARE(desk.window.todoCount(), 2);
-        desk.press("in alpha", Qt::Key_Space);
-        QCOMPARE(store.load(slug).openCount(), 0);
-        QVERIFY(!desk.row("in alpha"));
+        desk.press("a", Qt::Key_Space);
+        QVERIFY(readFile(store.path(slug)).contains("- [x] a"));
+        QVERIFY(!desk.row("a"));
+        desk.press("b", Qt::Key_F2);
+        auto *editor = desk.tree()->findChild<QLineEdit *>();
+        QVERIFY(editor);
+        editor->setText("bee");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(desk.row("bee"));
+        desk.press("c", Qt::Key_Delete);
+        QVERIFY(!readFile(store.path(slug)).contains("- [ ] c"));
+        desk.panel().showList(slug); // Undo outlives the change of page.
+        QVERIFY(desk.panel().undo());
+        QVERIFY(desk.panel().undo());
+        QVERIFY(desk.panel().undo());
+        QCOMPARE(store.load(slug).openCount(), 3);
+        QVERIFY(!readFile(store.path(slug)).contains("bee"));
+    }
+    void aLongProjectIsShownWhole() {
+        Desk desk;
+        QByteArray file = "## Now\n";
+        for (int i = 0; i < 40; ++i) file += "- [ ] task " + QByteArray::number(i) + "\n";
+        writeFile(desk.inbox(), file);
+        desk.hub.open();
+        QCOMPARE(desk.under("Inbox").size(), 40);
+    }
+    void aHeavyLoadIsRemarkedOn() {
+        Desk desk;
+        const auto tasks = [&](int count) {
+            QByteArray file = "## Now\n";
+            for (int i = 0; i < count; ++i) file += "- [ ] task " + QByteArray::number(i) + "\n";
+            writeFile(desk.inbox(), file);
+            desk.hub.reload();
+        };
+        desk.hub.open();
+        auto *nudge = desk.part<QLabel>("todoNudge");
+        tasks(14);
+        QVERIFY(!nudge->isVisible());
+        tasks(15);
+        QVERIFY(nudge->isVisible());
+        QVERIFY(nudge->text().contains("15"));
+        const auto line = nudge->text();
+        desk.reopen(1000);
+        QCOMPARE(nudge->text(), line); // The same all day.
+        desk.part<QToolButton>("todoNudgeClose")->click();
+        QVERIFY(!nudge->isVisible());
+        desk.reopen(1000);
+        tasks(16);
+        QVERIFY(!nudge->isVisible());
+        tasks(30); // A level up is worth saying.
+        QVERIFY(nudge->isVisible());
+        desk.part<QToolButton>("todoNudgeClose")->click();
+        desk.wall = desk.wall.addDays(1);
+        desk.reopen(1000);
+        QVERIFY(nudge->isVisible());
+    }
+    void reopeningSoonReturnsToThePlace() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto slug = store.create("alpha");
+        for (const auto *title : {"a", "b"}) store.edit(slug, [&](todo::Document &d) { return d.add(title); });
+        desk.openList(slug);
+        desk.tree()->setCurrentItem(desk.row("b"));
+        desk.reopen(119);
+        QCOMPARE(desk.panel().list(), slug);
+        QCOMPARE(desk.tree()->currentItem(), desk.row("b"));
+        desk.reopen(121);
+        QVERIFY(desk.panel().list().isEmpty());
+        desk.panel().showList(slug);
+        desk.panel().close();
+        store.remove(slug);
+        desk.now += 1000;
+        desk.hub.open();
+        QVERIFY(desk.panel().list().isEmpty());
+    }
+    void goingBackKeepsTheOverviewSelection() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto slug = store.create("alpha");
+        for (const auto *title : {"a", "b"}) store.edit(slug, [&](todo::Document &d) { return d.add(title); });
+        desk.hub.open();
+        desk.tree()->setCurrentItem(desk.row("b"));
+        desk.row("alpha");
+        desk.panel().showList(slug);
+        QTest::keyClick(desk.tree(), Qt::Key_Backspace);
+        QVERIFY(desk.panel().list().isEmpty());
+        QCOMPARE(desk.tree()->currentItem(), desk.row("b"));
+        desk.panel().showList(slug);
+        QTest::keyClick(desk.tree(), Qt::Key_Escape); // A step back, not away.
+        QVERIFY(desk.panel().isVisible());
+        QVERIFY(desk.panel().list().isEmpty());
+        desk.tree()->setCurrentItem(desk.row("alpha"));
+        QTest::keyClick(desk.tree(), Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(desk.panel().list(), slug);
+    }
+    void theOverviewAddsWhereItSays() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto a = desk.root() + "/a", b = desk.root() + "/b";
+        QDir().mkpath(a); QDir().mkpath(b);
+        store.create("a", todo::inspect(a));
+        store.create("b", todo::inspect(b));
+        desk.hub.open();
+        auto *target = desk.part<QToolButton>("todoTarget");
+        QVERIFY(target->text().contains("Inbox"));
+        desk.session(a);
+        QVERIFY(target->text().contains("Into: a"));
+        desk.add("in a");
+        QCOMPARE(store.load("a").openCount(), 1);
+        QCOMPARE(desk.tree()->currentItem(), desk.row("in a"));
+        QCOMPARE(desk.part<QLabel>("todoStatus")->text(), QString("Added to a"));
+        desk.part<QPlainTextEdit>("todoAdd")->setPlainText("half written");
+        desk.session(b);
+        QVERIFY(target->text().contains("Into: a")); // A draft stays aimed where it was.
+        desk.part<QPlainTextEdit>("todoAdd")->clear();
+        desk.session(a);
+        desk.session(b);
+        QVERIFY(target->text().contains("Into: b"));
+        target->click(); // Choosing only retargets.
+        QVERIFY(desk.switcher()->isVisible());
+        QVERIFY(!desk.offered().contains("Overview"));
+        QVERIFY(!desk.offered().contains("+ New list…"));
+        QTest::keyClicks(desk.search(), "inb");
+        QTest::keyClick(desk.search(), Qt::Key_Return);
+        QVERIFY(desk.panel().list().isEmpty());
+        QVERIFY(target->text().contains("Inbox"));
+    }
+    void theSwitcherFindsAndOpensLists() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto kitchen = store.create("Sổ Bếp"), dang = store.create("Đặng");
+        store.create("blog");
+        desk.hub.open();
+        desk.openSwitcher();
+        QVERIFY(desk.switcher()->isVisible());
+        QCOMPARE(QApplication::activePopupWidget(), desk.switcher()); // So a click outside it does not close the panel.
+        QTest::keyClick(desk.search(), Qt::Key_Escape);
+        QVERIFY(!desk.switcher()->isVisible());
+        QVERIFY(desk.panel().isVisible());
+        desk.openSwitcher();
+        QTest::keyClicks(desk.search(), "so bep");
+        QCOMPARE(desk.offered(), QStringList({"Sổ Bếp"}));
+        desk.search()->setText("dang");
+        QCOMPARE(desk.offered(), QStringList({"Đặng"}));
+        QTest::keyClick(desk.search(), Qt::Key_Return);
+        QCOMPARE(desk.panel().list(), dang);
+        desk.openSwitcher();
+        QTest::keyClick(desk.search(), Qt::Key_Return); // The overview is first.
+        QVERIFY(desk.panel().list().isEmpty());
+        desk.openSwitcher();
+        QVERIFY(desk.offered().indexOf("Đặng") < desk.offered().indexOf("blog")); // Recently opened.
+        QTest::keyClick(desk.search(), Qt::Key_Down);
+        QTest::keyClick(desk.search(), Qt::Key_Return);
+        QCOMPARE(desk.panel().list(), dang);
+        desk.openSwitcher();
+        desk.search()->setText("xyz");
+        QCOMPARE(desk.offered(), QStringList({"Nothing found", "+ Create list “xyz”"}));
+        QTest::keyClick(desk.search(), Qt::Key_Return);
+        QCOMPARE(desk.panel().list(), QString("xyz"));
+        Q_UNUSED(kitchen)
+    }
+    void ctrlKOpensTheSwitcherFromTheTextBoxes() {
+        Desk desk;
+        desk.hub.open();
+        for (const char *name : {"todoAdd", "todoMarkdown"}) {
+            if (QByteArray(name) == "todoMarkdown") {
+                desk.panel().showList(todo::Store::inbox);
+                desk.panel().findChildren<QPushButton *>("tab").value(1)->click();
+            }
+            auto *box = desk.part<QPlainTextEdit>(name);
+            box->setFocus();
+            QVERIFY(QTest::qWaitFor([&] { return box->hasFocus(); }));
+            QTest::keyClick(box, Qt::Key_K, Qt::ControlModifier);
+            QVERIFY2(desk.switcher()->isVisible(), name);
+            QTest::keyClick(desk.search(), Qt::Key_Escape);
+        }
+    }
+    void theBannerStaysThroughAnotherPage() {
+        Desk desk;
+        desk.hub.open();
+        auto *banner = desk.part<QLabel>("todoBanner");
+        QVERIFY(banner->isVisible());
+        desk.openSwitcher();
+        desk.search()->setText("");
+        auto *rows = desk.panel().findChild<QListWidget *>("todoSwitchRows");
+        rows->setCurrentRow(rows->count() - 1); // New list…
+        QTest::keyClick(desk.search(), Qt::Key_Return);
+        QVERIFY(desk.part<QLineEdit>("todoName")->isVisible());
+        desk.hub.reload();
+        QTest::keyClick(desk.part<QLineEdit>("todoName"), Qt::Key_Escape);
+        QVERIFY(banner->isVisible());
+    }
+    void recentListsOutliveTheApp() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        for (const auto *name : {"a", "b", "c", "d"}) store.create(name);
+        desk.hub.open();
+        for (const auto *name : {"a", "b", "c", "d"}) desk.panel().showList(name);
+        const auto folder = desk.temp.path() + "/todo";
+        QCOMPARE(todo::recentLists(store), QStringList({"d", "c", "b"}));
+        store.remove("c");
+        TodoHub again(desk.window, folder);
+        QCOMPARE(todo::recentLists(again.store()), QStringList({"d", "b"}));
+        // The reminders' state is kept beside it.
+        todo::Schedule schedule(folder);
+        schedule.setMorningShown(desk.wall.date());
+        QCOMPARE(todo::recentLists(again.store()), QStringList({"d", "b"}));
+    }
+    void theStripLinksAFolderToAList() {
+        Desk desk;
+        const auto api = desk.root() + "/api";
+        QDir().mkpath(api);
+        desk.hub.store().create("services");
+        desk.session(api, "session_start");
+        desk.hub.open();
+        QTimer::singleShot(100, this, [] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            menu->setActiveAction(menu->actions().value(0));
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        desk.part<QPushButton>("todoJoin")->click();
+        QCOMPARE(desk.hub.store().match(api), QString("services"));
+        QCOMPARE(desk.panel().list(), QString("services"));
+    }
+    void aReminderOpensTheOverviewOnItsTask() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto slug = store.create("alpha");
+        store.edit(slug, [](todo::Document &d) { return d.add("other"); });
+        store.edit(slug, [](todo::Document &d) { return d.add("Call @2026-12-13 15:00"); });
+        desk.hub.reload(); // As the file watcher would.
+        desk.openList(slug);
+        desk.panel().close();
+        desk.hub.showTask("todo:" + todo::DueTask{slug, "Call", {}}.key());
+        QVERIFY(desk.panel().isVisible());
+        QVERIFY(desk.panel().list().isEmpty());
+        QCOMPARE(desk.tree()->currentItem(), desk.row("Call"));
+    }
+    void thePanelFitsASmallScreen() {
+        Desk desk;
+        desk.hub.open();
+        desk.panel().place({1200, 500, 100, 100}, {{0, 0, 1366, 728}});
+        QCOMPARE(desk.panel().size(), QSize(380, 520));
+        desk.panel().place({1200, 300, 100, 100}, {{0, 0, 1366, 480}});
+        QCOMPARE(desk.panel().height(), 456);
+    }
+    void aBigFolderBuildsQuickly() {
+        Desk desk;
+        for (int list = 0; list < 30; ++list) {
+            QByteArray file = "## Now\n";
+            for (int i = 0; i < 100; ++i) file += "- [ ] task " + QByteArray::number(i) + " @2026-12-20\n";
+            writeFile(desk.temp.path() + "/todo/list" + QByteArray::number(list) + ".md", file);
+        }
+        desk.hub.open();
+        desk.wall = desk.wall.addSecs(120); // Another minute: built again.
+        QElapsedTimer timer;
+        timer.start();
+        desk.panel().reload();
+        const auto took = timer.elapsed();
+        qInfo("The overview of 3000 tasks took %lld ms", took);
+        QVERIFY(took < 1000);
     }
     void theChipTurnsAmberWithSomethingOverdue() {
         Desk desk;
@@ -357,7 +686,7 @@ private slots:
         const QByteArray file = "## Now\n- [ ] plain\n- [ ] later @2026-12-18\n- [ ] starred !\n- [ ] today @2026-12-13 15:00\n"
                                 "- [ ] late @2026-12-12\n\n## Done\n- [x] old ! @2026-12-01\n";
         writeFile(desk.inbox(), file);
-        desk.hub.open();
+        desk.openList();
         auto *group = desk.row("Now");
         QStringList shown;
         for (int i = 0; i < group->childCount(); ++i) shown << group->child(i)->text(0);
@@ -388,7 +717,7 @@ private slots:
     void markdownConvertsWhatWasTyped() {
         Desk desk;
         writeFile(desk.inbox(), "- [ ] came with the file @mai\n");
-        desk.hub.open();
+        desk.openList();
         desk.panel().findChildren<QPushButton *>("tab").value(1)->click();
         auto *editor = desk.part<QPlainTextEdit>("todoMarkdown");
         editor->moveCursor(QTextCursor::End);
@@ -757,7 +1086,7 @@ private slots:
     void theMarkdownViewTakesPicturesToo() {
         Desk desk;
         writeFile(desk.inbox(), "- [ ] Fix header\n- [ ] other\n");
-        desk.hub.open();
+        desk.openList();
         desk.panel().findChildren<QPushButton *>("tab").value(1)->click();
         QImage image(20, 20, QImage::Format_ARGB32); image.fill(Qt::blue);
         auto *mime = new QMimeData; mime->setImageData(image);

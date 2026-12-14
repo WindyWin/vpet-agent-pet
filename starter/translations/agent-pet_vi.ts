@@ -902,6 +902,38 @@ Nguồn: %6</translation>
         <source>%1 tasks due today, %2 overdue.</source>
         <translation>Hôm nay có %1 việc đến hạn, %2 việc quá hạn.</translation>
     </message>
+    <message>
+        <source>%1 open tasks. Are you really going to do them all?</source>
+        <translation>%1 việc đang mở. Định làm hết thật à?</translation>
+    </message>
+    <message>
+        <source>This list is longer than my tail already: %1 tasks.</source>
+        <translation>%1 việc, dài hơn cả đuôi tôi rồi đấy.</translation>
+    </message>
+    <message>
+        <source>%1 things are waiting. Which one comes first?</source>
+        <translation>%1 việc đang chờ. Làm cái nào trước đây?</translation>
+    </message>
+    <message>
+        <source>%1 open tasks. Some of them may just be dreams by now.</source>
+        <translation>%1 việc đang mở. Vài cái chắc thành ước mơ luôn rồi.</translation>
+    </message>
+    <message>
+        <source>%1 tasks! Shall I make you a coffee?</source>
+        <translation>%1 việc! Để tôi đi pha cà phê cho nhé?</translation>
+    </message>
+    <message>
+        <source>%1 tasks. This may take until next year. Pick three for today?</source>
+        <translation>%1 việc, chắc làm sang năm mới hết. Chọn ba cái cho hôm nay thôi?</translation>
+    </message>
+    <message>
+        <source>%1 open tasks. I get tired just looking at them.</source>
+        <translation>%1 việc đang mở. Nhìn thôi đã thấy mệt.</translation>
+    </message>
+    <message>
+        <source>%1 tasks have piled up. One small one first?</source>
+        <translation>%1 việc chất đống rồi. Xử một cái nhỏ trước đi?</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -1904,6 +1936,14 @@ Cần có môi trường đồ họa; các phiên SSH hoặc trong container kh�
     <message>
         <source>Todo</source>
         <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>Open tasks: %1 · Lists: %2</source>
+        <translation>Việc đang mở: %1 · Danh sách: %2</translation>
+    </message>
+    <message>
+        <source>Overdue: %1</source>
+        <translation>Quá hạn: %1</translation>
     </message>
     <message>
         <source>Plugin changes applied.</source>
@@ -3017,6 +3057,14 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Ngày: %1</translation>
     </message>
     <message>
+        <source>Into: %1</source>
+        <translation>Vào: %1</translation>
+    </message>
+    <message>
+        <source>Choose where the task goes</source>
+        <translation>Chọn nơi thêm việc</translation>
+    </message>
+    <message>
         <source>Remove picture</source>
         <translation>Bỏ ảnh</translation>
     </message>
@@ -3034,6 +3082,63 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
     <message>
         <source>Reloaded</source>
         <translation>Đã tải lại</translation>
+    </message>
+    <message>
+        <source>Link to…</source>
+        <translation>Gắn vào…</translation>
+    </message>
+    <message>
+        <source>Add the folder to an existing list</source>
+        <translation>Gắn thư mục vào một danh sách đã có</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Thêm</translation>
+    </message>
+    <message>
+        <source>Hide until tomorrow</source>
+        <translation>Ẩn đến ngày mai</translation>
+    </message>
+    <message>
+        <source>Latest session: %1</source>
+        <translation>Phiên gần nhất: %1</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>Mở %1</translation>
+    </message>
+    <message>
+        <source>The session in %1 has no list</source>
+        <translation>Phiên ở %1 chưa có danh sách</translation>
+    </message>
+    <message>
+        <source>Create “%1”</source>
+        <extracomment>%1 = the folder&apos;s name, which the new list takes</extracomment>
+        <translation>Tạo “%1”</translation>
+    </message>
+    <message>
+        <source>Make a list for this folder</source>
+        <translation>Tạo danh sách cho thư mục này</translation>
+    </message>
+    <message>
+        <source>%1, open tasks: %2</source>
+        <translation>%1, việc đang mở: %2</translation>
+    </message>
+    <message>
+        <source>No tasks yet. Write the first one below.</source>
+        <translation>Chưa có việc nào. Gõ việc đầu tiên bên dưới.</translation>
+    </message>
+    <message>
+        <source>All done</source>
+        <translation>Đã xong mọi việc</translation>
+    </message>
+    <message>
+        <source>No tasks yet</source>
+        <translation>Chưa có việc</translation>
+    </message>
+    <message>
+        <source>Empty lists (%1)</source>
+        <translation>Danh sách trống (%1)</translation>
     </message>
     <message>
         <source>Could not create the list.</source>
@@ -3068,14 +3173,6 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Tùy chọn danh sách</translation>
     </message>
     <message>
-        <source>Choose a list</source>
-        <translation>Chọn danh sách</translation>
-    </message>
-    <message>
-        <source>Add to existing list…</source>
-        <translation>Thêm vào danh sách có sẵn…</translation>
-    </message>
-    <message>
         <source>Not now</source>
         <translation>Để sau</translation>
     </message>
@@ -3100,29 +3197,32 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Hủy</translation>
     </message>
     <message>
-        <source>All lists</source>
-        <translation>Tất cả danh sách</translation>
-    </message>
-    <message>
         <source>Inbox</source>
         <translation>Hộp chung</translation>
-    </message>
-    <message>
-        <source>Todo</source>
-        <translation>Việc cần làm</translation>
     </message>
     <message>
         <source>List: %1</source>
         <translation>Danh sách: %1</translation>
     </message>
     <message>
-        <source>Session started in %1</source>
-        <translation>Phiên mới bắt đầu ở %1</translation>
+        <source>Add a task to %1</source>
+        <translation>Thêm việc vào %1</translation>
     </message>
     <message>
-        <source>Create list “%1”</source>
-        <extracomment>%1 = the folder&apos;s name, which the new list takes</extracomment>
-        <translation>Tạo danh sách “%1”</translation>
+        <source>Overview</source>
+        <translation>Tổng quan</translation>
+    </message>
+    <message>
+        <source>Back to the overview (Alt+←)</source>
+        <translation>Về Tổng quan (Alt+←)</translation>
+    </message>
+    <message>
+        <source>Choose a list (Ctrl+K)</source>
+        <translation>Chọn danh sách (Ctrl+K)</translation>
+    </message>
+    <message>
+        <source>The list just changed</source>
+        <translation>Danh sách vừa đổi</translation>
     </message>
     <message>
         <source>Done</source>
@@ -3167,6 +3267,10 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
     <message>
         <source>Could not add the task.</source>
         <translation>Không thêm được việc.</translation>
+    </message>
+    <message>
+        <source>Added to %1</source>
+        <translation>Đã thêm vào %1</translation>
     </message>
     <message>
         <source>Could not change the task.</source>
@@ -3231,10 +3335,6 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
     <message>
         <source>%1 pictures removed</source>
         <translation>Đã xoá %1 ảnh</translation>
-    </message>
-    <message>
-        <source>New list…</source>
-        <translation>Danh sách mới…</translation>
     </message>
     <message>
         <source>Clear done</source>
@@ -3319,6 +3419,53 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
     <message>
         <source>Could not rename the list.</source>
         <translation>Không đổi tên được danh sách.</translation>
+    </message>
+</context>
+<context>
+    <name>pet::TodoSwitcher</name>
+    <message>
+        <source>Find a list or folder…</source>
+        <translation>Tìm danh sách hoặc thư mục…</translation>
+    </message>
+    <message>
+        <source>Lists</source>
+        <translation>Danh sách</translation>
+    </message>
+    <message>
+        <source>↑↓ choose · Enter open · Esc close</source>
+        <translation>↑↓ chọn · Enter mở · Esc đóng</translation>
+    </message>
+    <message>
+        <source>%1, open tasks: %2</source>
+        <translation>%1, việc đang mở: %2</translation>
+    </message>
+    <message>
+        <source>Overview</source>
+        <translation>Tổng quan</translation>
+    </message>
+    <message>
+        <source>Latest session</source>
+        <translation>Phiên gần nhất</translation>
+    </message>
+    <message>
+        <source>Recent</source>
+        <translation>Vừa mở</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Tất cả</translation>
+    </message>
+    <message>
+        <source>+ New list…</source>
+        <translation>+ Danh sách mới…</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Không tìm thấy</translation>
+    </message>
+    <message>
+        <source>+ Create list “%1”</source>
+        <translation>+ Tạo danh sách “%1”</translation>
     </message>
 </context>
 <context>

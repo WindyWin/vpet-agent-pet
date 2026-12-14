@@ -42,8 +42,10 @@ public:
     void refresh(); // The date's words follow the clock.
     void retranslate();
     void focus();
+    void setTarget(const QString &list); // "Into: <list>" above the box; empty hides it.
 signals:
     void submitted();
+    void targetRequested();
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *) override;
@@ -55,6 +57,8 @@ private:
     void grow(); // The box is as tall as what is in it, up to a few lines.
     void thumbnails();
     QDate date_;
+    QString targetName_;
+    QToolButton *target_;
     QVector<QImage> pictures_;
     NoteEdit *input_;
     QScrollArea *strip_;

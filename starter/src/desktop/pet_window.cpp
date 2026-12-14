@@ -360,11 +360,12 @@ void PetWindow::setLanguage(const QString &language) {
     writePreferences([this](Preferences &preferences) { preferences.language = language_; });
     i18n::install(i18n::fromName(language_));
 }
-void PetWindow::setTodoCount(int open, bool overdue) {
+void PetWindow::setTodoCount(int open, int overdue, int lists) {
     open = qMax(-1, open);
     todoAction_->setVisible(open >= 0);
-    if (open == todoCount_ && overdue == todoOverdue_) return;
-    todoCount_ = open; todoOverdue_ = overdue;
+    todoLists_ = lists; // Only the tooltip says it.
+    if (open == todoCount_ && overdue == todoLate_) return;
+    todoCount_ = open; todoLate_ = overdue;
     update();
 }
 void PetWindow::setTodoReminders(bool enabled) {
@@ -388,7 +389,13 @@ QRect PetWindow::todoChip() const {
 bool PetWindow::event(QEvent *event) {
     if (event->type() == QEvent::ToolTip) {
         auto *help = static_cast<QHelpEvent *>(event);
-        if (todoChip().contains(help->pos())) { QToolTip::showText(help->globalPos(), tr("Todo"), this, todoChip()); return true; }
+        if (todoChip().contains(help->pos())) {
+            auto words = tr("Todo");
+            if (todoCount_ > 0) words += QStringLiteral(" · ") + tr("Open tasks: %1 · Lists: %2").arg(todoCount_).arg(todoLists_);
+            if (todoLate_ > 0) words += QStringLiteral(" · ") + tr("Overdue: %1").arg(todoLate_);
+            QToolTip::showText(help->globalPos(), words, this, todoChip());
+            return true;
+        }
     }
     if (event->type() == QEvent::ScreenChangeInternal && ready_)
         QTimer::singleShot(0, this, [this] { player_.setRenderSize(qRound(width() * devicePixelRatioF())); });
@@ -970,7 +977,7 @@ void PetWindow::paintEvent(QPaintEvent *) {
         const QRect badge(width() * 3 / 4 - diameter / 2, height() / 8, diameter, diameter);
         drawBadge(painter, badge, attentionColor(unseenAttention_ > 0), attention_ > 1 ? QString::number(qMin(attention_, 9)) : "!");
     }
-    if (const auto chip = todoChip(); !chip.isEmpty()) drawTodoChip(painter, chip, todoCount_, todoOverdue_);
+    if (const auto chip = todoChip(); !chip.isEmpty()) drawTodoChip(painter, chip, todoCount_, todoLate_ > 0);
     if (snoozeShown_) {
         // A small "z" beside the attention badge, or in its place.
         const int diameter = qMax(14, width() / 10);
