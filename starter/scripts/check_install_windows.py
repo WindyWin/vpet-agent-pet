@@ -129,6 +129,10 @@ with tempfile.TemporaryDirectory(prefix="agent pet check ") as temporary:
     claude.write_bytes(initial_claude)
     uninstall(fresh)
 
+    # The fixture's pet must not look for updates itself: it would replace 0.0.1 with the latest public release in the
+    # middle of this check. The updater helper is driven directly below.
+    updates.mkdir(parents=True, exist_ok=True)
+    (updates / "state.json").write_text(json.dumps({"format": 1, "mode": 0, "enabled": False}))
     install(args.previous_setup, prefix, "install.log", "desktopicon,claude,codex,login,autostart")
     for name in ("agent-pet.exe", "agent-pet-cli.exe", "agent-pet-updater.exe", "artwork.rcc", "INSTALL.txt", "LICENSE", "unins000.exe"):
         if not (prefix / name).is_file():
@@ -250,4 +254,5 @@ with tempfile.TemporaryDirectory(prefix="agent pet check ") as temporary:
     if preferences.read_bytes() != prefs_before:
         raise SystemExit("Uninstall changed user preferences")
     preferences.unlink()
+    (updates / "state.json").unlink()
     print(f"{args.setup.name}: install, hooks, automatic update, repair and uninstall passed")

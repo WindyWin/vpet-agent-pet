@@ -949,8 +949,8 @@ private slots:
         QCOMPARE(editor->text(), QString("Call Nam ! @2026-12-13 16:00")); // The tokens can be edited.
         editor->setText("Call Nam @mai");
         QTest::keyClick(editor, Qt::Key_Return);
-        QCoreApplication::processEvents();
-        QVERIFY(readFile(desk.inbox()).contains("- [ ] Call Nam @2026-12-14\n"));
+        // The editor commits from the event loop, not always in its first turn (seen once on Windows).
+        QTRY_VERIFY2(readFile(desk.inbox()).contains("- [ ] Call Nam @2026-12-14\n"), readFile(desk.inbox()).constData());
     }
     void markdownConvertsWhatWasTyped() {
         Desk desk;
