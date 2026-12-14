@@ -23,7 +23,7 @@ Publishing is outward-facing: it makes a public GitHub release, and installs wit
 
 It takes about 15–20 minutes, almost all of it main's build of the version bump. Run it in the background and report when it finishes.
 
-What it does, in order: refuses if the tag exists, the version is not higher, `main` is already tagged, or `main`'s latest CI run did not pass (it waits for one still running); creates `release/X.Y.Z` from `origin/main` and bumps `starter/CMakeLists.txt`; opens a PR (CI skips release PRs) and merges it with a merge commit; waits for `main`'s build of that merge (`release.yml`), which builds, tests and packages the new version, and pushes the `vX.Y.Z` tag only when it passed; waits for the tag's `publish.yml`, which downloads those packages unchanged and creates a **draft** release in a minute or two; publishes the draft as Latest (skipped with `--no-publish`).
+What it does, in order: refuses if the tag exists, the version is not higher, `main` is already tagged, or `main`'s build (`release.yml`) of its latest commit has already failed (one still running is not waited for: the build of the version bump is the gate); creates `release/X.Y.Z` from `origin/main` and bumps `starter/CMakeLists.txt`; opens a PR (CI skips release PRs) and merges it with a merge commit; waits for `main`'s build of that merge (`release.yml`), which builds, tests and packages the new version, and pushes the `vX.Y.Z` tag only when it passed; waits for the tag's `publish.yml`, which downloads those packages unchanged and creates a **draft** release in a minute or two; publishes the draft as Latest (skipped with `--no-publish`).
 
 ## After
 

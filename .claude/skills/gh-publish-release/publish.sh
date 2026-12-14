@@ -30,22 +30,17 @@ newest=$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -1)
 { [ "$newest" = "$version" ] && [ "$current" != "$version" ]; } || { echo "New version $version must be greater than $current" >&2; exit 1; }
 echo "Releasing $tag (main is at $current)"
 
-# Do not open a release PR on a broken main. The release PR's own checks are skipped (CI ignores release/* PRs);
-# main's build of its merge is the gate before tagging.
+# Do not open a release PR on a main whose build has already failed. A build still running is not waited for: the
+# gate is main's build of the version bump, which builds the same code and must pass before the tag.
 sha=$(git rev-parse origin/main)
-ci=$(gh run list --branch main --commit "$sha" --event push --limit 1 --json databaseId,status,conclusion \
-  --jq '.[0] // empty | "\(.databaseId) \(.status) \(.conclusion)"')
 if git describe --exact-match --tags "$sha" >/dev/null 2>&1; then echo "Nothing new on main since $(git describe --exact-match --tags "$sha")" >&2; exit 1; fi
-[ -n "$ci" ] || { echo "No CI run found for main at ${sha:0:7}" >&2; exit 1; }
-read -r ci_run ci_status ci_conclusion <<<"$ci"
-if [ "$ci_status" != completed ]; then
-  echo "Waiting for main's CI run $ci_run"
-  gh run watch "$ci_run" --interval 20 --exit-status >/dev/null || { echo "main's CI failed: run $ci_run" >&2; exit 1; }
-elif [ "$ci_conclusion" = skipped ]; then
-  echo "main's tip ${sha:0:7} is a docs-only push; its merge build below is the gate"
-elif [ "$ci_conclusion" != success ]; then
-  echo "main's CI at ${sha:0:7} is $ci_conclusion (run $ci_run); fix main before releasing" >&2; exit 1
-fi
+ci=$(gh run list --workflow release.yml --branch main --commit "$sha" --event push --limit 1 --json databaseId,conclusion \
+  --jq '.[0] // empty | "\(.databaseId) \(.conclusion)"')
+read -r ci_run ci_conclusion <<<"$ci"
+case "$ci_conclusion" in
+  failure|cancelled|timed_out|startup_failure)
+    echo "main's build at ${sha:0:7} is $ci_conclusion (run $ci_run); fix main before releasing" >&2; exit 1 ;;
+esac
 
 branch="release/$version"
 start=$(git rev-parse --abbrev-ref HEAD)
