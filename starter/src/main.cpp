@@ -102,6 +102,7 @@ int main(int argc, char **argv) {
     }
     pet::platform::bootstrapGui();
     QApplication app(argc, argv);
+    pet::platform::restoreGuiEnvironment();
     app.setQuitOnLastWindowClosed(false);
     app.setApplicationName("agent-pet");
     app.setApplicationVersion(AGENT_PET_VERSION);

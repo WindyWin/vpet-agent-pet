@@ -311,6 +311,7 @@ survives upgrades. The command-line interface and the installer are always in En
 | The pet never reacts | `agent-pet integration inspect --provider claude` should list handlers. Restart the client after enabling and submit a new prompt; sessions started earlier appear on their next event. In Codex, trust the hooks in `/hooks`. A `disableAllHooks` setting or managed policy blocks them. |
 | `integration enable` says the configuration is malformed | The client file is not valid JSON. Agent Pet never overwrites it; fix the file, then enable again. |
 | `could not load the Qt platform plugin "xcb"` | No X server is reachable. Run from a desktop session with `DISPLAY` set (XWayland provides one on Wayland desktops). |
+| Vietnamese or another input method does not type in the pet | The pet reads `QT_IM_MODULE` or `XMODIFIERS` for fcitx or ibus; check one is set in your session, and that fcitx5's IBus frontend is enabled. |
 | The pet is hidden or will not take clicks | Click the tray icon, or right-click it and choose *Recover pet position and input*. Click-through always ends after 15 seconds. Quitting and starting the pet again always shows it. |
 | Autostart does nothing | `agent-pet autostart status` should say `"autostart": true`, and the integration must be enabled. The pet starts on the next *new* session in a graphical session; restart the client after enabling hooks. |
 | "Another Agent Pet monitor is running" | Only one pet listens for events per user. Quit the other one from its menu. |

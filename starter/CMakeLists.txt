@@ -145,7 +145,8 @@ elseif(APPLE)
 else()
     set(pet_platform_sources src/platform/posix/commands.cpp src/platform/posix/event_transport.cpp
         src/platform/posix/hook_input.cpp src/platform/posix/hook_command.cpp src/platform/posix/launch.cpp
-        src/platform/linux/process.cpp src/platform/linux/headless.cpp src/platform/linux/startup.cpp src/platform/linux/session_identity.cpp)
+        src/platform/linux/process.cpp src/platform/linux/headless.cpp src/platform/linux/input_method.cpp
+        src/platform/linux/startup.cpp src/platform/linux/session_identity.cpp)
 endif()
 # The private bidirectional stream of the interaction protocol (Qt's local sockets: a Unix socket or a named pipe).
 qt_add_library(pet_interaction_stream STATIC
@@ -431,7 +432,7 @@ if(BUILD_TESTING)
         find_package(Python3 COMPONENTS Interpreter REQUIRED)
         add_test(NAME update-install COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_update.py $<TARGET_FILE:agent-pet-updater>)
         qt_add_executable(startup-tests tests/startup_tests.cpp)
-        target_link_libraries(startup-tests PRIVATE pet_events Qt6::Test)
+        target_link_libraries(startup-tests PRIVATE pet_events pet_platform Qt6::Test)
         target_compile_definitions(startup-tests PRIVATE APP_PATH="$<TARGET_FILE:agent-pet>")
         add_dependencies(startup-tests agent-pet)
         add_test(NAME startup COMMAND startup-tests)
