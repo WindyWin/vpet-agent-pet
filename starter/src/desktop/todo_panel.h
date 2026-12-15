@@ -57,6 +57,7 @@ signals:
     void pictured(QTreeWidgetItem *item, const QVector<QImage> &pictures);
 protected:
     void keyPressEvent(QKeyEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
     void contextMenuEvent(QContextMenuEvent *) override;
     // The delegate draws the fold arrows; the style would paint its selection colour beside the rows.
     void drawBranches(QPainter *, const QRect &, const QModelIndex &) const override {}

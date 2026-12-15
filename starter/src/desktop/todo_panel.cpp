@@ -392,6 +392,13 @@ void TodoTree::keyPressEvent(QKeyEvent *event) {
     }
     event->ignore(); // Esc and the panel's shortcuts.
 }
+void TodoTree::mouseReleaseEvent(QMouseEvent *event) {
+    QTreeWidget::mouseReleaseEvent(event);
+    // A click on the words opens the editor from the delegate, inside this very event, and the view then clears its
+    // state. Left so, Return would reach keyPressEvent as if nothing were edited and open the editor again, with the old title.
+    if (const auto *editor = viewport()->findChild<QLineEdit *>(); editor && editor->isVisible() && state() != EditingState)
+        setState(EditingState);
+}
 void TodoTree::contextMenuEvent(QContextMenuEvent *event) {
     event->accept();
     if (event->reason() != QContextMenuEvent::Mouse || editing()) return; // The keys are handled as keys.

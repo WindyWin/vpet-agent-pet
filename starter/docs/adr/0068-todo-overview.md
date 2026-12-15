@@ -101,3 +101,12 @@ Each implementation phase appends its dated evidence here.
   "Create <name>". With the question, the filter and the load line all up, the list had room for about five rows.
 - Not done: the thresholds (120 seconds, 15 and 30 tasks) wait for real use.
 - On Linux, Release build: `ctest` 37/37.
+
+### 2026-12-15: fix (editing a task by clicking its words)
+
+- Bug: a click on a task's words opens the editor from the delegate, inside the view's `mouseReleaseEvent`, which then
+  resets its state to `NoState`. `TodoTree::editing()` was false while the editor was open, so Return reached
+  `keyPressEvent`, which opened the editor again and reset it to the old title: what was typed was lost, on the Overview
+  and on a list page alike. F2 and Enter start the edit outside a mouse event, so they kept working.
+- Fix: `TodoTree::mouseReleaseEvent` puts the state back to editing when an editor is open after the base class ran.
+- Test: `aClickOnTheWordsEditsATask` (red before, on both pages). On Linux, Release build: `ctest` 37/37.
