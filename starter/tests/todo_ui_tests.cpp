@@ -460,6 +460,22 @@ private slots:
         QCOMPARE(store.load(slug).openCount(), 3);
         QVERIFY(!readFile(store.path(slug)).contains("bee"));
     }
+    // The click opens the editor inside the view's mouse release, which then clears its state: Return used to
+    // open the editor again with the old title.
+    void aClickOnTheWordsEditsATask() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto slug = store.create("alpha");
+        store.edit(slug, [](todo::Document &d) { return d.add("first task here"); });
+        desk.hub.open();
+        const auto rect = desk.tree()->visualItemRect(desk.row("first task here"));
+        QTest::mouseClick(desk.tree()->viewport(), Qt::LeftButton, {}, QPoint(rect.left() + 60, rect.top() + 12));
+        QVERIFY(desk.tree()->editing());
+        auto *editor = desk.tree()->findChild<QLineEdit *>();
+        editor->setText("bee");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(readFile(store.path(slug)).contains("- [ ] bee\n"));
+    }
     void aLongProjectIsShownWhole() {
         Desk desk;
         QByteArray file = "## Now\n";
