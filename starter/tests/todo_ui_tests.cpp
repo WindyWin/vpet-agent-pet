@@ -4,12 +4,14 @@
 #include "desktop/todos.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QJsonDocument>
 #include <QClipboard>
 #include <QDragEnterEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMimeData>
 #include <QScrollArea>
+#include <QStyleOptionFrame>
 #include <QTextBrowser>
 #include <QToolButton>
 #include <QDir>
@@ -163,7 +165,8 @@ struct Office : Desk {
                          [this](const QString &key, int minutes) { hub.snooze(key, minutes); },
                          [this](const QString &key) { hub.letGo(key); },
                          [this] { return hub.morningLine(); },
-                         [this] { hub.morningSaid(); }};
+                         [this] { hub.morningSaid(); },
+                         [this] { return hub.doneToday(); }};
     }
     // The user moves the pointer and `seconds` of wall clock pass, a few at a time so that the pet keeps watching.
     void pass(int seconds) {
@@ -475,6 +478,176 @@ private slots:
         editor->setText("bee");
         QTest::keyClick(editor, Qt::Key_Return);
         QTRY_VERIFY(readFile(store.path(slug)).contains("- [ ] bee\n"));
+    }
+    void subtasksHangUnderTheirTask() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] ship\n  Notes.\n  - [ ] write tests\n  - [x] build \u2713""2026-12-13\n- [ ] plain\n"
+                                "## Done\n- [x] old\n  - [x] part \u2713""2026-12-12\n");
+        desk.openList();
+        auto *ship = desk.row("ship");
+        QVERIFY(ship);
+        QCOMPARE(ship->childCount(), 2);
+        QCOMPARE(ship->child(0)->text(0), QString("write tests"));
+        QCOMPARE(ship->child(0)->data(0, TodoTree::KindRole).toInt(), int(TodoTree::Subtask));
+        QVERIFY(!ship->child(0)->data(0, TodoTree::SubDoneRole).toBool());
+        QVERIFY(ship->child(1)->data(0, TodoTree::SubDoneRole).toBool());
+        QCOMPARE(ship->data(0, TodoTree::ProgressRole).toString(), QString("1/2"));
+        QVERIFY(ship->data(0, Qt::AccessibleTextRole).toString().contains("1 of 2 subtasks done"));
+        QCOMPARE(ship->data(0, TodoTree::PreviewRole).toString(), QString("Notes.")); // The preview skips subtasks.
+        QVERIFY(ship->isExpanded());
+        QCOMPARE(desk.row("plain")->childCount(), 0);
+        QVERIFY(desk.row("plain")->data(0, TodoTree::ProgressRole).toString().isEmpty());
+        // A finished task shows how far it got, not its subtasks.
+        QCOMPARE(desk.row("old")->childCount(), 0);
+        QCOMPARE(desk.row("old")->data(0, TodoTree::ProgressRole).toString(), QString("1/1"));
+        // Space ticks the subtask where it stands; the task stays open and the selection stays on the subtask.
+        desk.tree()->setCurrentItem(ship->child(0));
+        QTest::keyClick(desk.tree(), Qt::Key_Space);
+        QTRY_VERIFY(readFile(desk.inbox()).contains("  - [x] write tests \u2713""2026-12-13\n"));
+        QTRY_COMPARE(desk.row("ship")->data(0, TodoTree::ProgressRole).toString(), QString("2/2"));
+        QVERIFY(desk.row("ship")->data(0, TodoTree::SubDoneRole).toBool());
+        QVERIFY(desk.tree()->currentItem());
+        QCOMPARE(desk.tree()->currentItem()->text(0), QString("write tests"));
+        QVERIFY(desk.remarks.isEmpty()); // A subtask is not a celebration.
+        QCOMPARE(desk.hub.panel().findChild<QLabel *>("todoStatus")->text(), QString());
+        QVERIFY(desk.panel().undo()); // Ctrl+Z takes it back.
+        QVERIFY(readFile(desk.inbox()).contains("  - [ ] write tests\n"));
+        // Delete takes the subtask, not the task.
+        desk.press("build", Qt::Key_Delete);
+        QTRY_VERIFY(!readFile(desk.inbox()).contains("build"));
+        QVERIFY(readFile(desk.inbox()).contains("- [ ] ship\n  Notes.\n  - [ ] write tests\n"));
+        QVERIFY(desk.row("ship"));
+        // The overview lists them too.
+        desk.panel().showOverview(true);
+        QVERIFY(desk.row("write tests"));
+        QCOMPARE(desk.row("write tests")->parent(), desk.row("ship"));
+    }
+    void aSubtaskIsAddedFromTheRowMenuAndEditedOnTheWords() {
+        Desk desk;
+        writeFile(desk.inbox(), "- [ ] ship\n- [ ] other\n");
+        desk.openList();
+        desk.choose("ship", "todoAddSubtask");
+        QTRY_VERIFY(desk.tree()->editing());
+        auto *editor = desk.tree()->findChild<QLineEdit *>();
+        QVERIFY(editor);
+        // The box leaves its words whole: a subtask's row is short, and the panel pads its text fields.
+        QStyleOptionFrame frame;
+        frame.initFrom(editor);
+        frame.lineWidth = 1;
+        QTRY_VERIFY(editor->isVisible());
+        const int room = editor->style()->subElementRect(QStyle::SE_LineEditContents, &frame, editor).height();
+        QVERIFY2(room >= editor->fontMetrics().height(), qPrintable(QString("%1 < %2").arg(room).arg(editor->fontMetrics().height())));
+        editor->setText("write tests");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(readFile(desk.inbox()).contains("- [ ] ship\n  - [ ] write tests\n- [ ] other\n"));
+        // The box opens again for the next one, and Escape ends it without leaving an empty row.
+        QTRY_VERIFY(desk.tree()->editing());
+        editor = desk.tree()->findChild<QLineEdit *>();
+        editor->setText("review");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(readFile(desk.inbox()).contains("  - [ ] write tests\n  - [ ] review\n- [ ] other\n"));
+        QTRY_VERIFY(desk.tree()->editing());
+        QTest::keyClick(desk.tree()->findChild<QLineEdit *>(), Qt::Key_Escape);
+        QTRY_VERIFY(!desk.tree()->editing());
+        QTRY_COMPARE(desk.row("ship")->childCount(), 2);
+        QCOMPARE(desk.row("ship")->data(0, TodoTree::ProgressRole).toString(), QString("0/2"));
+        // A click on a subtask's words edits it; its box ticks it.
+        auto *sub = desk.row("review");
+        const auto rect = desk.tree()->visualItemRect(sub);
+        QTest::mouseClick(desk.tree()->viewport(), Qt::LeftButton, {}, QPoint(rect.left() + 70, rect.center().y()));
+        QVERIFY(desk.tree()->editing());
+        editor = desk.tree()->findChild<QLineEdit *>();
+        QCOMPARE(editor->text(), QString("review"));
+        editor->setText("review it");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(readFile(desk.inbox()).contains("  - [ ] review it\n"));
+        QTRY_VERIFY(desk.row("review it"));
+        const auto box = desk.tree()->visualItemRect(desk.row("review it"));
+        QTest::mouseClick(desk.tree()->viewport(), Qt::LeftButton, {}, QPoint(box.left() + 20, box.center().y()));
+        QTRY_VERIFY(readFile(desk.inbox()).contains("  - [x] review it"));
+        // The menu of a subtask deletes it.
+        desk.choose("review it", "todoDeleteSubtask");
+        QTRY_VERIFY(!readFile(desk.inbox()).contains("review it"));
+        QVERIFY(readFile(desk.inbox()).contains("  - [ ] write tests\n"));
+    }
+    void subtasksTypedInTheAddBoxAndTheMarkdownViewAreSubtasks() {
+        Desk desk;
+        desk.openList();
+        auto *field = desk.part<QPlainTextEdit>("todoAdd");
+        field->setPlainText("Plan the launch\n- [ ] book the room\n- [ ] send invites");
+        QTest::keyClick(field, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(desk.row("Plan the launch")->childCount(), 2);
+        QCOMPARE(desk.row("Plan the launch")->data(0, TodoTree::ProgressRole).toString(), QString("0/2"));
+        QVERIFY(desk.row("Plan the launch")->data(0, TodoTree::PreviewRole).toString().isEmpty()); // No note of its own.
+    }
+    void aTaskMovedToAnotherListKeepsItsSubtasks() {
+        Desk desk;
+        auto &store = desk.hub.store();
+        const auto other = store.create("elsewhere");
+        writeFile(desk.inbox(), "- [ ] ship\n  - [ ] one\n  - [x] two\n");
+        desk.openList();
+        desk.choose("ship", [&](QMenu &menu) {
+            for (auto *action : menu.findChildren<QAction *>("todoList"))
+                if (action->data().toString() == other) { action->trigger(); return; }
+            QFAIL("no list to move to");
+        });
+        QTRY_VERIFY(!readFile(desk.inbox()).contains("ship"));
+        QVERIFY(readFile(store.path(other)).contains("- [ ] ship\n  - [ ] one\n  - [x] two\n"));
+    }
+    void theRecapCountsWhatWasFinishedToday() {
+        Office office;
+        writeFile(office.inbox(), "- [ ] still open\n  - [x] half \u2713""2026-12-13\n## Done\n- [x] ship it \u2713""2026-12-13\n  - [x] part \u2713""2026-12-13\n"
+                                  "- [x] write docs \u2713""2026-12-13\n- [x] yesterday \u2713""2026-12-12\n");
+        office.start();
+        office.monitor.showRecap();
+        QCOMPARE(office.monitor.note().text(), QString("Today: 2 tasks done"));
+        QVERIFY(office.monitor.note().hasDetails());
+        QTest::mouseClick(&office.monitor.note(), Qt::LeftButton);
+        const auto details = office.monitor.note().text();
+        QVERIFY2(details.contains(QString::fromUtf8("\u2713 ship it")), qPrintable(details));
+        QVERIFY(details.contains(QString::fromUtf8("\u2713 write docs")));
+        QVERIFY(!details.contains("yesterday"));
+        QVERIFY(details.contains("2 subtasks done"));
+        // A task cleared out of Done is still today's.
+        QVERIFY(office.hub.store().clearDone(todo::Store::inbox));
+        QCOMPARE(office.hub.doneToday().titles.size(), 2);
+        // The titles are never kept: the recap file has counts only.
+        QVERIFY(!office.monitor.recap().toJson().keys().contains("tasks"));
+        QVERIFY(!QJsonDocument(office.monitor.recap().toJson()).toJson().contains("ship it"));
+    }
+    void aMessageOfSeveralLinesReadsAsAHeadlineAndItsDetails() {
+        Office office;
+        auto &note = office.monitor.note();
+        const auto words = [&] { return note.findChild<QLabel *>()->text(); };
+        // One line is said as it always was.
+        note.say("Just a line <b>", office.window.figure(), office.window.screenAreas());
+        QCOMPARE(note.findChild<QLabel *>()->textFormat(), Qt::PlainText);
+        QCOMPARE(note.text(), QString("Just a line <b>"));
+        // Several: the first is the headline, the rest sits under it in a lighter ink, and nothing is read as markup.
+        note.say("Have you clocked in today?\n2 tasks due <today>.", office.window.figure(), office.window.screenAreas());
+        QCOMPARE(note.findChild<QLabel *>()->textFormat(), Qt::RichText);
+        QVERIFY(words().contains("<b>Have you clocked in today?</b>"));
+        QVERIFY(words().contains("2 tasks due &lt;today&gt;."));
+        QCOMPARE(note.text(), QString("Have you clocked in today?\n2 tasks due <today>.")); // The plain words, for the tray and the tests.
+        // A summary wraps between its parts, not inside one.
+        note.say("Today: 3 turns \u00b7 longest run 22 min", office.window.figure(), office.window.screenAreas());
+        QCOMPARE(words(), QString::fromUtf8("Today:\u00a03\u00a0turns \u00b7 longest\u00a0run\u00a022\u00a0min"));
+        QCOMPARE(note.text(), QString::fromUtf8("Today: 3 turns \u00b7 longest run 22 min"));
+        // A very long message is cut where it stops being a bubble.
+        QStringList lines;
+        for (int i = 0; i < 20; ++i) lines << QString("line %1").arg(i);
+        note.say(lines.join('\n'), office.window.figure(), office.window.screenAreas());
+        QVERIFY(words().contains("line 7"));
+        QVERIFY(!words().contains("line 8"));
+        // A card is drawn as given, in a column wide enough for its counts, and the click still brings it up.
+        note.say("Today: 2 tasks done", office.window.figure(), office.window.screenAreas(), "Today's recap\n2 tasks done", 7000,
+                 Recap::breakdownHtml({}, {{"Ship"}, 0}));
+        QCOMPARE(note.text(), QString("Today: 2 tasks done"));
+        QTest::mouseClick(&note, Qt::LeftButton);
+        QCOMPARE(note.findChild<QLabel *>()->textFormat(), Qt::RichText);
+        QVERIFY(words().contains("Ship"));
+        QVERIFY(note.findChild<QLabel *>()->minimumWidth() >= 200);
+        QCOMPARE(note.text(), QString("Today's recap\n2 tasks done"));
     }
     void aLongProjectIsShownWhole() {
         Desk desk;

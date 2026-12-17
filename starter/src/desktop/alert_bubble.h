@@ -40,7 +40,9 @@ private:
 
 // A short speech bubble for the pet's own remarks (bedtime, Monday blues): the alert bubble's look
 // without buttons. It dismisses itself after `ms`, or when clicked. A remark with `details`, such as the
-// daily recap, shows them on the first click instead and stays up a little longer.
+// daily recap, shows them on the first click instead and stays up a little longer. A remark of several lines
+// shows its first as the headline and the rest below it, lighter. `card` is the details as Qt rich text, for ones
+// with a layout of their own (the recap's counts in a column); `details` stays what `text()` and the tray say.
 // `ask` is a remark that wants an answer (a reminder): it adds Done, Later and Skip today. A click on the
 // words (after any details) counts as Done, so `clicked` is the answer "done" however it was given.
 class NoteBubble : public QWidget {
@@ -49,15 +51,16 @@ public:
     static constexpr int defaultMs = 7000;
     explicit NoteBubble(QWidget *parent = nullptr);
     void say(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details = {},
-             int ms = defaultMs);
+             int ms = defaultMs, const QString &card = {});
     // `action` relabels Done. With `actionTip` the action is the button's own (`acted`, then `clicked`), and a click on
     // the words is a plain Done; without one, both start the action.
     void ask(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details = {},
-             int ms = defaultMs, const QString &action = {}, const QString &actionTip = {});
+             int ms = defaultMs, const QString &action = {}, const QString &actionTip = {},
+             const QString &card = {});
     // A task that is due: Done, or Snooze, which offers how long. A click on the words is neither (`clicked`
     // without `acted`).
     void askDue(const QString &text, const QRect &pet, const QVector<QRect> &screens, int ms);
-    QString text() const { return label_->text(); }
+    QString text() const { return text_; } // As plain words, whatever the label draws.
     bool asking() const { return !buttons_->isHidden(); }
     bool hasDetails() const { return !details_.isEmpty(); }
     // Follows the pet: places it again where it is now, clear of what `avoid` names.
@@ -75,7 +78,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
 private:
-    void present(const QString &text, int ms);
+    void present(const QString &text, int ms, const QString &card = {});
     // Which buttons show: a question's, a due task's, or its snooze choices.
     enum class Answers { Question, Due, Snooze };
     void offer(Answers answers);
@@ -84,7 +87,7 @@ private:
     QWidget *buttons_;
     QPushButton *done_, *later_, *skip_, *snooze_, *quarter_, *hour_, *tomorrow_;
     QTimer hide_;
-    QString details_;
+    QString details_, card_, text_;
     QRect pet_;
     QVector<QRect> screens_;
     std::function<QVector<QRect>()> avoid_;

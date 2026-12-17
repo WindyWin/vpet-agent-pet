@@ -254,7 +254,8 @@ int main(int argc, char **argv) {
                              [&todos](const QString &key, int minutes) { todos->snooze(key, minutes); },
                              [&todos](const QString &key) { todos->letGo(key); },
                              [&todos] { return todos->morningLine(); },
-                             [&todos] { todos->morningSaid(); }};
+                             [&todos] { todos->morningSaid(); },
+                             [&todos] { return todos->doneToday(); }};
             QObject::connect(&window, &pet::PetWindow::quitRequested, todos.get(), &pet::TodoHub::stop);
         }
         std::unique_ptr<pet::updates::Controller> updates;

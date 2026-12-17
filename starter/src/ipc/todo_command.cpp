@@ -11,7 +11,7 @@
 namespace pet {
 namespace {
 const char *usage =
-    "Usage: agent-pet todo add [--list NAME] TEXT\n"
+    "Usage: agent-pet todo add [--list NAME] [--sub TEXT]... TEXT\n"
     "       agent-pet todo list [--list NAME | --all] [--json]\n"
     "       agent-pet todo done [--list NAME] NUMBER|TEXT\n"
     "       agent-pet todo open [--list NAME]\n"
@@ -49,12 +49,18 @@ int list(const todo::Store &store, const QStringList &slugs, bool json, bool hea
                 QJsonObject entry{{"number", i + 1}, {"group", open[i].first}, {"title", task.title},
                                   {"important", task.important}};
                 if (task.due.isValid()) entry.insert("due", task.due.token().mid(1));
+                if (!task.subtasks.isEmpty()) {
+                    QJsonArray subtasks;
+                    for (const auto &sub : task.subtasks) subtasks.append(QJsonObject{{"title", sub.title}, {"done", sub.done}});
+                    entry.insert("subtasks", subtasks);
+                }
                 tasks.append(entry);
                 continue;
             }
             if (!open[i].first.isEmpty() && open[i].first != group) print(open[i].first);
             group = open[i].first;
             print(QString("%1. %2").arg(i + 1).arg(open[i].second.text));
+            for (const auto &sub : open[i].second.subtasks) print(QString("    [%1] %2").arg(sub.done ? "x" : " ", sub.title));
         }
         if (!json && open.isEmpty()) print("No open tasks.");
         lists.append(QJsonObject{{"list", slug}, {"name", store.name(slug)}, {"tasks", tasks}});
@@ -67,9 +73,10 @@ int todoCommand(const QStringList &args) {
     const auto action = args.value(2);
     QString chosen;
     bool all = false, json = false;
-    QStringList words;
+    QStringList words, subtasks;
     for (int i = 3; i < args.size(); ++i) {
         if (args[i] == "--") { words << args.mid(i + 1); break; }
+        if (args[i] == "--sub" && action == "add" && i + 1 < args.size()) { subtasks << args[++i]; continue; }
         if (args[i] == "--list" && i + 1 < args.size() && chosen.isEmpty()) chosen = args[++i];
         else if (args[i] == "--all" && action == "list") all = true;
         else if (args[i] == "--json" && action == "list") json = true;
@@ -110,9 +117,13 @@ int todoCommand(const QStringList &args) {
     if (action == "add") {
         if (text.isEmpty()) return fail(usage);
         const auto task = todo::canonical(todo::expandShorthands(text, QDateTime::currentDateTime()));
-        if (!store.edit(slug, [&](todo::Document &document) { return document.add(task); }))
+        // Checkbox lines under a task are its subtasks.
+        QStringList boxes;
+        for (const auto &sub : subtasks) boxes << "- [ ] " + sub.simplified();
+        if (!store.edit(slug, [&](todo::Document &document) { return document.add(task, boxes.join('\n')); }))
             return fail("Could not add the task: " + store.error());
         print(QString("Added to %1: %2").arg(store.name(slug), task));
+        for (const auto &sub : subtasks) print("    [ ] " + sub.simplified());
     } else {
         // A number, else the whole title, else the only title that contains the text.
         QString title, problem = QString("No open task in %1 matches \"%2\".").arg(store.name(slug), text);

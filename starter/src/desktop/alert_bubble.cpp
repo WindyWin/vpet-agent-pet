@@ -164,16 +164,17 @@ void NoteBubble::retranslate() {
     tomorrow_->setToolTip(tr("Remind me at this task's time tomorrow"));
     later_->setToolTip(tr("Remind me again in 10 minutes")); skip_->setToolTip(tr("Don't remind me again until tomorrow"));
 }
-void NoteBubble::say(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details, int ms) {
-    details_ = details; pet_ = pet; screens_ = screens;
+void NoteBubble::say(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details, int ms,
+                     const QString &card) {
+    details_ = details; card_ = card; pet_ = pet; screens_ = screens;
     buttons_->hide();
     setCursor(details.isEmpty() ? Qt::ArrowCursor : Qt::PointingHandCursor);
     setToolTip(details.isEmpty() ? QString() : tr("Click for more"));
     present(text, ms);
 }
 void NoteBubble::ask(const QString &text, const QRect &pet, const QVector<QRect> &screens, const QString &details, int ms,
-                     const QString &action, const QString &actionTip) {
-    details_ = details; pet_ = pet; screens_ = screens;
+                     const QString &action, const QString &actionTip, const QString &card) {
+    details_ = details; card_ = card; pet_ = pet; screens_ = screens;
     offer(Answers::Question);
     done_->setText(action.isEmpty() ? tr("Done") : action);
     done_->setToolTip(actionTip);
@@ -183,7 +184,7 @@ void NoteBubble::ask(const QString &text, const QRect &pet, const QVector<QRect>
     present(text, ms);
 }
 void NoteBubble::askDue(const QString &text, const QRect &pet, const QVector<QRect> &screens, int ms) {
-    details_.clear(); pet_ = pet; screens_ = screens;
+    details_.clear(); card_.clear(); pet_ = pet; screens_ = screens;
     offer(Answers::Due);
     done_->setText(tr("Done")); done_->setToolTip({});
     setCursor(Qt::PointingHandCursor);
@@ -202,7 +203,7 @@ void NoteBubble::changeEvent(QEvent *event) {
         retranslate(); adjustSize();
         // What it says was worded in the old language and cannot be translated here: it goes, and whoever said it
         // may say it again.
-        if (isVisible()) { hide_.stop(); details_.clear(); hide(); emit outdated(); }
+        if (isVisible()) { hide_.stop(); details_.clear(); card_.clear(); hide(); emit outdated(); }
     }
     QWidget::changeEvent(event);
 }
@@ -212,8 +213,36 @@ void NoteBubble::place(const QRect &pet, const QVector<QRect> &screens) {
     for (const auto &area : screens_) if (area.contains(pet_.center())) { screen = area; break; }
     overlay::place(this, AlertBubble::placement(pet_, size(), screen, avoid_ ? avoid_() : QVector<QRect>()));
 }
-void NoteBubble::present(const QString &text, int ms) {
-    label_->setText(text);
+// A summary's parts, such as "longest run 22 min", each stay on one line: it wraps at the dots between them.
+static QString wholeParts(const QString &line) {
+    const QString dot = QString(" ") + QChar(0x00b7) + " ";
+    auto parts = line.split(dot);
+    if (parts.size() < 2) return line;
+    for (auto &part : parts) if (part.size() <= 30) part.replace(' ', QChar(0x00a0));
+    return parts.join(dot);
+}
+// A remark of several lines reads as a headline and its small print; one with a card draws that as it is.
+void NoteBubble::present(const QString &text, int ms, const QString &card) {
+    constexpr int shownLines = 8;
+    text_ = text;
+    label_->setMinimumWidth(card.isEmpty() ? 0 : 220);
+    if (!card.isEmpty()) {
+        label_->setTextFormat(Qt::RichText);
+        label_->setStyleSheet("color:#453324;");
+        label_->setText(card);
+    } else if (text.contains('\n')) {
+        auto lines = text.split('\n');
+        if (lines.size() > shownLines) { lines = lines.mid(0, shownLines); lines.last() += QChar(0x2026); }
+        QString html = "<div><b>" + lines.first().toHtmlEscaped() + "</b></div>";
+        for (const auto &line : lines.mid(1)) html += "<div style='color:#6b5643'>" + wholeParts(line).toHtmlEscaped() + "</div>";
+        label_->setTextFormat(Qt::RichText);
+        label_->setStyleSheet("color:#453324;");
+        label_->setText(html);
+    } else {
+        label_->setTextFormat(Qt::PlainText);
+        label_->setStyleSheet("color:#453324; font-weight:600;");
+        label_->setText(wholeParts(text));
+    }
     setAccessibleDescription(text);
     adjustSize();
     place(pet_, screens_);
@@ -221,9 +250,10 @@ void NoteBubble::present(const QString &text, int ms) {
 }
 void NoteBubble::mouseReleaseEvent(QMouseEvent *) {
     if (details_.isEmpty()) { hide(); emit clicked(); return; }
-    const auto details = details_; details_.clear();
+    const auto details = details_, card = card_;
+    details_.clear(); card_.clear();
     setCursor(Qt::ArrowCursor); setToolTip({});
-    present(details, qMax(15000, hide_.interval()));
+    present(details, qMax(15000, hide_.interval()), card);
 }
 void NoteBubble::paintEvent(QPaintEvent *) {
     QPainter painter(this);

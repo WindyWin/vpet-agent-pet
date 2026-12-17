@@ -77,6 +77,7 @@ public:
         std::function<void(const QString &key)> letGo;         // Not to be asked again.
         std::function<QString()> morning;                      // The morning line still to be said today, or empty.
         std::function<void()> morningSaid;
+        std::function<TaskRecap()> doneToday;                  // What was finished today, for the recap.
     } todos;
     static QString bedtimeNote(); // Shown once a night when a turn finishes late.
     void remark(const QString &text) { say(text); } // A note in the pet's voice, such as what a restart applied.
@@ -94,6 +95,7 @@ private:
     void withdrawReminders(qint64 now);
     void remind();
     void remindClockIn();
+    TaskRecap tasksToday() const;
     void remindTodos();
     void remindMorning();
     void snoozed(int minutes);

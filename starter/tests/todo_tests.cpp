@@ -204,6 +204,73 @@ private slots:
         QVERIFY(document.setNote(0, ""));
         QVERIFY(document.bytes().startsWith("- [ ] a\r\n- [ ] b\r\n"));
     }
+    void subtasksAreCheckboxLinesUnderATask() {
+        const QByteArray file = "## Now\n- [ ] ship\n  Release notes first.\n  - [ ] write tests\n  * [x] build \u2713""2026-12-12\n"
+                                "    ```\n    - [ ] not one\n    ```\n- [ ] plain\n\n## Done\n";
+        Document document(file);
+        const auto &ship = document.groups()[1].tasks[0];
+        QCOMPARE(ship.subtasks.size(), 2);
+        QCOMPARE(ship.subtasks[0].title, QString("write tests"));
+        QVERIFY(!ship.subtasks[0].done);
+        QCOMPARE(ship.subtasks[1].title, QString("build"));
+        QVERIFY(ship.subtasks[1].done);
+        QCOMPARE(ship.subtasks[1].doneOn, QDate(2026, 12, 12));
+        QCOMPARE(ship.subtasksDone(), 1);
+        QVERIFY(ship.note.contains("Release notes first."));
+        QVERIFY(!ship.note.contains("write tests")); // The note keeps what is not a subtask.
+        QVERIFY(ship.note.contains("- [ ] not one")); // Not inside a code block.
+        QVERIFY(ship.body.contains("write tests"));
+        QCOMPARE(document.groups()[1].tasks.size(), 2);
+        QCOMPARE(document.openCount(), 2); // Subtasks are not tasks.
+        QCOMPARE(document.bytes(), file);
+
+        // Each edit rewrites its own line and no other.
+        const int ticking = ship.subtasks[0].line;
+        QVERIFY(document.setSubtaskDone(ticking, true, QDate(2026, 12, 15)));
+        QVERIFY(document.bytes().contains("  - [x] write tests \u2713""2026-12-15\n"));
+        QVERIFY(!document.setSubtaskDone(ticking, true, QDate(2026, 12, 15)));
+        QVERIFY(document.setSubtaskDone(ticking, false, QDate()));
+        QVERIFY(document.renameSubtask(ticking, " write\nmore tests "));
+        QVERIFY(document.bytes().contains("  - [ ] write more tests\n"));
+        QVERIFY(document.setSubtaskDone(document.groups()[1].tasks[0].subtasks[1].line, false, QDate()));
+        QVERIFY(document.bytes().contains("  * [ ] build\n")); // Its bullet and indent stay, the date goes.
+        // A new one goes after the last line of the task, with the indent the others use.
+        QVERIFY(document.addSubtask(lineOf(document, "ship"), "ship it"));
+        QVERIFY(document.bytes().contains("    ```\n  - [ ] ship it\n- [ ] plain\n"));
+        QVERIFY(!document.addSubtask(lineOf(document, "ship"), "  "));
+        QVERIFY(document.addSubtask(lineOf(document, "plain"), "first"));
+        QVERIFY(document.bytes().contains("- [ ] plain\n  - [ ] first\n\n## Done\n"));
+        QVERIFY(document.removeSubtask(document.groups()[1].tasks[1].subtasks[0].line));
+        QVERIFY(!document.bytes().contains("[ ] first"));
+        // The subtasks travel with their task into Done and back.
+        QVERIFY(document.setDone(lineOf(document, "ship"), true, QDate(2026, 12, 15)));
+        const auto &done = document.groups()[2].tasks[0];
+        QCOMPARE(done.title, QString("ship"));
+        QCOMPARE(done.subtasks.size(), 3);
+        QVERIFY(document.setDone(done.line, false, {}));
+        QCOMPARE(document.groups()[1].tasks.last().subtasks.size(), 3);
+        // The note page's words replace every line under the task, subtasks included.
+        QVERIFY(document.setNote(lineOf(document, "ship"), "just words"));
+        QCOMPARE(document.groups()[1].tasks.last().subtasks.size(), 0);
+    }
+    void subtasksComeWithATaskToAnotherListAndShowWhenFinished() {
+        QTemporaryDir temp;
+        Store store(temp.path() + "/todo");
+        const auto from = store.create("From"), into = store.create("Into");
+        QVERIFY(store.edit(from, [](Document &d) { return d.add("move me", "- [ ] one\n- [x] two \u2713""2026-12-15\nwords"); }));
+        QVERIFY(store.edit(from, [](Document &d) { return d.add("done today"); }));
+        QVERIFY(store.edit(from, [](Document &d) { return d.setDone(lineOf(d, "done today"), true, QDate(2026, 12, 15)); }));
+        QVERIFY(store.moveTask(from, [](const Document &d) { return lineOf(d, "move me"); }, into));
+        const auto moved = store.load(into);
+        QCOMPARE(moved.groups()[0].tasks.isEmpty() ? moved.groups()[1].tasks[0].subtasks.size() : moved.groups()[0].tasks[0].subtasks.size(), 2);
+        // What was finished on a day: top-level tasks by title, subtasks by count; a cleared Done goes on counting.
+        auto finished = store.finishedOn(QDate(2026, 12, 15));
+        QCOMPARE(finished.titles, QStringList({"done today"}));
+        QCOMPARE(finished.subtasks, 1);
+        QVERIFY(store.clearDone(from));
+        QCOMPARE(store.finishedOn(QDate(2026, 12, 15)).titles, QStringList({"done today"}));
+        QVERIFY(store.finishedOn(QDate(2026, 12, 14)).titles.isEmpty());
+    }
     void picturesAreFiledByTaskName() {
         QTemporaryDir temp;
         pet::todo::Store store(temp.path() + "/todo");
@@ -610,6 +677,13 @@ private slots:
         QCOMPARE(titles(store.load(list), "Now"), QStringList({"Review PR", "Review docs"}));
         QCOMPARE(run({"list"}), 0);
         QVERIFY2(output.contains("2. Review docs"), qPrintable(output));
+        QCOMPARE(run({"add", "--sub", "outline", "--sub", "draft", "Write the guide"}), 0);
+        QVERIFY2(output.contains("[ ] outline") && output.contains("[ ] draft"), qPrintable(output));
+        QCOMPARE(run({"list"}), 0);
+        QVERIFY2(output.contains("Write the guide\n    [ ] outline\n    [ ] draft\n"), qPrintable(output));
+        QCOMPARE(run({"list", "--json"}), 0);
+        QVERIFY2(output.contains("\"subtasks\":[{\"done\":false,\"title\":\"outline\"}"), qPrintable(output));
+        QCOMPARE(run({"done", "Write the guide"}), 0);
         QCOMPARE(run({"done", "review"}), 1); // Two tasks match.
         QCOMPARE(run({"done", "2"}), 0);
         QCOMPARE(run({"done", "Review PR"}), 0);

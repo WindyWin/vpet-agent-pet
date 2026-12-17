@@ -483,6 +483,27 @@ private slots:
         QCOMPARE(pet::Recap::summary(day), QString("Today: 3 turns across 2 projects · 1 error · 1 approval waited 10+ min · longest run 22 min"));
         QCOMPARE(pet::Recap::breakdown(day), QString("Today's recap\nabc-web · 2 turns\nvpet · 1 turn\n"
                                                      "1 error · 2 approvals, longest wait 11 min · longest run 22 min"));
+        // The tasks finished that day join the summary and the breakdown; they are given, never stored.
+        const pet::TaskRecap tasks{{"Ship <it>", "Write docs"}, 3};
+        QCOMPARE(pet::Recap::summary(day, tasks),
+                 QString("Today: 3 turns across 2 projects · 2 tasks done · 1 error · 1 approval waited 10+ min · longest run 22 min"));
+        QCOMPARE(pet::Recap::breakdown(day, tasks), QString::fromUtf8("Today's recap\nabc-web · 2 turns\nvpet · 1 turn\n"
+                     "1 error · 2 approvals, longest wait 11 min · longest run 22 min\n2 tasks done\n\u2713 Ship <it>\n\u2713 Write docs\n3 subtasks done"));
+        const auto card = pet::Recap::breakdownHtml(day, tasks);
+        QVERIFY(card.contains("Ship &lt;it&gt;")); // Escaped.
+        QVERIFY(!card.contains("Ship <it>"));
+        QVERIFY(card.contains("<td align='right'") && card.contains("2 turns"));
+        pet::RecapDay quiet; quiet.date = today;
+        QCOMPARE(pet::Recap::summary(quiet, {{"One"}, 0}), QString("Today: 1 task done"));
+        QCOMPARE(pet::Recap::summary(quiet, {{}, 2}), QString("Today: 2 subtasks done"));
+        QCOMPARE(pet::Recap::summary(quiet, {}), QString("No agent work yet today."));
+        QCOMPARE(pet::Recap::breakdown(quiet, {{"One"}, 0}), QString::fromUtf8("Today's recap\n1 task done\n\u2713 One"));
+        QStringList many;
+        for (int i = 0; i < 8; ++i) many << QString("task %1").arg(i);
+        QVERIFY(pet::Recap::breakdown(quiet, {many, 0}).endsWith("\u2713 task 4\nand 3 more tasks"));
+        // Without titles (the tray), only the counts.
+        QCOMPARE(pet::Recap::breakdown(quiet, {{}, 1, 4}), QString::fromUtf8("Today's recap\n4 tasks done\n1 subtask done"));
+        QVERIFY(pet::Recap::breakdown(quiet, {{QString(200, 'x')}, 0}).contains(QString(59, 'x') + QChar(0x2026)));
         // Each local day has its own counters.
         QVERIFY(feed("turn_finished", "b", {}, asked + 3, tomorrow));
         QCOMPARE(pet::Recap::summary(recap.day(tomorrow)), QString("Today: 1 turn in vpet"));

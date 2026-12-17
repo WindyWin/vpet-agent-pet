@@ -1,6 +1,7 @@
 #pragma once
 #include "todo_panel.h"
 #include "todo/schedule.h"
+#include "sessions/recap.h"
 #include "sessions/state.h"
 #include <QFileSystemWatcher>
 #include <QObject>
@@ -33,6 +34,7 @@ public:
     void showTask(const QString &key);              // Opens the overview on it.
     QString morningLine();                          // What is due today and overdue, if not said yet today.
     void morningSaid();
+    TaskRecap doneToday() const; // Read from the files when asked, for the daily recap; never kept.
     TodoPanel &panel() { return panel_; }
     todo::Store &store() { return store_; }
     std::function<void(const QString &remark)> celebrate;

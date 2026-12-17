@@ -813,6 +813,22 @@ Nguồn: %6</translation>
         <translation>%1 giờ</translation>
     </message>
     <message>
+        <source>1 task done</source>
+        <translation>1 việc đã xong</translation>
+    </message>
+    <message>
+        <source>%1 tasks done</source>
+        <translation>%1 việc đã xong</translation>
+    </message>
+    <message>
+        <source>1 subtask done</source>
+        <translation>1 việc con đã xong</translation>
+    </message>
+    <message>
+        <source>%1 subtasks done</source>
+        <translation>%1 việc con đã xong</translation>
+    </message>
+    <message>
         <source>No agent work yet today.</source>
         <translation>Hôm nay agent chưa làm gì cả.</translation>
     </message>
@@ -825,6 +841,14 @@ Nguồn: %6</translation>
         <source>Today: %1 across %2</source>
         <extracomment>%1 = &quot;3 turns&quot;, %2 = &quot;2 projects&quot;</extracomment>
         <translation>Hôm nay: %1 trên %2</translation>
+    </message>
+    <message>
+        <source>and %1 more projects</source>
+        <translation>và %1 dự án nữa</translation>
+    </message>
+    <message>
+        <source>and %1 more tasks</source>
+        <translation>và %1 việc nữa</translation>
     </message>
     <message>
         <source>1 project</source>
@@ -3273,8 +3297,20 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>hạn: %1</translation>
     </message>
     <message>
+        <source>%1 of %2 subtasks done</source>
+        <translation>đã xong %1/%2 việc con</translation>
+    </message>
+    <message>
         <source>has a note</source>
         <translation>có ghi chú</translation>
+    </message>
+    <message>
+        <source>Subtask done: %1</source>
+        <translation>Việc con đã xong: %1</translation>
+    </message>
+    <message>
+        <source>Subtask: %1</source>
+        <translation>Việc con: %1</translation>
     </message>
     <message>
         <source>Write what the task is first.</source>
@@ -3293,8 +3329,20 @@ Các dòng sau và ảnh sẽ thành ghi chú</translation>
         <translation>Đã thêm vào %1</translation>
     </message>
     <message>
+        <source>Delete subtask</source>
+        <translation>Xóa việc con</translation>
+    </message>
+    <message>
         <source>Could not change the task.</source>
         <translation>Không sửa được việc.</translation>
+    </message>
+    <message>
+        <source>Subtask deleted</source>
+        <translation>Đã xóa việc con</translation>
+    </message>
+    <message>
+        <source>Add subtask</source>
+        <translation>Thêm việc con</translation>
     </message>
     <message>
         <source>Due</source>

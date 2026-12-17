@@ -167,6 +167,11 @@ you pin it. **Settings → Pet → Show todo counter** hides the chip.
   mute and snooze. The first activity of the day says how many are due today and overdue, as part of the
   clock-in question when that is on. What fell due while the pet was off or the screen locked does not ring.
   **Settings → Alerts and reminders → Remind me when tasks are due** turns both off.
+- **Subtasks.** Split a task into steps: **⋯ → Add subtask** (the box stays open for the next one, Esc ends it), or
+  start a line of the task's note with `- [ ]`. They sit under the task with their own boxes and a `2/3` chip on it;
+  click a box to tick, the words to edit, and use Space, F2 and Delete from the keyboard. Ticking them all leaves the
+  task open for you to finish. In the file they are indented checkbox lines under the task, so they sync and diff
+  like the rest.
 - **Notes and pictures.** A task with a note shows its first words under the title, with a picture mark (and a
   count) when it has pictures. Click that line, the row beside the title, or press the Right key, to open the
   note: the indented lines under it in the file, shown formatted until you click them. Paste a screenshot (Ctrl+V) into
@@ -186,12 +191,14 @@ From a shell, or from an agent's own shell tool:
 ```bash
 agent-pet todo add "Update the changelog"     # the current folder's list, else the inbox
 agent-pet todo add --list api "Deploy ! @fri 15:00"
+agent-pet todo add --sub "write tests" --sub "tag it" "Ship 1.2"   # a task with subtasks
 agent-pet todo list [--list NAME | --all] [--json]
 agent-pet todo done 2                         # or part of the title
 agent-pet todo open --list api                # the panel on that list; again closes it
 ```
 
-Task text stays on your machine: it is never part of hooks, events, logs or the daily recap.
+Task text stays on your machine: it is never part of hooks, events or logs, and never saved in the daily recap
+(which only reads today's finished titles from your lists when it shows them).
 
 ## Daily clock-in reminder
 
@@ -389,9 +396,9 @@ alerts that are still waiting show as one bubble. A restart clears a snooze. See
 ## Daily recap
 
 Right-click → **Today's recap** and the pet sums up what your agents did today:
-"Today: 38 turns across 3 projects · 2 approvals waited 10+ min · longest run 22 min".
-Click the bubble for turns per project, errors, approvals with the longest wait, and
-the longest run. On weekdays the go-home reminder (default 4:45 PM) includes the summary too;
+"Today: 38 turns across 3 projects · 4 tasks done · 2 approvals waited 10+ min · longest run 22 min".
+Click the bubble for a card with turns per project, errors, approvals with the longest wait, the
+longest run, and the tasks you finished today (and how many subtasks). A day with finished tasks and no agent work still has a recap. On weekdays the go-home reminder (default 4:45 PM) includes the summary too;
 Settings → **Recap** turns that off. The counters are kept for two weeks in
 `recap.json` next to the preferences: counts and project folder names only, never
 prompts, commands or paths. See [the design record](docs/adr/0018-daily-recap.md).

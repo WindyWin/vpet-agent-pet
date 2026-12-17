@@ -76,15 +76,31 @@ bool Recap::record(const Event &e, const Session *s, const QDate &date) {
     }
     return changed;
 }
-QString Recap::summary(const RecapDay &d) {
-    if (d.turns == 0 && d.errors == 0 && d.approvals == 0) return Pet::tr("No agent work yet today.");
-    //: %1 = "3 turns", %2 = a project folder name
-    QString text = d.projects.size() == 1 ? Pet::tr("Today: %1 in %2").arg(turns(d.turns), shown(d.projects.firstKey()))
+static QString tasksDone(qint64 n) { return count(n, QT_TRANSLATE_NOOP("Pet", "1 task done"), QT_TRANSLATE_NOOP("Pet", "%1 tasks done")); }
+static QString subtasksDone(qint64 n) {
+    return count(n, QT_TRANSLATE_NOOP("Pet", "1 subtask done"), QT_TRANSLATE_NOOP("Pet", "%1 subtasks done"));
+}
+static QString projectsCount(qint64 n) { return count(n, QT_TRANSLATE_NOOP("Pet", "1 project"), QT_TRANSLATE_NOOP("Pet", "%1 projects")); }
+static QString shortTitle(const QString &title) {
+    const auto one = title.simplified();
+    return one.size() > Recap::titleChars ? one.left(Recap::titleChars - 1) + QChar(0x2026) : one;
+}
+static bool agentWork(const RecapDay &d) { return d.turns || d.errors || d.approvals; }
+QString Recap::summary(const RecapDay &d, const TaskRecap &tasks) {
+    if (!agentWork(d) && tasks.isEmpty()) return Pet::tr("No agent work yet today.");
+    QStringList parts;
+    if (agentWork(d)) {
+        //: %1 = "3 turns", %2 = a project folder name
+        parts << (d.projects.size() == 1 ? Pet::tr("Today: %1 in %2").arg(turns(d.turns), shown(d.projects.firstKey()))
                    //: %1 = "3 turns", %2 = "2 projects"
-                   : d.projects.size() > 1 ? Pet::tr("Today: %1 across %2").arg(turns(d.turns),
-                         count(d.projects.size(), QT_TRANSLATE_NOOP("Pet", "1 project"), QT_TRANSLATE_NOOP("Pet", "%1 projects")))
-                   : Pet::tr("Today: %1").arg(turns(d.turns));
-    QStringList parts{text};
+                   : d.projects.size() > 1 ? Pet::tr("Today: %1 across %2").arg(turns(d.turns), projectsCount(d.projects.size()))
+                   : Pet::tr("Today: %1").arg(turns(d.turns)));
+        if (tasks.done()) parts << tasksDone(tasks.done());
+    } else if (tasks.done()) {
+        parts << Pet::tr("Today: %1").arg(tasksDone(tasks.done()));
+    } else {
+        parts << Pet::tr("Today: %1").arg(subtasksDone(tasks.subtasks));
+    }
     if (d.errors) parts << errors(d.errors);
     //: %1 = "2 approvals"
     if (d.longWaits) parts << Pet::tr("%1 waited 10+ min").arg(approvals(d.longWaits));
@@ -93,21 +109,75 @@ QString Recap::summary(const RecapDay &d) {
     if (d.longestTurnMs >= 60000) parts << Pet::tr("longest run %1").arg(duration(d.longestTurnMs));
     return parts.join(" · ");
 }
-QString Recap::breakdown(const RecapDay &d) {
+namespace {
+// One line of the breakdown. `value` is what a card puts in the column at the right.
+struct Line {
+    enum Kind { Title, Row, Note, Section, Item, More } kind;
+    QString text, value;
+};
+QVector<Line> lines(const RecapDay &d, const TaskRecap &tasks) {
+    QVector<Line> out{{Line::Title, Pet::tr("Today's recap"), {}}};
     QVector<QPair<QString, int>> projects;
     for (auto it = d.projects.begin(); it != d.projects.end(); ++it) projects.append({it.key(), it.value()});
     std::stable_sort(projects.begin(), projects.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
-    QStringList lines{Pet::tr("Today's recap")};
-    for (const auto &[name, count] : projects) lines << shown(name) + " · " + turns(count);
-    if (projects.isEmpty()) lines << Pet::tr("No finished turns yet.");
+    for (int i = 0; i < projects.size() && i < Recap::shownProjects; ++i)
+        out.append({Line::Row, shown(projects[i].first), turns(projects[i].second)});
+    if (projects.size() > Recap::shownProjects) {
+        int rest = 0;
+        for (int i = Recap::shownProjects; i < projects.size(); ++i) rest += projects[i].second;
+        out.append({Line::More, Pet::tr("and %1 more projects").arg(projects.size() - Recap::shownProjects), turns(rest)});
+    }
+    if (projects.isEmpty() && tasks.isEmpty()) out.append({Line::Note, Pet::tr("No finished turns yet."), {}});
     QStringList totals;
     if (d.errors) totals << errors(d.errors);
     //: %1 = "2 approvals", %2 = a duration such as "12 min"
     if (d.approvals) totals << (d.longestWaitMs >= 60000 ? Pet::tr("%1, longest wait %2").arg(approvals(d.approvals), duration(d.longestWaitMs))
                                                          : approvals(d.approvals));
     if (d.longestTurnMs >= 60000) totals << Pet::tr("longest run %1").arg(duration(d.longestTurnMs));
-    if (!totals.isEmpty()) lines << totals.join(" · ");
-    return lines.join('\n');
+    if (!totals.isEmpty()) out.append({Line::Note, totals.join(" · "), {}});
+    if (!tasks.isEmpty()) {
+        out.append({Line::Section, tasks.done() ? tasksDone(tasks.done()) : subtasksDone(tasks.subtasks), {}});
+        const int shownCount = qMin(int(tasks.titles.size()), Recap::shownTasks);
+        for (int i = 0; i < shownCount; ++i) out.append({Line::Item, shortTitle(tasks.titles[i]), {}});
+        if (shownCount && tasks.done() > shownCount) out.append({Line::More, Pet::tr("and %1 more tasks").arg(tasks.done() - shownCount), {}});
+        if (tasks.done() && tasks.subtasks) out.append({Line::Note, subtasksDone(tasks.subtasks), {}});
+    }
+    return out;
+}
+}
+QString Recap::breakdown(const RecapDay &d, const TaskRecap &tasks) {
+    QStringList out;
+    for (const auto &line : lines(d, tasks)) {
+        if (line.kind == Line::Item) out << QString(QChar(0x2713)) + " " + line.text;
+        else out << (line.value.isEmpty() ? line.text : line.text + " · " + line.value);
+    }
+    return out.join('\n');
+}
+QString Recap::breakdownHtml(const RecapDay &d, const TaskRecap &tasks) {
+    const auto all = lines(d, tasks);
+    QString html;
+    bool table = false;
+    const auto closeTable = [&] { if (table) html += "</table>"; table = false; };
+    for (const auto &line : all) {
+        const auto text = line.text.toHtmlEscaped(), value = line.value.toHtmlEscaped();
+        if (line.kind == Line::Row || (line.kind == Line::More && !line.value.isEmpty())) {
+            if (!table) html += "<table width='100%' cellspacing='0' cellpadding='1'>";
+            table = true;
+            html += QString("<tr><td>%1</td><td align='right' style='color:#8a4b12'>%2</td></tr>")
+                        .arg(line.kind == Line::More ? "<i>" + text + "</i>" : text, value);
+            continue;
+        }
+        closeTable();
+        switch (line.kind) {
+        case Line::Title: html += "<div style='color:#8a4b12'><b>" + text + "</b></div>"; break;
+        case Line::Section: html += "<div style='margin-top:5px; color:#8a4b12'><b>" + text + "</b></div>"; break;
+        case Line::Item: html += "<div><span style='color:#2b8a3e'>" + QString(QChar(0x2713)) + "</span> " + text + "</div>"; break;
+        case Line::More: html += "<div style='color:#6b5643'><i>" + text + "</i></div>"; break;
+        default: html += "<div style='color:#6b5643'>" + text + "</div>"; break;
+        }
+    }
+    closeTable();
+    return html;
 }
 QJsonObject Recap::toJson() const {
     QJsonArray days;
