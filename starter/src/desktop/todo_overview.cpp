@@ -255,6 +255,7 @@ void TodoPanel::buildOverview(const Documents &documents, const QDateTime &time)
                 auto *item = new QTreeWidgetItem(project);
                 fillTask(item, slug, group->name, task, nth, time);
                 item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+                fillSubtasks(item, slug, group->name, task, nth);
                 late = late || task.due.overdue(time);
             }
         }

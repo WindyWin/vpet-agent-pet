@@ -32,9 +32,11 @@ class TodoTree : public QTreeWidget {
 public:
     enum Role { SlugRole = Qt::UserRole, GroupRole, TitleRole, DoneRole, NthRole, HeaderRole, CountRole,
                 TextRole, ImportantRole, DueRole, UrgencyRole, NoteRole,
-                PreviewRole, PicturesRole, KindRole };
-    // What a row is. Heading is a list's `##` group; the rest but Task are of the overview.
-    enum Kind { Task, Heading, Project, Label, Fold, EmptyList, Hint };
+                PreviewRole, PicturesRole, KindRole, ProgressRole, SubRole, SubDoneRole };
+    // What a row is. Heading is a list's `##` group; the rest but Task and Subtask are of the overview. A Subtask is
+    // a child of its Task's row; its SlugRole, GroupRole, TitleRole, DoneRole and NthRole name that task, SubRole
+    // says which subtask it is (-2 for one not written yet), TextRole has its words and SubDoneRole its box.
+    enum Kind { Task, Heading, Project, Label, Fold, EmptyList, Hint, Subtask };
     // How soon a task's date is: what colours its label.
     enum Urgency { Later, Today, Overdue };
     explicit TodoTree(QWidget *parent = nullptr);
@@ -126,7 +128,7 @@ private:
         int kind = -1, row = -1, scroll = 0;
         QString slug, group, title;
         bool done = false;
-        int nth = 0;
+        int nth = 0, sub = -1;
     };
     using Documents = QVector<std::pair<QString, todo::Document>>;
     void retranslate();
@@ -138,6 +140,13 @@ private:
     void buildOverview(const Documents &documents, const QDateTime &time);
     void fillTask(QTreeWidgetItem *item, const QString &slug, const QString &group, const todo::Task &task, int nth,
                   const QDateTime &time) const;
+    // The subtasks of an open task, as child rows.
+    void fillSubtasks(QTreeWidgetItem *item, const QString &slug, const QString &group, const todo::Task &task, int nth) const;
+    QTreeWidgetItem *rowOf(const QString &slug, const QString &group, const QString &title, int nth, bool done) const; // Or null.
+    void startSubtask(QTreeWidgetItem *task);            // A new subtask row, open for typing.
+    void toggleSubtask(QTreeWidgetItem *item);
+    void renameSubtask(QTreeWidgetItem *item, const QString &text);
+    void removeSubtask(QTreeWidgetItem *item);
     Mark mark() const;
     QVector<QTreeWidgetItem *> openRows() const; // Unfinished tasks, top to bottom.
     void makeOverviewParts(QVBoxLayout *layout);
@@ -198,6 +207,10 @@ private:
     todo::Repo asked_;      // The folder the question is about.
     Name naming_ = Name::New;
     QSet<QString> collapsed_, expandedDone_;
+    // Another subtask is typed under this task (list, group, title, place among the same, and state) once the
+    // one before is saved.
+    struct More { QString slug, group, title; int nth = 0; bool done = false; };
+    std::optional<More> moreSubtasks_;
     QVector<std::pair<todo::Undo, bool>> undos_; // Whether each was a tick.
     bool urgent_ = false;   // The overview shows only what needs attention.
     QTimer saveTimer_, statusTimer_;

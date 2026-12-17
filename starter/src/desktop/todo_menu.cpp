@@ -8,6 +8,29 @@ namespace pet {
 void TodoPanel::taskMenu(QTreeWidgetItem *item, const QPoint &where) {
     if (!item || item->data(0, TodoTree::HeaderRole).toBool()) return;
     tree_->setCurrentItem(item);
+    if (item->data(0, TodoTree::KindRole).toInt() == TodoTree::Subtask) {
+        // A subtask has little to offer: the files may change meanwhile, so it is found again by its place.
+        const auto sub = refOf(item);
+        if (sub.sub < 0) return;
+        const auto words = item->data(0, TodoTree::TextRole).toString();
+        QMenu small(this);
+        small.setObjectName("todoSubtaskMenu");
+        bool removing = false;
+        auto *remove = small.addAction(tr("Delete subtask"));
+        remove->setObjectName("todoDeleteSubtask");
+        connect(remove, &QAction::triggered, this, [&removing] { removing = true; });
+        small.exec(where);
+        if (!removing) return;
+        todo::Undo undo;
+        if (!store_.edit(sub.slug, [&](todo::Document &document) {
+                const int line = locateSub(document, sub, words);
+                return line >= 0 && document.removeSubtask(line);
+            }, &undo)) { report(tr("Could not change the task.")); return; }
+        remember(undo, tr("Subtask deleted"));
+        refresh();
+        emit changed();
+        return;
+    }
     // The files may change while the menu is up and rebuild the rows, so the task is named, not the row.
     const auto ref = refOf(item);
     const auto document = store_.load(ref.slug);
@@ -26,8 +49,10 @@ void TodoPanel::taskMenu(QTreeWidgetItem *item, const QPoint &where) {
     const auto named = [](QAction *action, const char *name) { action->setObjectName(name); return action; };
     std::optional<QDate> day; // An invalid date takes the due date off.
     QString group, list;
-    bool moving = false, important = task->important, marking = false, opening = false, removing = false;
+    bool moving = false, important = task->important, marking = false, opening = false, removing = false, subtask = false;
     if (!ref.done) {
+        connect(named(menu.addAction(tr("Add subtask")), "todoAddSubtask"), &QAction::triggered, this, [&subtask] { subtask = true; });
+        menu.addSeparator();
         auto *dates = menu.addMenu(tr("Due"));
         const auto preset = [&](const QString &text, const char *name, QDate date) {
             connect(named(dates->addAction(text), name), &QAction::triggered, this, [&day, date] { day = date; });
@@ -92,6 +117,7 @@ void TodoPanel::taskMenu(QTreeWidgetItem *item, const QPoint &where) {
         }
         return;
     }
+    if (subtask) { startSubtask(rowOf(ref.slug, ref.group, ref.title, ref.nth, ref.done)); return; }
     if (!day && !marking && !moving && !removing && list.isEmpty()) return;
     todo::Undo undo;
     const auto change = [&](todo::Document &changed) {

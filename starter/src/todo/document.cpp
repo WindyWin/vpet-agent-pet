@@ -9,6 +9,10 @@ static const QRegularExpression &taskLine() {
     static const QRegularExpression re("^([-*]) \\[([ xX])\\][ \\t]+(\\S.*?)[ \\t]*$");
     return re;
 }
+static const QRegularExpression &subtaskLine() {
+    static const QRegularExpression re("^([ \\t]+[-*] )\\[([ xX])\\][ \\t]+(\\S.*?)[ \\t]*$");
+    return re;
+}
 static QString clean(const QString &title) {
     static const QRegularExpression breaks("[\\r\\n\\x{2028}\\x{2029}]+");
     return QString(title).replace(breaks, " ").trimmed();
@@ -61,6 +65,7 @@ bool Document::blank(int line) const { return lines_.at(line).text.trimmed().isE
 
 void Document::parse() {
     static const QRegularExpression fenceLine("^ {0,3}(`{3,}|~{3,})");
+    static const QRegularExpression noteFences("^[ \\t]*(`{3,}|~{3,})"); // Indented as the note is.
     static const QRegularExpression heading("^##[ \\t]+(.*?)(?:[ \\t]+#+)?[ \\t]*$");
     static const QRegularExpression ticked(QString("[ \\t]+%1(\\d{4}-\\d{2}-\\d{2})$").arg(tick));
     groups_ = {Group{}};
@@ -104,9 +109,33 @@ void Document::parse() {
             end = j + 1;
         }
         task.lines = end - i;
-        QStringList note;
-        for (int j = i + 1; j < end; ++j) note << text(j);
+        QStringList note, body;
+        QString noteFence; // Subtasks are not looked for in a code block of the note.
+        for (int j = i + 1; j < end; ++j) {
+            const auto words = text(j);
+            body << words;
+            if (!noteFence.isEmpty()) {
+                if (words.trimmed().startsWith(noteFence)) noteFence.clear();
+                note << words;
+                continue;
+            }
+            if (const auto f = noteFences.match(words); f.hasMatch()) { noteFence = f.captured(1); note << words; continue; }
+            const auto sub = subtaskLine().match(words);
+            if (!sub.hasMatch()) { note << words; continue; }
+            Subtask each;
+            each.line = j;
+            each.done = sub.captured(2) != " ";
+            QString title = sub.captured(3);
+            if (each.done)
+                if (const auto date = ticked.match(title); date.hasMatch()) {
+                    each.doneOn = QDate::fromString(date.captured(1), Qt::ISODate);
+                    if (each.doneOn.isValid()) title.truncate(date.capturedStart());
+                }
+            each.title = title;
+            task.subtasks.append(each);
+        }
         task.note = tidyNote(note.join('\n'));
+        task.body = tidyNote(body.join('\n'));
         groups_.last().tasks.append(task);
         i = end - 1;
     }
@@ -219,7 +248,7 @@ bool Document::setNote(int line, const QString &note) {
     if (!find(line, group, index)) return false;
     const auto task = groups_[group].tasks[index];
     const auto tidy = tidyNote(note);
-    if (tidy == task.note) return false;
+    if (tidy == task.body) return false;
     QStringList old;
     for (int i = line + 1; i < line + task.lines; ++i) old << text(i);
     auto indent = indentOf(old);
@@ -229,6 +258,64 @@ bool Document::setNote(int line, const QString &note) {
     if (!tidy.isEmpty())
         for (const auto &words : tidy.split('\n')) block.append(made(words.isEmpty() ? QByteArray() : (indent + words).toUtf8()));
     insert(line + 1, block);
+    settle();
+    return true;
+}
+bool Document::findSub(int subLine, int &group, int &index, int &sub) const {
+    for (group = 0; group < groups_.size(); ++group)
+        for (index = 0; index < groups_[group].tasks.size(); ++index)
+            for (sub = 0; sub < groups_[group].tasks[index].subtasks.size(); ++sub)
+                if (groups_[group].tasks[index].subtasks[sub].line == subLine) return true;
+    return false;
+}
+// Rewrites a subtask's line with its box, words and tick date; its indent and bullet stay.
+bool Document::markSub(int subLine, const QString &words, bool done, QDate doneOn) {
+    const auto match = subtaskLine().match(text(subLine));
+    if (!match.hasMatch()) return false;
+    QString made = match.captured(1) + (done ? "[x] " : "[ ] ") + words;
+    if (done && doneOn.isValid()) made += QString(" ") + tick + doneOn.toString(Qt::ISODate);
+    lines_[subLine].text = made.toUtf8();
+    return true;
+}
+bool Document::addSubtask(int line, const QString &title) {
+    int group, index;
+    const auto words = clean(title);
+    if (words.isEmpty() || !find(line, group, index)) return false;
+    const auto task = groups_[group].tasks[index];
+    QString indent;
+    if (!task.subtasks.isEmpty()) indent = subtaskLine().match(text(task.subtasks.first().line)).captured(1);
+    else {
+        QStringList old;
+        for (int i = line + 1; i < line + task.lines; ++i) old << text(i);
+        indent = indentOf(old);
+        if (indent.isEmpty()) indent = "  ";
+        indent += "- ";
+    }
+    insert(line + task.lines, {made((indent + "[ ] " + words).toUtf8())});
+    settle();
+    return true;
+}
+bool Document::setSubtaskDone(int subLine, bool done, QDate today) {
+    int group, index, sub;
+    if (!findSub(subLine, group, index, sub)) return false;
+    const auto &each = groups_[group].tasks[index].subtasks[sub];
+    if (each.done == done || !markSub(subLine, each.title, done, done ? today : QDate())) return false;
+    settle();
+    return true;
+}
+bool Document::renameSubtask(int subLine, const QString &title) {
+    int group, index, sub;
+    const auto words = clean(title);
+    if (words.isEmpty() || !findSub(subLine, group, index, sub)) return false;
+    const auto &each = groups_[group].tasks[index].subtasks[sub];
+    if (each.title == words || !markSub(subLine, words, each.done, each.doneOn)) return false;
+    settle();
+    return true;
+}
+bool Document::removeSubtask(int subLine) {
+    int group, index, sub;
+    if (!findSub(subLine, group, index, sub)) return false;
+    take(subLine, 1);
     settle();
     return true;
 }

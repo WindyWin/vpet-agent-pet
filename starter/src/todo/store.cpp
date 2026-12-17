@@ -173,6 +173,24 @@ bool Store::archive(const QString &slug, const QByteArray &data) {
     }
     return save(archivePath(slug), old + data);
 }
+Finished Store::finishedOn(QDate day) const {
+    Finished result;
+    const auto tally = [&](const Document &document) {
+        for (const auto &group : document.groups())
+            for (const auto &task : group.tasks) {
+                if (task.done && task.doneOn == day) result.titles.append(task.title);
+                for (const auto &sub : task.subtasks) result.subtasks += sub.done && sub.doneOn == day;
+            }
+    };
+    for (const auto &entry : index().lists) tally(load(entry.slug));
+    tally(load(inbox));
+    const QDir archived(folder_ + "/archive");
+    for (const auto &name : archived.entryList({"*.md"}, QDir::Files, QDir::Name)) {
+        QFile file(archived.filePath(name));
+        if (file.open(QIODevice::ReadOnly)) tally(Document(file.readAll()));
+    }
+    return result;
+}
 bool Store::clearDone(const QString &slug, Undo *undo) {
     if (!validSlug(slug)) return false;
     return locked([&] {
@@ -351,7 +369,7 @@ bool Store::moveTask(const QString &from, const std::function<int(const Document
         bool added = false;
         for (const auto &group : source.groups())
             for (const auto &task : group.tasks)
-                if (task.line == line && !task.done) added = target.add(task.text, task.note, group.name);
+                if (task.line == line && !task.done) added = target.add(task.text, task.body, group.name);
         if (!added || !source.remove(line)) return false;
         keep(undo, {path(from), path(into)});
         // The new place first: a failure then leaves the task twice rather than nowhere.
@@ -368,7 +386,7 @@ bool Store::removeTask(const QString &slug, const std::function<int(const Docume
         QString note;
         for (const auto &group : document.groups())
             for (const auto &task : group.tasks)
-                if (task.line == line) note = task.note;
+                if (task.line == line) note = task.body;
         if (line < 0 || !document.remove(line)) return false;
         keep(undo, {path(slug)});
         if (!save(path(slug), document.bytes())) return false;

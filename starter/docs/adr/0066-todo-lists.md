@@ -34,7 +34,9 @@ repository root.
   task with a time raises the Reminder-class trigger `todo-due`, a confirmable reminder that waits for sessions
   and follows mute and snooze. Cues of the same names are optional for pets and fall back to `celebrate` and
   `water`/`eye-break`.
-- **Todo text never leaves the machine**: not in the hook, events, logs or the recap.
+- **Todo text never leaves the machine**: not in the hook, events, logs or the recap file. (Amended by
+  [0069](0069-subtasks-and-the-recap-of-finished-tasks.md): the recap bubble shows today's finished titles, read
+  from the lists when shown.)
 
 ## Consequences
 

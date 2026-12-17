@@ -37,6 +37,8 @@
 namespace pet {
 namespace {
 constexpr int box = 15, boxLeft = 4, textLeft = 26, rowPadding = 5, previewGap = 2, maxUndos = 20;
+// A subtask's row starts one level in; its box sits under its task's words.
+constexpr int subBox = 13, subBoxLeft = 16, subTextLeft = 36, subPadding = 3;
 const QColor ink("#453324"), muted("#7a6450"), accent("#8a4b12"), soft("#f3e3c3"), paper("#fff7e3");
 // The important mark is orange, not red: red is the session badge.
 const QColor important("#e8741a"), todayInk("#9a4a00"), todayFill("#ffe0bd"), lateInk("#b3261e"), lateFill("#ffdcd6"), laterFill("#ece6da");
@@ -88,13 +90,26 @@ public:
     static int chipsWidth(const QFont &base, const QModelIndex &index) {
         int width = 2 * (markSize + chipGap);
         if (index.data(TodoTree::ImportantRole).toBool()) width += markSize + chipGap;
+        if (const auto progress = index.data(TodoTree::ProgressRole).toString(); !progress.isEmpty())
+            width += QFontMetrics(chipFont(base)).horizontalAdvance(progress) + 14 + chipGap;
         const auto due = index.data(TodoTree::DueRole).toString();
         if (!due.isEmpty()) width += QFontMetrics(chipFont(base)).horizontalAdvance(due) + 14 + chipGap;
         return width;
     }
+    static int depthOf(QModelIndex index) {
+        int depth = 0;
+        for (index = index.parent(); index.isValid(); index = index.parent()) ++depth;
+        return depth;
+    }
     int textWidth(const QFont &font, const QModelIndex &index) const {
-        const int depth = index.parent().isValid() ? tree_->indentation() : 0;
+        const int depth = depthOf(index) * tree_->indentation();
+        if (kind(index) == TodoTree::Subtask) return qMax(60, tree_->viewport()->width() - depth - subTextLeft - 6);
         return qMax(60, tree_->viewport()->width() - depth - textLeft - 4 - chipsWidth(font, index));
+    }
+    int subHeight(const QFont &font, const QModelIndex &index) const {
+        const auto text = QFontMetrics(font).boundingRect(QRect(0, 0, textWidth(font, index), 10000), Qt::TextWordWrap,
+                                                          index.data(Qt::DisplayRole).toString());
+        return qMax(subBox, text.height()) + 2 * subPadding;
     }
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         switch (kind(index)) {
@@ -102,6 +117,7 @@ public:
         case TodoTree::EmptyList: return {100, projectRow - 2};
         case TodoTree::Label: return {100, QFontMetrics(chipFont(option.font)).height() + 4};
         case TodoTree::Heading: case TodoTree::Fold: case TodoTree::Hint: return {100, option.fontMetrics.height() + 2 * rowPadding};
+        case TodoTree::Subtask: return {100, subHeight(option.font, index)};
         default: break;
         }
         const int second = noted(index) ? QFontMetrics(previewFont(option.font)).height() + previewGap : 0;
@@ -161,6 +177,20 @@ public:
             arrowAt(muted);
             font.setBold(true); painter->setFont(font); painter->setPen(muted);
             painter->drawText(row.adjusted(20, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
+        } else if (how == TodoTree::Subtask) {
+            const bool done = index.data(TodoTree::SubDoneRole).toBool();
+            const QRectF check(row.left() + subBoxLeft, row.top() + subPadding + 1, subBox, subBox);
+            painter->setPen(QPen(done ? muted : accent, 1.4)); painter->setBrush(QColor("#fffdf6"));
+            painter->drawRoundedRect(check, 3, 3);
+            if (done) {
+                painter->setPen(QPen(muted, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter->drawPolyline(QPolygonF{{check.left() + 2.5, check.center().y()},
+                                                {check.center().x() - 1, check.bottom() - 3.5},
+                                                {check.right() - 2.5, check.top() + 3.5}});
+            }
+            font.setStrikeOut(done);
+            painter->setFont(font); painter->setPen(done ? muted : ink);
+            painter->drawText(row.adjusted(subTextLeft, subPadding, -6, 0), Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, text);
         } else if (header(index)) {
             font.setBold(true); painter->setFont(font); painter->setPen(ink);
             const bool open = tree_->isExpanded(index);
@@ -235,6 +265,17 @@ public:
                 painter->drawText(chip, Qt::AlignCenter, due);
                 right -= width + chipGap;
             }
+            if (const auto progress = index.data(TodoTree::ProgressRole).toString(); !progress.isEmpty()) {
+                painter->setFont(chipFont(option.font));
+                const int width = painter->fontMetrics().horizontalAdvance(progress) + 14;
+                const QRectF chip(right - width, top - 1, width, markSize + 3);
+                const bool all = index.data(TodoTree::SubDoneRole).toBool(); // For a task: every subtask is ticked.
+                painter->setPen(Qt::NoPen); painter->setBrush(all ? QColor("#dcefdc") : laterFill);
+                painter->drawRoundedRect(chip, 6, 6);
+                painter->setPen(all ? QColor("#2b6a3b") : muted);
+                painter->drawText(chip, Qt::AlignCenter, progress);
+                right -= width + chipGap;
+            }
             if (index.data(TodoTree::ImportantRole).toBool()) {
                 const QRectF mark(right - markSize, top, markSize, markSize);
                 painter->setPen(Qt::NoPen); painter->setBrush(important);
@@ -260,6 +301,10 @@ public:
             return true;
         case TodoTree::EmptyList: emit tree_->openRequested(slug); return true;
         case TodoTree::Label: case TodoTree::Hint: return true;
+        case TodoTree::Subtask:
+            if (mouse->position().toPoint().x() - option.rect.left() < subTextLeft - 3) emit tree_->toggled(item);
+            else tree_->edit(item);
+            return true;
         default: break;
         }
         if (header(index)) { item->setExpanded(!item->isExpanded()); return true; }
@@ -291,18 +336,24 @@ public:
             QToolTip::showText(event->globalPos(), words, view);
             return true;
         }
-        if (event->type() == QEvent::ToolTip && !header(index) && menuButton(option.rect).contains(event->pos())) {
+        if (event->type() == QEvent::ToolTip && how == TodoTree::Task && menuButton(option.rect).contains(event->pos())) {
             QToolTip::showText(event->globalPos(), TodoPanel::tr("Task actions"), view);
             return true;
         }
         return QStyledItemDelegate::helpEvent(event, view, option, index);
     }
-    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const override {
+    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &index) const override {
         auto *editor = new QLineEdit(parent);
-        editor->setStyleSheet("QLineEdit{color:#453324; background:#fffdf6; border:1px solid #d8c4a0; border-radius:6px;}");
+        // A subtask's row is too short for the padding the panel gives its text fields.
+        editor->setStyleSheet(QString("QLineEdit{color:#453324; background:#fffdf6; border:1px solid #d8c4a0; border-radius:6px;%1}")
+                                  .arg(kind(index) == TodoTree::Subtask ? " padding:0 3px;" : ""));
         return editor;
     }
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        if (kind(index) == TodoTree::Subtask) {
+            editor->setGeometry(option.rect.adjusted(subTextLeft - 4, 1, -4, -1));
+            return;
+        }
         auto area = option.rect.adjusted(textLeft - 4, 1, 0, -1);
         area.setHeight(titleHeight(option.font, index) + 2 * rowPadding - 2); // The title, not the preview under it.
         editor->setGeometry(area);
@@ -357,11 +408,12 @@ void TodoTree::keyPressEvent(QKeyEvent *event) {
     if (editing()) return;
     auto *item = currentItem();
     const bool task = item && !item->data(0, HeaderRole).toBool();
-    if (task && event->matches(QKeySequence::Paste)) {
+    const bool whole = task && item->data(0, KindRole).toInt() == Task; // Not one of its subtasks.
+    if (whole && event->matches(QKeySequence::Paste)) {
         const auto images = pictures(QGuiApplication::clipboard()->mimeData());
         if (!images.isEmpty()) { emit pictured(item, images); return; }
     }
-    if (task && event->key() == Qt::Key_Right) { emit noteRequested(item); return; }
+    if (whole && event->key() == Qt::Key_Right) { emit noteRequested(item); return; }
     if (task && (event->key() == Qt::Key_Menu || (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier))) {
         emit menuRequested(item, viewport()->mapToGlobal(visualItemRect(item).center()));
         return;
@@ -421,6 +473,7 @@ void TodoTree::dragMoveEvent(QDragMoveEvent *event) {
 void TodoTree::dropEvent(QDropEvent *event) {
     if (event->source() != this) {
         auto *over = itemAt(event->position().toPoint());
+        if (over && over->data(0, KindRole).toInt() == Subtask) over = over->parent(); // Pictures go with the task.
         const auto images = pictures(event->mimeData());
         if (!over || over->data(0, HeaderRole).toBool() || images.isEmpty()) return;
         event->setDropAction(Qt::CopyAction);
@@ -430,11 +483,13 @@ void TodoTree::dropEvent(QDropEvent *event) {
     }
     auto *item = currentItem();
     auto *target = itemAt(event->position().toPoint());
+    // Dropped on a subtask: next to its task.
+    if (target && target->data(0, KindRole).toInt() == Subtask) target = target->parent();
     const bool below = dropIndicatorPosition() == QAbstractItemView::BelowItem;
     // The tree never moves rows itself: the file changes, and the rows are built from it again.
     event->setDropAction(Qt::IgnoreAction);
     event->accept();
-    if (item && target && item != target && !item->data(0, HeaderRole).toBool()) emit moved(item, target, below);
+    if (item && target && item != target && item->data(0, KindRole).toInt() == Task) emit moved(item, target, below);
 }
 void TodoTree::resizeEvent(QResizeEvent *event) {
     QTreeWidget::resizeEvent(event);
@@ -586,18 +641,25 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
     connect(tree_, &TodoTree::removeRequested, this, [this](QTreeWidgetItem *item) { removeTask(item); }, Qt::QueuedConnection);
     connect(tree_, &TodoTree::moved, this, &TodoPanel::moveTask, Qt::QueuedConnection);
     connect(tree_, &TodoTree::renamed, this, &TodoPanel::renameTask);
-    connect(tree_, &TodoTree::editingDone, this, [this] { if (stale_) refresh(); }, Qt::QueuedConnection);
+    connect(tree_, &TodoTree::editingDone, this, [this] {
+        if (stale_) refresh();
+        if (!moreSubtasks_) return;
+        const auto more = *moreSubtasks_;
+        moreSubtasks_.reset();
+        startSubtask(rowOf(more.slug, more.group, more.title, more.nth, more.done));
+    }, Qt::QueuedConnection);
     connect(tree_, &TodoTree::typed, this, [this](const QString &text) {
         if (!composer_->isVisible()) return;
         composer_->focus(); composer_->input()->insertPlainText(text);
     });
     connect(tree_, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem *item) {
         if (loading_) return;
+        if (item->data(0, TodoTree::KindRole).toInt() == TodoTree::Task) { item->setExpanded(true); return; } // Its subtasks stay.
         const auto key = item->data(0, TodoTree::SlugRole).toString() + '/' + item->data(0, TodoTree::GroupRole).toString();
         collapsed_.insert(key); expandedDone_.remove(key);
     });
     connect(tree_, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem *item) {
-        if (loading_) return;
+        if (loading_ || item->data(0, TodoTree::KindRole).toInt() == TodoTree::Task) return;
         const auto key = item->data(0, TodoTree::SlugRole).toString() + '/' + item->data(0, TodoTree::GroupRole).toString();
         collapsed_.remove(key); expandedDone_.insert(key);
     });
@@ -613,7 +675,7 @@ TodoPanel::TodoPanel(todo::Store &store, QWidget *parent) : QWidget(parent), sto
             const int line = locate(document, {noteSlug_, noteGroup_, noteTitle_, noteDone_, noteNth_});
             for (const auto &group : document.groups())
                 for (const auto &task : group.tasks)
-                    if (task.line == line) noteLoaded_ = task.note;
+                    if (task.line == line) noteLoaded_ = task.body;
             saveNote();
             return;
         }
@@ -889,9 +951,10 @@ TodoPanel::Mark TodoPanel::mark() const {
     auto *current = tree_->currentItem();
     if (!current) return at;
     const int kind = current->data(0, TodoTree::KindRole).toInt();
-    if (kind != TodoTree::Task && kind != TodoTree::Project) return at;
+    if (kind != TodoTree::Task && kind != TodoTree::Project && kind != TodoTree::Subtask) return at;
     const auto ref = refOf(current);
     at.kind = kind; at.slug = ref.slug; at.group = ref.group; at.title = ref.title; at.done = ref.done; at.nth = ref.nth;
+    at.sub = ref.sub;
     if (kind == TodoTree::Task) at.row = openRows().indexOf(current);
     return at;
 }
@@ -936,7 +999,7 @@ void TodoPanel::rebuild() {
         const auto ref = refOf(*it);
         // Only where it was: following a ticked task into Done would unfold it.
         if (ref.slug == at.slug && (at.kind == TodoTree::Project || (ref.group == at.group && ref.title == at.title
-                                    && ref.done == at.done && ref.nth == at.nth)))
+                                    && ref.done == at.done && ref.nth == at.nth && ref.sub == at.sub)))
             reselect = *it;
     }
     // A task that left its place hands the selection to the one now there, so Space and Delete can go on.
@@ -968,12 +1031,32 @@ void TodoPanel::fillTask(QTreeWidgetItem *item, const QString &slug, const QStri
     item->setData(0, TodoTree::DueRole, label);
     item->setData(0, TodoTree::UrgencyRole, task.due.overdue(time) ? TodoTree::Overdue
                   : task.due.date == time.date() ? TodoTree::Today : TodoTree::Later);
+    const int subs = int(task.subtasks.size());
+    item->setData(0, TodoTree::ProgressRole, subs ? QString("%1/%2").arg(task.subtasksDone()).arg(subs) : QString());
+    item->setData(0, TodoTree::SubDoneRole, subs && task.subtasksDone() == subs);
     auto spoken = task.done ? tr("Done: %1").arg(task.title) : task.title;
     if (!task.done && task.important) spoken += ", " + tr("important");
     if (!label.isEmpty()) spoken += ", " + (task.due.overdue(time) ? tr("overdue: %1") : tr("due: %1")).arg(label);
+    if (subs) spoken += ", " + tr("%1 of %2 subtasks done").arg(task.subtasksDone()).arg(subs);
     if (!task.note.isEmpty()) spoken += ", " + tr("has a note");
     if (pictureCount) spoken += ", " + counted;
     item->setData(0, Qt::AccessibleTextRole, spoken);
+}
+void TodoPanel::fillSubtasks(QTreeWidgetItem *item, const QString &slug, const QString &group, const todo::Task &task, int nth) const {
+    if (task.done) return; // A finished task shows only how far its subtasks got.
+    for (int i = 0; i < task.subtasks.size(); ++i) {
+        const auto &sub = task.subtasks[i];
+        auto *child = new QTreeWidgetItem(item);
+        child->setText(0, sub.title);
+        child->setData(0, TodoTree::KindRole, TodoTree::Subtask);
+        child->setData(0, TodoTree::SlugRole, slug); child->setData(0, TodoTree::GroupRole, group);
+        child->setData(0, TodoTree::TitleRole, task.title); child->setData(0, TodoTree::DoneRole, task.done);
+        child->setData(0, TodoTree::NthRole, nth); child->setData(0, TodoTree::SubRole, i);
+        child->setData(0, TodoTree::TextRole, sub.title); child->setData(0, TodoTree::SubDoneRole, sub.done);
+        child->setData(0, Qt::AccessibleTextRole, (sub.done ? tr("Subtask done: %1") : tr("Subtask: %1")).arg(sub.title));
+        child->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    }
+    item->setExpanded(true);
 }
 // A group's tasks: overdue, then due today, then important, then as the file has them, each with its place among
 // the tasks of the same title and state. The file is not reordered, and Done stays in the order things were finished.
@@ -1010,6 +1093,7 @@ void TodoPanel::buildList(const Documents &documents, const QDateTime &time) {
             auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree_);
             fillTask(item, slug, group.name, task, nth, time);
             item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+            fillSubtasks(item, slug, group.name, task, nth);
         }
         if (parent) parent->setExpanded(group.done ? expandedDone_.contains(slug + '/' + group.name)
                                                    : !collapsed_.contains(slug + '/' + group.name));
@@ -1018,7 +1102,8 @@ void TodoPanel::buildList(const Documents &documents, const QDateTime &time) {
 QVector<QTreeWidgetItem *> TodoPanel::openRows() const {
     QVector<QTreeWidgetItem *> rows;
     for (QTreeWidgetItemIterator it(tree_); *it; ++it)
-        if (!(*it)->data(0, TodoTree::HeaderRole).toBool() && !(*it)->data(0, TodoTree::DoneRole).toBool()) rows.append(*it);
+        if (!(*it)->data(0, TodoTree::HeaderRole).toBool() && !(*it)->data(0, TodoTree::DoneRole).toBool()
+            && (*it)->data(0, TodoTree::KindRole).toInt() != TodoTree::Subtask) rows.append(*it);
     return rows;
 }
 void TodoPanel::add() {
@@ -1060,6 +1145,7 @@ void TodoPanel::add() {
     if (added) { tree_->setCurrentItem(added); tree_->scrollToItem(added); }
 }
 void TodoPanel::toggle(QTreeWidgetItem *item) {
+    if (item->data(0, TodoTree::KindRole).toInt() == TodoTree::Subtask) { toggleSubtask(item); return; }
     const auto ref = refOf(item);
     const bool done = !ref.done;
     todo::Undo undo;
@@ -1077,6 +1163,7 @@ void TodoPanel::toggle(QTreeWidgetItem *item) {
     else emit unticked();
 }
 void TodoPanel::removeTask(QTreeWidgetItem *item) {
+    if (item->data(0, TodoTree::KindRole).toInt() == TodoTree::Subtask) { removeSubtask(item); return; }
     const auto ref = refOf(item);
     todo::Undo undo;
     if (!store_.removeTask(ref.slug, [&](const todo::Document &document) { return locate(document, ref); }, &undo)) {
@@ -1087,6 +1174,7 @@ void TodoPanel::removeTask(QTreeWidgetItem *item) {
     refresh(); emit changed();
 }
 void TodoPanel::renameTask(QTreeWidgetItem *item, const QString &text) {
+    if (item->data(0, TodoTree::KindRole).toInt() == TodoTree::Subtask) { renameSubtask(item, text); return; }
     const auto ref = refOf(item);
     const auto before = item->data(0, TodoTree::TextRole).toString();
     if (text.trimmed().isEmpty() || text.trimmed() == before) return;
@@ -1099,6 +1187,75 @@ void TodoPanel::renameTask(QTreeWidgetItem *item, const QString &text) {
         }, &undo)) { report(tr("Could not change the task.")); return; }
     remember(undo, {});
     stale_ = true; // Rebuilt once the editor has closed.
+    emit changed();
+}
+QTreeWidgetItem *TodoPanel::rowOf(const QString &slug, const QString &group, const QString &title, int nth, bool done) const {
+    for (QTreeWidgetItemIterator it(tree_); *it; ++it) {
+        if ((*it)->data(0, TodoTree::KindRole).toInt() != TodoTree::Task) continue;
+        const auto ref = refOf(*it);
+        if (ref.slug == slug && ref.group == group && ref.title == title && ref.nth == nth && ref.done == done) return *it;
+    }
+    return nullptr;
+}
+// A row for a subtask that is not in the file yet, open for typing; the rows are built again once it is saved or given up.
+void TodoPanel::startSubtask(QTreeWidgetItem *task) {
+    if (!task || task->data(0, TodoTree::KindRole).toInt() != TodoTree::Task || task->data(0, TodoTree::DoneRole).toBool()) return;
+    const auto ref = refOf(task);
+    auto *child = new QTreeWidgetItem(task);
+    child->setData(0, TodoTree::KindRole, TodoTree::Subtask);
+    child->setData(0, TodoTree::SlugRole, ref.slug); child->setData(0, TodoTree::GroupRole, ref.group);
+    child->setData(0, TodoTree::TitleRole, ref.title); child->setData(0, TodoTree::DoneRole, false);
+    child->setData(0, TodoTree::NthRole, ref.nth); child->setData(0, TodoTree::SubRole, -2);
+    child->setData(0, TodoTree::TextRole, QString()); child->setData(0, TodoTree::SubDoneRole, false);
+    child->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
+    task->setExpanded(true);
+    stale_ = true; shown_.clear(); // Whatever ends the typing rebuilds the rows, which drops this one if it stayed empty.
+    tree_->scrollToItem(child);
+    tree_->edit(child);
+}
+void TodoPanel::toggleSubtask(QTreeWidgetItem *item) {
+    const auto ref = refOf(item);
+    const auto words = item->data(0, TodoTree::TextRole).toString();
+    const bool done = !item->data(0, TodoTree::SubDoneRole).toBool();
+    todo::Undo undo;
+    if (!store_.edit(ref.slug, [&](todo::Document &document) {
+            const int line = locateSub(document, ref, words);
+            return line >= 0 && document.setSubtaskDone(line, done, now().date());
+        }, &undo)) { report(tr("Could not change the task.")); return; }
+    remember(undo, {});
+    refresh(); emit changed();
+}
+void TodoPanel::removeSubtask(QTreeWidgetItem *item) {
+    const auto ref = refOf(item);
+    const auto words = item->data(0, TodoTree::TextRole).toString();
+    if (ref.sub < 0) return; // Not written yet.
+    todo::Undo undo;
+    if (!store_.edit(ref.slug, [&](todo::Document &document) {
+            const int line = locateSub(document, ref, words);
+            return line >= 0 && document.removeSubtask(line);
+        }, &undo)) { report(tr("Could not change the task.")); return; }
+    remember(undo, tr("Subtask deleted"));
+    refresh(); emit changed();
+}
+// New words add a subtask under the task, and the box stays open for the next, until it is left empty.
+void TodoPanel::renameSubtask(QTreeWidgetItem *item, const QString &text) {
+    const auto ref = refOf(item);
+    const auto before = item->data(0, TodoTree::TextRole).toString();
+    const auto words = text.simplified();
+    if (words.isEmpty() || words == before) return;
+    todo::Undo undo;
+    if (ref.sub == -2) {
+        if (!store_.edit(ref.slug, [&](todo::Document &document) {
+                const int line = locate(document, ref);
+                return line >= 0 && document.addSubtask(line, words);
+            }, &undo)) { report(tr("Could not change the task.")); return; }
+        moreSubtasks_ = More{ref.slug, ref.group, ref.title, ref.nth, ref.done};
+    } else if (!store_.edit(ref.slug, [&](todo::Document &document) {
+                   const int line = locateSub(document, ref, before);
+                   return line >= 0 && document.renameSubtask(line, words);
+               }, &undo)) { report(tr("Could not change the task.")); return; }
+    remember(undo, {});
+    stale_ = true; shown_.clear(); // Rebuilt once the editor has closed.
     emit changed();
 }
 void TodoPanel::moveTask(QTreeWidgetItem *item, QTreeWidgetItem *target, bool below) {
@@ -1290,10 +1447,10 @@ void TodoPanel::openNote(QTreeWidgetItem *item) {
     const auto *task = taskAt(document, locate(document, ref));
     if (!task) { report(tr("Could not change the task.")); return; }
     noteSlug_ = ref.slug; noteGroup_ = ref.group; noteTitle_ = ref.title; noteDone_ = ref.done; noteNth_ = ref.nth;
-    noteLoaded_ = task->note;
+    noteLoaded_ = task->body;
     noteDirty_ = noteConflicted_ = false;
     forgetUndo();
-    note_->open(task->title, task->note, store_.folder()); // Before the page is up, so that the editor keeps focus.
+    note_->open(task->title, task->body, store_.folder()); // Before the page is up, so that the editor keeps focus.
     setPage(Note);
     note_->takeFocus();
 }
@@ -1308,7 +1465,7 @@ bool TodoPanel::saveNote() {
         const auto *task = taskAt(document, locateNoted(document, ref));
         if (!task) return false;
         if (task->note == words) { same = true; return false; }
-        return task->note == noteLoaded_ && document.setNote(task->line, words);
+        return task->body == noteLoaded_ && document.setNote(task->line, words);
     });
     if (!written && !same) {
         if (!store_.error().isEmpty()) { setStatus(tr("Could not save: %1").arg(store_.error())); return false; }
@@ -1335,7 +1492,7 @@ void TodoPanel::reloadNote() {
         statusTimer_.start();
         return;
     }
-    if (task->note == noteLoaded_) return;
+    if (task->body == noteLoaded_) return;
     if (noteDirty_) {
         if (noteConflicted_) return;
         noteConflicted_ = true;
@@ -1343,8 +1500,8 @@ void TodoPanel::reloadNote() {
         setStatus(tr("Changed outside Agent Pet"), tr("Reload"), tr("Keep mine"));
         return;
     }
-    noteLoaded_ = task->note;
-    note_->setNote(task->note);
+    noteLoaded_ = task->body;
+    note_->setNote(task->body);
 }
 void TodoPanel::leaveNote() {
     if (pages_->currentIndex() != Note || !saveNote()) return; // A conflict is answered first.
@@ -1369,7 +1526,7 @@ void TodoPanel::attach(QTreeWidgetItem *item, const QVector<QImage> &images) {
     if (links.isEmpty()) return;
     if (!store_.edit(ref.slug, [&](todo::Document &document) {
             const auto *task = taskAt(document, locate(document, ref));
-            return task && document.setNote(task->line, (task->note.isEmpty() ? QString() : task->note + '\n') + links.join('\n'));
+            return task && document.setNote(task->line, (task->body.isEmpty() ? QString() : task->body + '\n') + links.join('\n'));
         }, &undo)) {
         store_.undo(filed);
         report(tr("Could not add the picture."));

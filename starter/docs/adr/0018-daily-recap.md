@@ -67,3 +67,9 @@ as empty, and through `Monitor`: the menu's summary then breakdown on a click, t
 empty-day note, the go-home reminder with and without the recap, the counters surviving
 a restart, and the persisted setting in the settings dialog. Still open: how it reads on
 a real desktop, and CI on Qt 6.5.3.
+
+### Finished tasks and the card — 2026-12-15
+
+The recap also says how many todo tasks were finished that day and lists their titles, read from the lists when it
+is shown and never stored in `recap.json`; the breakdown became a card with its counts in a column. See
+[0069](0069-subtasks-and-the-recap-of-finished-tasks.md).

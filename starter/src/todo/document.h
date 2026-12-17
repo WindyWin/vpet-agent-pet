@@ -10,16 +10,31 @@
 // the model keeps every line: an edit rewrites only the lines of the task it touches, and everything the parser
 // does not understand stays byte for byte, in place.
 namespace pet::todo {
+// An indented task-list line under a task: `  - [ ] write the tests`. It is a checkbox and words, no more: a `!` or an
+// `@` in it stays text. One level only: a deeper line is listed here too, with its own indent kept.
+struct Subtask {
+    int line = 0;  // Its own line; how edits name it.
+    QString title; // Its words, without the tick date.
+    bool done = false;
+    QDate doneOn;
+};
 struct Task {
     int line = 0;  // Index of the task's own line; how edits name a task.
-    int lines = 1; // With the indented lines under it (its note), which move with it.
+    int lines = 1; // With the indented lines under it (its note and subtasks), which move with it.
     QString title; // Without its tokens.
     QString text;  // With them, as the line has it.
     bool important = false;
     Due due;
-    QString note; // The indented lines under it, without their indent.
+    QString note; // The indented lines under it that are not subtasks, without their indent: what a row previews.
+    QString body; // Every indented line under it, subtasks included: what the note page edits and a move carries.
+    QVector<Subtask> subtasks;
     bool done = false;
     QDate doneOn;
+    int subtasksDone() const {
+        int count = 0;
+        for (const auto &sub : subtasks) count += sub.done;
+        return count;
+    }
 };
 struct Group {
     QString name;     // The `##` heading; empty for tasks above the first one.
@@ -43,8 +58,15 @@ public:
     // Sets the task's `@` date and time, or takes every date off it for an invalid `due`.
     bool setDue(int line, const Due &due);
     bool setImportant(int line, bool important); // The `!`.
-    // Replaces the lines under the task, indented as they were. False when the note would not change.
+    // Replaces every line under the task (note and subtasks), indented as they were. False when they would not
+    // change.
     bool setNote(int line, const QString &note);
+    // Subtasks are named by their own line, as `Subtask::line` has it. Adding one puts it after the task's last
+    // line; false for empty words or a task that is not there.
+    bool addSubtask(int line, const QString &title);
+    bool setSubtaskDone(int subLine, bool done, QDate today);
+    bool renameSubtask(int subLine, const QString &text);
+    bool removeSubtask(int subLine);
     // A note as a task would keep it: no blank lines at either end, no indent common to all of it.
     static QString tidyNote(const QString &note);
     // Makes the shorthands of the open tasks `which` picks into dates, where they stand. True when any changed.
@@ -68,6 +90,8 @@ private:
     QString text(int line) const;
     bool blank(int line) const;
     bool find(int line, int &group, int &index) const;
+    bool findSub(int subLine, int &group, int &index, int &sub) const;
+    bool markSub(int subLine, const QString &text, bool done, QDate doneOn);
     int firstGroup() const;
     int groupEnd(int group) const;
     int groupNamed(const QString &name); // Makes the heading when there is none.

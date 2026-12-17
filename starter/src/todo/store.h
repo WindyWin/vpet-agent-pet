@@ -20,6 +20,11 @@ struct Undo {
     QVector<File> files;
     bool isEmpty() const { return files.isEmpty(); }
 };
+// What was finished on one day, for the recap: the top-level tasks with their titles, and how many subtasks.
+struct Finished {
+    QStringList titles; // In the order the lists have them, the lists in name order, the archive last.
+    int subtasks = 0;
+};
 class Store {
 public:
     static const QString inbox; // Tasks with no project.
@@ -35,6 +40,9 @@ public:
     // The list a slug or a name refers to, or empty.
     QString find(const QString &nameOrSlug) const;
     QString match(const QString &folder) const { return todo::match(index(), inspect(folder)); }
+    // The tasks and subtasks ticked on `day` in the lists, the inbox and the archive (where cleared Done sections and
+    // deleted lists go), by the dates the files hold.
+    Finished finishedOn(QDate day) const;
     // A list without a file yet reads as a new one: Now and Next.
     QByteArray read(const QString &slug) const;
     Document load(const QString &slug) const { return Document(read(slug)); }

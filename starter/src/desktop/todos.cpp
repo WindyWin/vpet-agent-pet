@@ -206,6 +206,10 @@ QString TodoHub::morningLine() {
     return count.today == 1 ? Pet::tr("1 task due today, %1 overdue.").arg(count.overdue)
                             : Pet::tr("%1 tasks due today, %2 overdue.").arg(count.today).arg(count.overdue);
 }
+TaskRecap TodoHub::doneToday() const {
+    const auto finished = store_.finishedOn(now().date());
+    return {finished.titles, finished.subtasks};
+}
 void TodoHub::morningSaid() { schedule_.setMorningShown(now().date()); }
 void TodoHub::command(const QString &command) {
     if (command == "open") toggle();

@@ -372,10 +372,10 @@ void Monitor::ask(const QString &reminder) {
         // The morning's todo line goes with the day's first question rather than in a bubble of its own.
         if (const auto line = todos.morning ? todos.morning() : QString(); !line.isEmpty()) text += "\n" + line;
     }
-    QString details;
+    QString details, card;
     const auto today = recap_.day(QDate::currentDate());
-    if (reminder == "leave-work" && window_.recapEnabled() && today.turns) {
-        text += "\n" + Recap::summary(today); details = Recap::breakdown(today);
+    if (const auto done = tasksToday(); reminder == "leave-work" && window_.recapEnabled() && (today.turns || !done.isEmpty())) {
+        text += "\n" + Recap::summary(today, done); details = Recap::breakdown(today, done); card = Recap::breakdownHtml(today, done);
     }
     reminder_ = reminder;
     QString action, actionTip;
@@ -383,7 +383,7 @@ void Monitor::ask(const QString &reminder) {
     else if (reminder == clockInReminder && !window_.clockInUrl().isEmpty()) {
         action = Pet::tr("Clock in"); actionTip = Pet::tr("Opens %1").arg(QUrl(window_.clockInUrl()).host());
     }
-    note_.ask(text, window_.figure(), window_.screenAreas(), details, int(Nudges::askMs), action, actionTip);
+    note_.ask(text, window_.figure(), window_.screenAreas(), details, int(Nudges::askMs), action, actionTip, card);
     if (reminder == clockInReminder)
         window_.stage().update([](behavior::Context &context) { context.speaking = true; });
 }
@@ -495,10 +495,20 @@ void Monitor::rest() {
 void Monitor::showRecap() {
     if (!active_) return;
     const auto today = recap_.day(QDate::currentDate());
+    const auto done = tasksToday();
     // A hidden pet has no bubble to speak from; the tray says it instead.
-    if (window_.petHidden()) window_.showTrayMessage(Pet::tr("Today's recap"), Recap::breakdown(today));
-    else say(Recap::summary(today), today.turns ? Recap::breakdown(today) : QString());
+    // Notifications are kept by the desktop, so the tray gets the count of tasks and not their titles.
+    if (window_.petHidden()) {
+        window_.showTrayMessage(Pet::tr("Today's recap"), Recap::breakdown(today, TaskRecap{{}, done.subtasks, done.done()}));
+        return;
+    }
+    const bool more = today.turns || !done.isEmpty();
+    stopRest();
+    reminder_.clear();
+    note_.say(Recap::summary(today, done), window_.figure(), window_.screenAreas(), more ? Recap::breakdown(today, done) : QString(),
+              NoteBubble::defaultMs, more ? Recap::breakdownHtml(today, done) : QString());
 }
+TaskRecap Monitor::tasksToday() const { return todos.doneToday ? todos.doneToday() : TaskRecap{}; }
 // Due tasks ring one at a time, each a reminder of its own: it waits for calm, and one left unanswered comes back.
 void Monitor::remindTodos() {
     if (!active_ || !todos.due) return;
