@@ -741,14 +741,21 @@ void TodoPanel::changeEvent(QEvent *event) {
         retranslate(); forgetUndo(); shown_.clear(); refresh();
     }
     // An outside click closes the panel unless pinned. Menus and dialogs of its own are not outside.
-    if (event->type() == QEvent::ActivationChange && isVisible() && !isActiveWindow()) {
-        QTimer::singleShot(0, this, [this] {
-            auto *active = QApplication::activeWindow();
-            const bool own = active && (active == this || active->parentWidget() == this);
-            if (!pinned() && !modal_ && !own && !isActiveWindow() && !QApplication::activePopupWidget()) close();
-        });
-    }
+    if (event->type() == QEvent::ActivationChange && isVisible() && !isActiveWindow())
+        QTimer::singleShot(0, this, [this] { closeIfOutside(true); });
     QWidget::changeEvent(event);
+}
+void TodoPanel::closeIfOutside(bool lookAgain) {
+    auto *active = QApplication::activeWindow();
+    const bool own = active && (active == this || active->parentWidget() == this);
+    if (!isVisible() || pinned() || modal_ || own || isActiveWindow() || QApplication::activePopupWidget()) return;
+    // While one of its own menus closes, activation can pass through no window at all before it
+    // comes back to the panel. Only a panel that is still inactive a moment later was left.
+    if (!active && lookAgain) {
+        QTimer::singleShot(outsideGraceMs, this, [this] { closeIfOutside(false); });
+        return;
+    }
+    close();
 }
 void TodoPanel::closeEvent(QCloseEvent *event) {
     flush();

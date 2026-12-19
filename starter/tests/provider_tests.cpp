@@ -417,7 +417,9 @@ private slots:
         process.start(APP_PATH, {"hook", "--provider", "opencode"});
         QVERIFY(process.waitForStarted());
         process.write(R"({"type":"tool.execute.before","sessionID":"s","callID":"c","tool":"read","output":"PRIVATE"})");
-        process.closeWriteChannel(); QVERIFY(process.waitForFinished(2000)); QCOMPARE(process.exitCode(), 0);
+        // The first start of a freshly built executable can be slow on Windows runners (scanned on first use),
+        // so this allows the same 5 s as the other subprocess deliveries; it checks delivery, not speed.
+        process.closeWriteChannel(); QVERIFY(process.waitForFinished(5000)); QCOMPARE(process.exitCode(), 0);
         QVERIFY(process.readAllStandardOutput().isEmpty()); QVERIFY(process.readAllStandardError().isEmpty());
         QTRY_COMPARE(received.size(), 1);
         QCOMPARE(received.first().provider, QString("opencode")); QCOMPARE(received.first().activity, QString("reading"));
@@ -432,7 +434,7 @@ private slots:
 #endif
         QVERIFY(process.waitForStarted());
         process.write(R"({"conversationId":"s","stepIdx":7,"toolCall":{"name":"view_file"}})");
-        process.closeWriteChannel(); QVERIFY(process.waitForFinished(2000)); QCOMPARE(process.exitCode(), 0);
+        process.closeWriteChannel(); QVERIFY(process.waitForFinished(5000)); QCOMPARE(process.exitCode(), 0);
         QCOMPARE(QJsonDocument::fromJson(process.readAllStandardOutput()).object(),
                  (QJsonObject{{"decision", "allow"}})); // Windows stdout uses CRLF.
         QVERIFY(process.readAllStandardError().isEmpty());
