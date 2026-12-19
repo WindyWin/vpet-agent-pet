@@ -522,6 +522,20 @@ private slots:
         QVERIFY(desk.row("write tests"));
         QCOMPARE(desk.row("write tests")->parent(), desk.row("ship"));
     }
+    void aClickOutsideStillClosesThePanel() {
+        // Closing one of its own menus can leave no window active for a moment; that alone keeps it open,
+        // but another window taking over is a click outside.
+        Desk desk;
+        desk.openList();
+        QTRY_VERIFY(desk.panel().isVisible());
+        desk.panel().activateWindow();
+        QTRY_VERIFY(desk.panel().isActiveWindow());
+        QWidget other;
+        other.show();
+        other.activateWindow();
+        QTRY_VERIFY(other.isActiveWindow());
+        QTRY_VERIFY(!desk.panel().isVisible());
+    }
     void aSubtaskIsAddedFromTheRowMenuAndEditedOnTheWords() {
         Desk desk;
         writeFile(desk.inbox(), "- [ ] ship\n- [ ] other\n");

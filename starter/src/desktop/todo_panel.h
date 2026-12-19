@@ -121,6 +121,9 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
     void paintEvent(QPaintEvent *) override;
 private:
+    // An outside click closes it; a moment with no active window gets a second look (outsideGraceMs).
+    void closeIfOutside(bool lookAgain);
+    static constexpr int outsideGraceMs = 150;
     enum Page { Lists, Folders, Naming, Note };
     enum class Name { New, Rename };
     // Where the user was in a tree: the selected task or project and the scroll position.
