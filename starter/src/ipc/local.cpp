@@ -49,8 +49,10 @@ int eventCommand(const QStringList &args) {
         return fail();
     }
     if (!hookEvent.isEmpty() && (provider != "antigravity" || !hookEvents(provider).contains(hookEvent))) return 0;
-    // Antigravity requires a JSON response. "allow" delegates to its normal permission policy;
-    // it is deliberately never "auto_approve". Emit the neutral response even if delivery fails.
+    // Antigravity reads a JSON response. Per its hooks contract, PreToolUse "allow" means "proceed to the
+    // remaining hooks and the normal permission checks"; skipping a prompt is "auto_approve", which this
+    // never sends. "allow" is kept explicit rather than {} because early clients failed closed on {}.
+    // Any Stop decision other than "continue" lets the turn stop. Emit these even if delivery fails.
     struct Response {
         QByteArray value;
         ~Response() { if (!value.isEmpty()) std::fwrite(value.constData(), 1, value.size(), stdout); }

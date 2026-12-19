@@ -46,7 +46,10 @@ private slots:
         }
         open["tool"] = "read";
         const QList<QPair<QString, QString>> antigravityTools{{"run_command", "executing"}, {"view_file", "reading"}, {"grep_search", "searching"},
-            {"find_by_name", "searching"}, {"read_url_content", "browsing"}};
+            {"find_by_name", "searching"}, {"read_url_content", "browsing"}, {"search_web", "browsing"},
+            {"invoke_subagent", "delegating"}, {"start_subagent", "delegating"}, {"manage_subagents", "delegating"},
+            {"search_directory", "searching"}, {"find_file", "searching"}, {"list_directory", "searching"},
+            {"edit_file", "editing"}, {"create_file", "editing"}, {"replace_file_content", "editing"}, {"write_to_file", "editing"}};
         for (const auto &[tool, activity] : antigravityTools) {
             const QJsonObject step{{"hook_event_name", "PreToolUse"}, {"conversationId", "c"}, {"stepIdx", 1}, {"toolCall", QJsonObject{{"name", tool}}}};
             QCOMPARE(pet::normalizeHook("antigravity", step, now)["activity"].toString(), activity);
@@ -94,6 +97,44 @@ private slots:
         QCOMPARE(pet::normalizeHook("antigravity", ag, now)["kind"].toString(), QString("prompt"));
         ag["invocationNum"] = 1;
         QVERIFY(pet::normalizeHook("antigravity", ag, now).isEmpty());
+        // Proto JSON may omit a zero invocationNum, or send an int64 as a string.
+        ag.remove("invocationNum");
+        QCOMPARE(pet::normalizeHook("antigravity", ag, now)["kind"].toString(), QString("prompt"));
+        ag["invocationNum"] = "0";
+        QCOMPARE(pet::normalizeHook("antigravity", ag, now)["kind"].toString(), QString("prompt"));
+        ag["invocationNum"] = "2";
+        QVERIFY(pet::normalizeHook("antigravity", ag, now).isEmpty());
+        // terminationReason is an upper-case enum; a cancel is an interruption, not a failure.
+        QJsonObject stop{{"hook_event_name", "Stop"}, {"conversationId", "s"}, {"fullyIdle", true}};
+        QCOMPARE(pet::normalizeHook("antigravity", stop, now)["kind"].toString(), QString("turn_finished"));
+        stop["terminationReason"] = "ERROR";
+        QCOMPARE(pet::normalizeHook("antigravity", stop, now)["kind"].toString(), QString("turn_failed"));
+        stop["terminationReason"] = "USER_CANCELED";
+        QCOMPARE(pet::normalizeHook("antigravity", stop, now)["kind"].toString(), QString("interrupt"));
+        stop["terminationReason"] = "NO_TOOL_CALL";
+        QCOMPARE(pet::normalizeHook("antigravity", stop, now)["kind"].toString(), QString("turn_finished"));
+        // hookEventName from the payload is used when no --event name was registered.
+        QJsonObject named{{"hookEventName", "SessionStart"}, {"conversationId", "s"}};
+        QCOMPARE(pet::normalizeHook("antigravity", named, now)["kind"].toString(), QString("session_start"));
+        // A subagent's conversation names the top-level one; its finish ends only its own session.
+        stop["terminationReason"] = "NO_TOOL_CALL"; stop["conversationId"] = "child"; stop["rootConversationId"] = "s";
+        auto child = pet::normalizeHook("antigravity", stop, now);
+        QCOMPARE(child["parent_id"].toString(), QString("s"));
+        QCOMPARE(child["kind"].toString(), QString("session_end"));
+        stop["rootConversationId"] = "child";
+        QVERIFY(!pet::normalizeHook("antigravity", stop, now).contains("parent_id"));
+        // ask_question waits for your answer until its PostToolUse; the question text never leaves.
+        QJsonObject ask{{"hook_event_name", "PreToolUse"}, {"conversationId", "s"}, {"stepIdx", 4},
+            {"toolCall", QJsonObject{{"name", "ask_question"}, {"args", QJsonObject{{"Question", "PRIVATE"}}}}}};
+        const auto asked = pet::normalizeHook("antigravity", ask, now);
+        QCOMPARE(asked["kind"].toString(), QString("attention")); QCOMPARE(asked["reason"].toString(), QString("input"));
+        QCOMPARE(asked["tool_id"].toString(), QString("4")); QVERIFY(!QJsonDocument(asked).toJson().contains("PRIVATE"));
+        pet::Sessions agSessions;
+        QVERIFY(agSessions.apply(event("antigravity", ask, now), now));
+        QCOMPARE(agSessions.records().first().state, QString("attention"));
+        ask["hook_event_name"] = "PostToolUse";
+        QVERIFY(agSessions.apply(event("antigravity", ask, now + 1), now + 1));
+        QVERIFY(agSessions.records().first().state != QString("attention"));
     }
     void codexSubagentCallbacks() {
         // Codex sends the session tree's ID as session_id; Stop, Interrupt and SessionStart carry no agent_id, so the

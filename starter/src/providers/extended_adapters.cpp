@@ -48,36 +48,63 @@ QJsonObject normalizeOpenCode(const QJsonObject &in, qint64 now) {
     if (in["directory"].isString()) out["project_path"] = in["directory"];
     return out;
 }
+// Contract: https://antigravity.google/docs/hooks (reviewed 2026-12-19). Only metadata leaves this function.
+static bool firstInvocation(const QJsonObject &in) {
+    // invocationNum is 0-indexed. Proto JSON can omit a zero, and an int64 can arrive as a string,
+    // so a missing number counts as the first call of the turn.
+    const auto value = in["invocationNum"];
+    if (value.isUndefined() || value.isNull()) return true;
+    if (value.isDouble()) return value.toDouble() == 0;
+    bool ok = false;
+    return value.isString() && value.toString().toLongLong(&ok) == 0 && ok;
+}
 QJsonObject normalizeAntigravity(const QJsonObject &in, qint64 now) {
-    const auto name = in["hook_event_name"].toString(); // Supplied by the registered --event argument.
+    // The registered --event argument supplies the name; newer clients also send hookEventName.
+    auto name = in["hook_event_name"].toString();
+    if (name.isEmpty()) name = in["hookEventName"].toString();
+    const auto call = in["toolCall"].toObject();
+    // ask_question is the agent asking you something: it waits for input until its PostToolUse.
+    const bool question = call["name"].toString().compare("ask_question", Qt::CaseInsensitive) == 0;
     QString kind;
     if (name == "SessionStart") kind = "session_start";
     // Later model calls are continuations, not new user turns. In particular they must
     // not clear overlapping/background tools or restart the observed turn timer.
-    else if (name == "PreInvocation" && in["invocationNum"].isDouble() && in["invocationNum"].toDouble() == 0) kind = "prompt";
-    else if (name == "PreToolUse") kind = "tool_start";
+    else if (name == "PreInvocation" && firstInvocation(in)) kind = "prompt";
+    else if (name == "PreToolUse") kind = question ? "attention" : "tool_start";
     else if (name == "PostToolUse") kind = in["error"].toString().isEmpty() ? "tool_end" : "error";
-    else if (name == "Stop") kind = in["terminationReason"] == "error" || !in["error"].toString().isEmpty() ? "turn_failed" : "turn_finished";
+    else if (name == "Stop") {
+        // terminationReason is an upper-case enum (ERROR, USER_CANCELED, NO_TOOL_CALL, ...).
+        const auto reason = in["terminationReason"].toString().toUpper();
+        if (reason == "USER_CANCELED") kind = "interrupt";
+        else if (reason == "ERROR" || !in["error"].toString().isEmpty()) kind = "turn_failed";
+        else kind = "turn_finished";
+    }
     auto out = envelope("antigravity", in["conversationId"].toString(), kind, now);
     if (out.isEmpty()) return {};
     const auto paths = in["workspacePaths"].toArray();
     if (!paths.isEmpty() && paths.first().isString()) out["project_path"] = paths.first();
-    if (kind == "tool_start" || kind == "tool_end" || kind == "error") {
+    // A subagent runs in its own conversation; rootConversationId names the top-level one.
+    const auto root = in["rootConversationId"].toString();
+    if (!root.isEmpty() && root != in["conversationId"].toString()) out["parent_id"] = root;
+    if (kind == "tool_start" || kind == "tool_end" || kind == "error" || kind == "attention") {
         const auto step = in["stepIdx"];
         if (!step.isDouble() || step.toDouble() < 0 || step.toDouble() > 9007199254740991.0 ||
             std::floor(step.toDouble()) != step.toDouble()) return {};
         const auto id = QString::number(step.toDouble(), 'f', 0);
         out["tool_id"] = id;
         out["event_id"] = toolEventId(name, id);
+        if (kind == "attention") out["reason"] = "input";
         if (kind == "tool_start") {
-            const auto call = in["toolCall"].toObject();
             out["activity"] = toolActivity(call["name"].toString());
             const auto line = call["args"].toObject()["CommandLine"].toString();
             if (destructiveCommand(line)) out["risky"] = true;
             if (out["activity"].toString() == "executing" && !line.trimmed().isEmpty()) out["activity"] = commandActivity(line);
         }
     }
-    if (kind == "turn_finished" && in["fullyIdle"].isBool() && !in["fullyIdle"].toBool()) out["waiting"] = true;
+    const bool background = in["fullyIdle"].isBool() && !in["fullyIdle"].toBool();
+    if (kind == "turn_finished" && background) out["waiting"] = true;
+    // A finished subagent ends its own session and must not finish the parent's turn.
+    else if (kind == "turn_finished" && out.contains("parent_id")) out["kind"] = "session_end";
     return out;
 }
 }
