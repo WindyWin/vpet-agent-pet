@@ -13,13 +13,17 @@ QString toolActivity(const QString &toolName) {
     const auto name = toolName.toLower();
     if (name.isEmpty()) return "working";
     static const QSet<QString> editing{"edit", "write", "multiedit", "notebookedit", "apply_patch", "edit_file",
-                                       "write_file", "create_file", "replace", "str_replace_editor", "delete_file", "move_file", "patch"};
+                                       "write_file", "create_file", "replace", "str_replace_editor", "delete_file", "move_file", "patch",
+                                       "replace_file_content", "write_to_file"};
     static const QSet<QString> executing{"bash", "bashoutput", "killshell", "run_command", "run_terminal_cmd",
                                          "execute", "execute_command", "command", "terminal", "shell", "exec",
                                          "exec_command", "local_shell"};
-    static const QSet<QString> delegating{"task", "agent", "subagent", "delegate"};
-    static const QSet<QString> browsing{"webfetch", "websearch", "web_search", "read_url_content", "fetch_url", "open_url", "codesearch"};
-    static const QSet<QString> searching{"grep", "glob", "grep_search", "find_by_name", "search_files", "list_dir", "ls", "list"};
+    static const QSet<QString> delegating{"task", "agent", "subagent", "delegate", "invoke_subagent", "start_subagent",
+                                          "manage_subagents"};
+    static const QSet<QString> browsing{"webfetch", "websearch", "web_search", "read_url_content", "fetch_url", "open_url", "codesearch",
+                                        "search_web"};
+    static const QSet<QString> searching{"grep", "glob", "grep_search", "find_by_name", "search_files", "list_dir", "ls", "list",
+                                         "search_directory", "find_file", "list_directory"};
     static const QSet<QString> reading{"read", "read_file", "view_file", "notebookread", "cat", "lsp"};
     if (editing.contains(name)) return "editing";
     if (executing.contains(name)) return "executing";

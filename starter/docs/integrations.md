@@ -264,20 +264,34 @@ stream, so identical public events are forwarded once by event id.
 | Execution succeeded (OpenCode 2) or session idle | Finished, or child session end; suppressed after error until the next prompt |
 | Session deleted | Remove session |
 
-Antigravity's named hooks use `--event EVENT` because its payload has no hook name.
-The first workspace path supplies the project label. Tool identity is the step
-index scoped to the conversation. Invocation zero starts observed thinking;
-continuation invocations are ignored to preserve concurrent tool tracking. Tool
-errors use only the presence of the typed error field. Stop with `fullyIdle: false`
-waits for background work; an explicit termination error fails the turn.
+Antigravity's named hooks use `--event EVENT`, because early clients sent no hook
+name; the payload's `hookEventName` is used when no name was registered. The first
+workspace path supplies the project label. Tool identity is the step index scoped
+to the conversation. Invocation zero starts observed thinking (a missing
+`invocationNum` counts as zero, since proto JSON can omit it); continuation
+invocations are ignored to preserve concurrent tool tracking. Tool errors use only
+the presence of the typed error field. Stop with `fullyIdle: false` waits for
+background work; `terminationReason` `ERROR` (or an error) fails the turn and
+`USER_CANCELED` is an interruption. A subagent's conversation reports the
+top-level one as `rootConversationId`, which becomes its parent, and its finish
+ends only its own session. The built-in `ask_question` tool is shown as waiting
+for your input until its PostToolUse.
 
 Antigravity callbacks return neutral JSON even when delivery fails: PreToolUse
-returns `{"decision":"allow"}` (delegates to the client's policy, never
-`auto_approve`), Stop returns `{"decision":"stop"}`, and other callbacks return
-`{}`. Claude, Codex and OpenCode callbacks remain silent. Antigravity's general
-permission prompts, session closure and child relationships are not inferred.
+returns `{"decision":"allow"}`, which the hooks contract defines as "continue to
+the remaining hooks and the normal permission checks" (skipping a prompt is
+`auto_approve`, which Agent Pet never sends); Stop returns `{"decision":"stop"}`,
+and any value other than `continue` lets the turn stop; other callbacks return
+`{}`. `allow` stays explicit rather than `{}` because early clients failed closed
+on an empty decision. Claude, Codex and OpenCode callbacks remain silent.
 
-Contract sources reviewed 2026-10-18: [OpenCode 2 plugins](https://opencode.ai/v2/docs/build/plugins/),
+Antigravity has no hook for a general permission prompt or for session closure,
+so the pet cannot show those for Antigravity; idle sessions expire as for every
+provider. Workspace hooks (`.agents/hooks.json`) load only in trusted folders.
+Since CLI 1.5.25 user and workspace hooks fail open (a missing binary, timeout or
+invalid JSON is logged and ignored).
+
+Contract sources reviewed 2026-10-18 (Antigravity hooks re-reviewed 2026-12-19): [OpenCode 2 plugins](https://opencode.ai/v2/docs/build/plugins/),
 its [V1 plugin migration](https://opencode.ai/v2/docs/build/plugins/migrate-v1/), and
 [Antigravity hooks](https://antigravity.google/docs/hooks). OpenCode CLI 2.0.29 is
 installed on the development host; the event payloads and hook shapes were verified

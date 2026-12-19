@@ -107,3 +107,28 @@ Linux, Qt 6 build: `pet_events` compiles, the `opencode-plugin` CTest suite
 passes, and the Node plugin test drives both the `setup(ctx)` and `server()`
 paths, including event ordering, redaction, child identity, interruption
 suppression, duplicate-event forwarding and dead-executable resilience.
+
+### Antigravity contract re-review — 2026-12-19
+
+- [Antigravity hooks](https://antigravity.google/docs/hooks): six events (SessionStart,
+  PreToolUse, PostToolUse, PreInvocation, PostInvocation, Stop); no session-end,
+  permission-prompt or notification event. PreToolUse `allow` continues to the
+  normal permission checks and `{}` means the same; `auto_approve` is the value that
+  skips a prompt. Every payload now carries `hookEventName`, `rootConversationId`
+  and `cwd`. `terminationReason` is an upper-case enum (`ERROR`, `USER_CANCELED`,
+  `NO_TOOL_CALL`, ...). User and workspace hooks fail open since CLI 1.5.25.
+- antigravity-cli issue #1053 reports that `allow` does not bypass the permission
+  gate in headless mode (CLI 1.2.7 to 1.2.9), consistent with the contract above.
+- [Antigravity SDK tools](https://antigravity.google/docs/sdk/tools): built-in names
+  `run_command`, `view_file`, `create_file`, `edit_file`, `search_web`,
+  `read_url_content`, `invoke_subagent` (alias `start_subagent`), `ask_question`,
+  and deprecated `search_directory`, `find_file`, `list_directory`.
+
+Consequences: PreToolUse keeps the explicit `allow` (issue #145's first point does
+not apply under this contract). The adapter now matches the upper-case termination
+reasons (the previous lower-case comparison never matched), treats `USER_CANCELED`
+as an interruption, counts a missing `invocationNum` as zero, records subagents as
+children through `rootConversationId`, maps `ask_question` to waiting for input,
+and classifies the newer tool names. Still unverified on a live client: whether
+`invocationNum` is omitted at zero, the exact tool names in the IDE and App, and
+whether hooks fire in the IDE and App at all.
