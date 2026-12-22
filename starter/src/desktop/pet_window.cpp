@@ -1635,6 +1635,14 @@ QWidget *PetWindow::startupSettings(QWidget *parent) {
     note->setWordWrap(true); layout->addRow(note);
     return box;
 }
+QString PetWindow::heardNote(qint64 heard, qint64 now) {
+    if (heard <= 0) return tr("No events received since Agent Pet started. If you just enabled it, restart the client.");
+    const qint64 minutes = qMax<qint64>(0, now - heard) / 60000;
+    if (minutes < 1) return tr("Last event received just now.");
+    if (minutes < 60) return minutes == 1 ? tr("Last event received 1 minute ago.") : tr("Last event received %1 minutes ago.").arg(minutes);
+    const qint64 hours = minutes / 60;
+    return hours == 1 ? tr("Last event received 1 hour ago.") : tr("Last event received %1 hours ago.").arg(hours);
+}
 QWidget *PetWindow::integrationSettings(QWidget *parent) {
     auto *box = new QGroupBox(tr("Agent integrations"), parent); box->setObjectName("integrations");
     box->setProperty("settingsCard", true);
@@ -1651,19 +1659,30 @@ QWidget *PetWindow::integrationSettings(QWidget *parent) {
         summary->addWidget(status, 1);
         summary->addWidget(toggle);
         rowLayout->addLayout(summary);
+        // When this run last heard from the client: shows whether the hooks reach the pet after enabling.
+        auto *heard = settingsNote({}, row); heard->setObjectName("heard"); heard->hide();
+        rowLayout->addWidget(heard);
         auto *details = settingsNote({}, row);
         details->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
         details->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         rowLayout->addWidget(settingsDisclosure(tr("Details"), details, row));
-        const auto refresh = [provider, name = entry.name, status, toggle, details] {
+        const auto showHeard = [this, provider, heard] {
+            if (!heard->isHidden()) heard->setText(heardNote(lastHeard(provider), QDateTime::currentMSecsSinceEpoch()));
+        };
+        auto *tick = new QTimer(row); tick->setInterval(30 * 1000);
+        connect(tick, &QTimer::timeout, row, showHeard); tick->start();
+        const auto refresh = [this, provider, name = entry.name, status, toggle, details, heard, showHeard] {
             QJsonObject report; QString error;
             if (!runIntegration("inspect", provider, {}, QCoreApplication::applicationFilePath(), report, error)) {
                 status->setText(error);
                 details->setText(integrationConfigPath(provider));
                 toggle->setEnabled(false);
+                heard->hide();
                 return;
             }
             const int owned = report["owned_handlers"].toInt(), expected = report["expected_handlers"].toInt();
+            heard->setVisible(owned > 0 && lastHeard);
+            showHeard();
             QString text = owned == expected ? tr("Enabled") : owned == 0 ? tr("Not enabled") : tr("Partial (%1 of %2 hooks)").arg(owned).arg(expected);
             if (report.contains("warning")) text += " · " + report["warning"].toString();
             status->setText(text);

@@ -1,5 +1,6 @@
 #include "sessions/state.h"
 #include "sessions/recap.h"
+#include "sessions/process_watch.h"
 #include "ipc/local.h"
 #include <QTest>
 #include <QFile>
@@ -233,7 +234,93 @@ private slots:
         QVERIFY(restored.records().isEmpty()); QVERIFY(restored.pending().isEmpty());
         QVERIFY(!pet::saveSessions(dir.path(), original));
     }
+    void antigravityCliProcessIsVerified() {
+        QTemporaryDir dir;
+        // The Antigravity CLI runs as `agy`, not under the provider's id.
+#ifdef Q_OS_WIN
+        const auto executable = dir.filePath("agy.exe");
+        QVERIFY(QFile::copy(QStringLiteral(SESSION_PROCESS_PATH), executable));
+#else
+        const auto executable = dir.filePath("agy");
+        QVERIFY(QFile::copy("/bin/sleep", executable));
 #endif
+        QProcess child; child.start(executable, {"30"}); QVERIFY(child.waitForStarted());
+        pet::Event e{"antigravity", "cli", "1", "prompt", {}, {}, "/project", {}, now + 1};
+        e.host = "terminal"; e.hostPids = QString::number(child.processId());
+        pet::Sessions sessions;
+        QVERIFY(sessions.apply(e, now + 1));
+        const auto session = sessions.records().first();
+        QVERIFY(!pet::sessionIdentity(session).isEmpty());
+        auto other = session; other.provider = "claude"; // Another agent's name does not match.
+        QVERIFY(pet::sessionIdentity(other).isEmpty());
+        child.kill(); QVERIFY(child.waitForFinished(5000));
+        QVERIFY(pet::sessionIdentity(session).isEmpty());
+    }
+#endif
+    void processWatchEndsSessionsWhoseAgentExited() {
+        const auto key = [](const QString &provider, const QString &id) { return provider + QChar(0x1f) + id; };
+        auto start = [&](const QString &provider, const QString &id, const QString &pids, int seq) {
+            pet::Event e{provider, id, QString::number(seq), "prompt", {}, {}, "/project", {}, now + seq};
+            if (!pids.isEmpty()) { e.host = "terminal"; e.hostPids = pids; }
+            return e;
+        };
+        pet::Sessions sessions;
+        QVERIFY(sessions.apply(start("antigravity", "cli", "4242", 1), now + 1));
+        QVERIFY(sessions.apply(start("claude", "alive", "5151", 2), now + 2));
+        QVERIFY(sessions.apply(start("antigravity", "unknown", "6161", 3), now + 3)); // The platform cannot verify it.
+        QVERIFY(sessions.apply(start("antigravity", "nohost", {}, 4), now + 4));      // No terminal found: no pids.
+        QVERIFY(sessions.apply(start("opencode", "server", "7171", 5), now + 5));     // OpenCode keeps its own signals.
+        QHash<qint64, QString> live{{4242, "agy:1"}, {5151, "claude:1"}, {7171, "opencode:1"}};
+        int looks = 0;
+        const pet::ProcessWatch::Identity identity = [&](const pet::Session &s) {
+            ++looks; return live.value(s.host.pids.value(0));
+        };
+        pet::ProcessWatch watch;
+        const qint64 t = now + 10, minute = pet::ProcessWatch::intervalMs;
+        QVERIFY(watch.sweep(sessions, t, identity).isEmpty());
+        QCOMPARE(looks, 3); // Only sessions with pids, and never OpenCode's.
+        QVERIFY(watch.sweep(sessions, t + minute - 1, identity).isEmpty());
+        QCOMPARE(looks, 3); // At most one look a minute.
+        // The CLI exits. One missed look is not enough: a process read wrongly once must not end a live session.
+        live.remove(4242); live.remove(7171);
+        QVERIFY(watch.sweep(sessions, t + minute, identity).isEmpty());
+        QCOMPARE(watch.sweep(sessions, t + 2 * minute, identity), QStringList{key("antigravity", "cli")});
+        QVERIFY(sessions.end(key("antigravity", "cli")));
+        QVERIFY(!sessions.end(key("antigravity", "cli")));
+        QCOMPARE(sessions.records().size(), 4); // Unverified, pid-less and OpenCode sessions only expire.
+        // An event older than the ended session's last one does not revive it; a newer one does.
+        QVERIFY(!sessions.apply(start("antigravity", "cli", "4242", 0), now + 20));
+        QVERIFY(sessions.apply(start("antigravity", "cli", "4343", 30), now + 30));
+        // A pid reused by another process under the agent's name is not the same agent.
+        live.insert(4343, "agy:2");
+        QVERIFY(watch.sweep(sessions, t + 3 * minute, identity).isEmpty());
+        live.insert(4343, "agy:3");
+        QVERIFY(watch.sweep(sessions, t + 4 * minute, identity).isEmpty());
+        QCOMPARE(watch.sweep(sessions, t + 5 * minute, identity), QStringList{key("antigravity", "cli")});
+        // The client started again on the same session sends new pids: they are checked afresh, never counted as missing.
+        QVERIFY(sessions.apply(start("claude", "alive", "5252", 40), now + 40));
+        live.remove(5151); live.insert(5252, "claude:2");
+        QVERIFY(watch.sweep(sessions, t + 6 * minute, identity).isEmpty());
+        QVERIFY(watch.sweep(sessions, t + 7 * minute, identity).isEmpty());
+        // Without an identity check nothing is ended.
+        QVERIFY(pet::ProcessWatch().sweep(sessions, t, {}).isEmpty());
+    }
+    void lastHeardCountsEveryEventInMemoryOnly() {
+        pet::Sessions sessions;
+        QCOMPARE(sessions.lastHeard("antigravity"), qint64(0));
+        pet::Event e{"antigravity", "s", "1", "prompt", {}, {}, "/project", {}, now + 1};
+        QVERIFY(sessions.apply(e, now + 1));
+        QCOMPARE(sessions.lastHeard("antigravity"), now + 1);
+        QVERIFY(!sessions.apply(e, now + 5)); // A repeat is still news that the hooks arrive.
+        QCOMPARE(sessions.lastHeard("antigravity"), now + 5);
+        QCOMPARE(sessions.lastHeard("claude"), qint64(0));
+        // A restart's checkpoint does not carry it; restoring into a running monitor keeps what it heard.
+        pet::Sessions fresh;
+        QVERIFY(fresh.restore(sessions.checkpoint(), now + 6, [](const pet::Session &) { return true; }));
+        QCOMPARE(fresh.lastHeard("antigravity"), qint64(0));
+        QVERIFY(sessions.restore(sessions.checkpoint(), now + 6, [](const pet::Session &) { return true; }));
+        QCOMPARE(sessions.lastHeard("antigravity"), now + 5);
+    }
     void replay() {
         QFile file(FIXTURE_PATH); QVERIFY(file.open(QIODevice::ReadOnly));
         const auto rows = QJsonDocument::fromJson(file.readAll()).array(); QVERIFY(!rows.isEmpty());

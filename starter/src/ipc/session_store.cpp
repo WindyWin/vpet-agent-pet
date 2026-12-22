@@ -7,9 +7,10 @@
 #include <QSaveFile>
 
 namespace pet {
-static QString identity(const Session &session) {
+QString sessionIdentity(const Session &session) {
     return platform::sessionProcessIdentity(session.provider, session.host.pids);
 }
+static QString identity(const Session &session) { return sessionIdentity(session); }
 bool saveSessions(const QString &path, const Sessions &sessions) {
     QJsonObject processes;
     for (auto it = sessions.records().begin(); it != sessions.records().end(); ++it) {

@@ -218,7 +218,9 @@ flag. Live Claude payload validation remains a pre-release check in
 ## OpenCode and Antigravity (experimental)
 
 Both appear in **Settings → Agents**, with the same Enable/Disable
-controls. From the installed executable:
+controls. Under an enabled provider, Settings says when the pet last received an
+event from it, or that none has arrived since the pet started (then restart the
+client). From the installed executable:
 
 ```bash
 agent-pet integration preview --provider opencode
@@ -286,8 +288,10 @@ and any value other than `continue` lets the turn stop; other callbacks return
 on an empty decision. Claude, Codex and OpenCode callbacks remain silent.
 
 Antigravity has no hook for a general permission prompt or for session closure,
-so the pet cannot show those for Antigravity; idle sessions expire as for every
-provider. Workspace hooks (`.agents/hooks.json`) load only in trusted folders.
+so the pet cannot show a permission prompt for Antigravity. A session in a terminal
+whose `agy` process has exited ends one to two minutes later, when the pet finds the
+process gone; other sessions expire as for every provider
+([ADR 0070](adr/0070-session-process-watch.md)). Workspace hooks (`.agents/hooks.json`) load only in trusted folders.
 Since CLI 1.5.25 user and workspace hooks fail open (a missing binary, timeout or
 invalid JSON is logged and ignored).
 

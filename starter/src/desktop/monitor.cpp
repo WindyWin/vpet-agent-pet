@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCursor>
 #include <QDateTime>
+#include <QPointer>
 #include <QToolTip>
 #include <QUrl>
 #include <algorithm>
@@ -20,6 +21,11 @@ Monitor::Monitor(PetWindow &window, std::shared_ptr<hosts::FocusService> focus)
     }
     pointer = [] { return QCursor::pos(); };
     lastPointer_ = pointer();
+    processIdentity = sessionIdentity;
+    // Settings → Agents says when each provider was last heard from; the window may outlive the monitor.
+    window_.lastHeard = [monitor = QPointer<Monitor>(this)](const QString &provider) {
+        return monitor ? monitor->sessions_.lastHeard(provider) : 0;
+    };
     rest_.setInterval(1000);
     connect(&rest_, &QTimer::timeout, this, &Monitor::rest);
     // The clock-in reminder's Clock in button goes to the page; a click on its words only says it is done.
@@ -216,6 +222,10 @@ void Monitor::update(qint64 now) {
     window_.player().setBedtime(bedtime);
     if (!bedtime) window_.stage().runtime().withdraw("bedtime", "nap");
     sessions_.expire(now);
+    // A session whose agent process exited ends now rather than when it expires (Antigravity sends no session end).
+    bool ended = false;
+    for (const auto &key : watch_.sweep(sessions_, now, processIdentity)) ended |= sessions_.end(key);
+    if (ended) checkpointSessions();
     lookAtRequests(now);
     // A reminder that faded, or was hidden, without an answer is asked again later; one that lost its bubble to
     // something else is only put off.

@@ -2329,6 +2329,30 @@ Các cài đặt và hook khác được giữ nguyên. Hãy đăng ký từ th�
         <translation>Hủy</translation>
     </message>
     <message>
+        <source>No events received since Agent Pet started. If you just enabled it, restart the client.</source>
+        <translation>Chưa nhận sự kiện nào kể từ khi Agent Pet khởi động. Nếu bạn vừa bật, hãy khởi động lại ứng dụng agent.</translation>
+    </message>
+    <message>
+        <source>Last event received just now.</source>
+        <translation>Sự kiện gần nhất: vừa xong.</translation>
+    </message>
+    <message>
+        <source>Last event received 1 minute ago.</source>
+        <translation>Sự kiện gần nhất: 1 phút trước.</translation>
+    </message>
+    <message>
+        <source>Last event received %1 minutes ago.</source>
+        <translation>Sự kiện gần nhất: %1 phút trước.</translation>
+    </message>
+    <message>
+        <source>Last event received 1 hour ago.</source>
+        <translation>Sự kiện gần nhất: 1 giờ trước.</translation>
+    </message>
+    <message>
+        <source>Last event received %1 hours ago.</source>
+        <translation>Sự kiện gần nhất: %1 giờ trước.</translation>
+    </message>
+    <message>
         <source>Covers sessions on this machine that send events after setup. Restart the client after enabling; silent, remote and container sessions are not discovered. Reply to requests in the agent&apos;s own terminal or editor.</source>
         <translation>Theo dõi các phiên trên máy này có gửi sự kiện sau khi thiết lập. Khởi động lại ứng dụng agent sau khi bật; các phiên không gửi sự kiện, trên máy từ xa hoặc trong container sẽ không được phát hiện. Hãy phản hồi yêu cầu trong terminal hoặc trình soạn thảo của agent.</translation>
     </message>

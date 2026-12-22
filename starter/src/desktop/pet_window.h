@@ -81,6 +81,11 @@ public:
     bool openClockInPage();
     // How a page is opened; replaced in tests.
     std::function<bool(const QUrl &)> openUrl;
+    // When the pet last received an event from a provider (Sessions::lastHeard), for Settings → Agents; 0 for never.
+    // Unset (preview, tests without a monitor), Settings shows no such line.
+    std::function<qint64(const QString &provider)> lastHeard;
+    // That line: how long ago `heard` was, or, at 0, that nothing has arrived since the pet started.
+    static QString heardNote(qint64 heard, qint64 now);
     void showTrayMessage(const QString &title, const QString &text); // For a hidden pet's notes.
     // Petting, throwing and hiding at a screen edge; persisted. Off, the pet only drags.
     void setTouchEnabled(bool enabled);

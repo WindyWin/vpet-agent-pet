@@ -78,6 +78,7 @@ bool Sessions::restore(const QByteArray &data, qint64 now, const std::function<b
     }
     if (in.status() != QDataStream::Ok || !in.atEnd()) return false;
     restored.expire(now);
+    restored.heard_ = heard_;
     *this = std::move(restored);
     return true;
 }
@@ -157,6 +158,7 @@ template<class T> static void trimOldest(QMap<QString, T> &map, int limit) {
 }
 bool Sessions::apply(const Event &e, qint64 now) {
     if (e.kind == "custom") return false;
+    if (!e.provider.isEmpty()) heard_[e.provider] = now; // Proof that the hooks arrive, even for a stale or repeated event.
     expire(now);
     const auto k = key(e.provider, e.session), eventKey = k + QChar(0x1f) + e.id;
     if (e.timestamp > now + 60000 || e.timestamp < now - expiryMs || events_.contains(eventKey)) return false;
@@ -259,6 +261,14 @@ bool Sessions::apply(const Event &e, qint64 now) {
             alerts_.append({k, kind, s.project, e.provider, e.session, reason, now, 1, ++serial_, expires});
         }
     }
+    return true;
+}
+bool Sessions::end(const QString &key) {
+    const auto it = sessions_.find(key);
+    if (it == sessions_.end()) return false;
+    ended_[key] = it->timestamp; trimOldest(ended_, maxSessions);
+    alerts_.erase(std::remove_if(alerts_.begin(), alerts_.end(), [&](const Alert &a) { return a.session == key; }), alerts_.end());
+    sessions_.erase(it);
     return true;
 }
 void Sessions::expire(qint64 now) {

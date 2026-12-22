@@ -2775,6 +2775,34 @@ private slots:
         QVERIFY(monitor.apply(fail, now + seq));
         QCOMPARE(player.requestedState(), QString("tool_error"));
     }
+    void monitorEndsSessionsWhoseAgentExited() {
+        QTemporaryDir directory;
+        pet::PetWindow window(nullptr, directory.path() + "/preferences.json"); window.show();
+        pet::Monitor monitor(window); window.player().setPaused(true);
+        bool alive = true;
+        monitor.processIdentity = [&](const pet::Session &s) { return alive && s.host.pids.value(0) == 4242 ? QString("agy:1") : QString(); };
+        const qint64 now = QDateTime::currentMSecsSinceEpoch(), minute = pet::ProcessWatch::intervalMs;
+        pet::Event start{"antigravity", "cli", "1", "prompt", {}, {}, "/work/abc-web", {}, now};
+        start.host = "terminal"; start.hostPids = "4242";
+        QVERIFY(monitor.apply(start, now));
+        QCOMPARE(window.lastHeard("antigravity"), now); QCOMPARE(window.lastHeard("claude"), qint64(0));
+        monitor.update(now + minute); QCOMPARE(monitor.sessions().records().size(), 1);
+        // Antigravity sends no session end: the CLI quitting ends the session two looks later, not after 30 minutes.
+        alive = false;
+        monitor.update(now + 2 * minute); QCOMPARE(monitor.sessions().records().size(), 1);
+        monitor.update(now + 3 * minute); QVERIFY(monitor.sessions().records().isEmpty());
+    }
+    void settingsSayWhenAnAgentWasLastHeard() {
+        const qint64 now = 1700000000000, minute = 60000;
+        QCOMPARE(pet::PetWindow::heardNote(0, now),
+                 QString("No events received since Agent Pet started. If you just enabled it, restart the client."));
+        QCOMPARE(pet::PetWindow::heardNote(now - 59000, now), QString("Last event received just now."));
+        QCOMPARE(pet::PetWindow::heardNote(now - minute, now), QString("Last event received 1 minute ago."));
+        QCOMPARE(pet::PetWindow::heardNote(now - 3 * minute, now), QString("Last event received 3 minutes ago."));
+        QCOMPARE(pet::PetWindow::heardNote(now - 60 * minute, now), QString("Last event received 1 hour ago."));
+        QCOMPARE(pet::PetWindow::heardNote(now - 125 * minute, now), QString("Last event received 2 hours ago."));
+        QCOMPARE(pet::PetWindow::heardNote(now + minute, now), QString("Last event received just now.")); // A clock set back.
+    }
     void subagentStartPlaysTheSpawnOverTheWork() {
         QTemporaryDir directory;
         pet::PetWindow window(nullptr, directory.path() + "/preferences.json"); window.show();
