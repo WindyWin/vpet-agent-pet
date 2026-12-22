@@ -5,6 +5,7 @@
 #include "pet_window.h"
 #include "session_list.h"
 #include "sessions/alerts.h"
+#include "sessions/process_watch.h"
 #include "sessions/recap.h"
 #include "todo/schedule.h"
 #include <QHash>
@@ -52,6 +53,9 @@ public:
     // Is the user already looking at this session? Only Active suppresses its new alerts.
     std::function<platform::ActiveState(const Session &)> hostActive;
     std::function<hosts::FocusResult(const Session &)> bringForward;
+    // The live identity of a session's agent process, for ending sessions whose agent exited (ProcessWatch).
+    // Defaults to the platform's check; unset, sessions only expire.
+    ProcessWatch::Identity processIdentity;
     // Where the pointer is; moving it counts as activity for wellness reminders.
     std::function<QPoint()> pointer;
     // A live interaction question replaces the matching status-only attention alert.
@@ -123,6 +127,7 @@ private:
     PetWindow &window_;
     std::shared_ptr<hosts::FocusService> focus_;
     Sessions sessions_;
+    ProcessWatch watch_;
     AlertQueue queue_;
     AlertBubble bubble_;
     NoteBubble note_; // The pet's own remarks: easter-egg reminders and the bedtime note.

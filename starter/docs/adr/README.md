@@ -76,6 +76,7 @@ the order the decisions were made. For a map of the code, start with the
 | [0067](0067-input-methods-on-x11.md) | Input methods for X11 windows | 2026-12-14 |
 | [0068](0068-todo-overview.md) | Todo overview page and list switcher (proposed) | 2026-12-14 |
 | [0069](0069-subtasks-and-the-recap-of-finished-tasks.md) | Subtasks, finished tasks in the daily recap, bubbles that lay out their message | 2026-12-15 |
+| [0070](0070-session-process-watch.md) | End sessions whose agent process exited; Settings shows when each agent was last heard | 2026-12-22 |
 
 ## Writing a record
 

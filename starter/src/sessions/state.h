@@ -2,6 +2,7 @@
 #include "hosts/registry.h"
 #include <QJsonObject>
 #include <functional>
+#include <QHash>
 #include <QMap>
 #include <QSet>
 #include <QString>
@@ -90,8 +91,15 @@ public:
     int unresolvedAttention() const; // Sessions waiting on the user, regardless of dismissal.
     int unseenAttention() const;     // Of those, the ones whose request the user has not seen yet.
     const QMap<QString, Session> &records() const { return sessions_; }
+    // Ends a session whose agent process has exited (ProcessWatch), as its session_end would: only an event newer
+    // than its last one brings it back. False when there is no such session.
+    bool end(const QString &key);
+    // When the pet last received an event from the provider, accepted or not; 0 for none since it started.
+    // Kept in memory only: it says whether the hooks reach this run, for Settings → Agents.
+    qint64 lastHeard(const QString &provider) const { return heard_.value(provider); }
 private:
     QMap<QString, Session> sessions_;
+    QHash<QString, qint64> heard_;
     QMap<QString, qint64> ended_, events_;
     QVector<Alert> alerts_;
     quint64 serial_ = 0;

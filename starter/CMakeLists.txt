@@ -68,7 +68,7 @@ qt_add_library(pet_hosts STATIC src/hosts/focus_service.cpp
 target_include_directories(pet_hosts PUBLIC src)
 target_link_libraries(pet_hosts PUBLIC pet_host_capture)
 qt_add_library(pet_core STATIC
-    src/sessions/state.cpp src/sessions/alerts.cpp src/sessions/presence.cpp src/sessions/recap.cpp
+    src/sessions/state.cpp src/sessions/alerts.cpp src/sessions/presence.cpp src/sessions/recap.cpp src/sessions/process_watch.cpp
     src/settings/preferences.cpp src/providers/adapters.cpp src/providers/registry.cpp src/providers/extended_adapters.cpp)
 target_include_directories(pet_core PUBLIC src)
 target_link_libraries(pet_core PUBLIC Qt6::Core pet_host_capture)

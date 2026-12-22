@@ -21,7 +21,11 @@ The asset verifier uses only Python's standard library and works from any curren
 OpenCode and Antigravity integrations are available experimentally in **Settings →
 Agents**. Enable the desired tool and restart it. The CLI also supports
 `integration preview|enable|inspect|disable --provider opencode|antigravity`.
-OpenCode uses a bundled plugin; Antigravity uses its native hooks. Live client
+OpenCode uses a bundled plugin; Antigravity uses its native hooks. Under each
+enabled tool, Settings says when the pet last heard from it, so a client that was
+not restarted shows at once. Antigravity sends no session end, so a session whose
+`agy` process has quit leaves the list a minute or two later (a killed Claude Code
+or Codex does too); one the pet cannot check still expires after 30 minutes. Live client
 acceptance is pending; see [setup, coverage and limitations](docs/integrations.md#opencode-and-antigravity-experimental).
 
 ## Waiting for background jobs
