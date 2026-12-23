@@ -194,10 +194,11 @@ endif()
 target_include_directories(pet_native PUBLIC src)
 # Headless code shared by the pet and its display-free commands (hook, integration, autostart).
 file(READ src/providers/opencode-plugin.js OPENCODE_PLUGIN)
+file(READ src/providers/opencode-plugin-0.18.js OPENCODE_PREVIOUS_PLUGIN)
 file(READ src/providers/opencode-plugin-legacy.js OPENCODE_LEGACY_PLUGIN)
 configure_file(src/providers/opencode_plugin.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/opencode_plugin.h" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    src/providers/opencode-plugin.js src/providers/opencode-plugin-legacy.js)
+    src/providers/opencode-plugin.js src/providers/opencode-plugin-0.18.js src/providers/opencode-plugin-legacy.js)
 qt_add_library(pet_events STATIC src/ipc/local.cpp src/ipc/todo_command.cpp src/ipc/session_store.cpp src/ipc/autostart.cpp src/providers/integrations.cpp
     src/providers/claude_registration.cpp)
 target_include_directories(pet_events PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -269,7 +270,8 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(provider-tests tests/provider_tests.cpp)
     target_link_libraries(provider-tests PRIVATE pet_core Qt6::Test)
-    target_compile_definitions(provider-tests PRIVATE PROVIDER_FIXTURE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/providers.json")
+    target_compile_definitions(provider-tests PRIVATE PROVIDER_FIXTURE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/providers.json"
+        PROVIDER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/providers")
     add_test(NAME providers COMMAND provider-tests)
     find_program(PET_NODE_EXECUTABLE node)
     if(PET_NODE_EXECUTABLE)

@@ -74,7 +74,7 @@ Need more detail, or something isn't working? See the [install guide](starter/do
 
 Run as many sessions as you like. The pet always shows the one that matters most right now: a request waiting for you beats an error, which beats a finished turn, and so on.
 
-When a Claude Code turn stops because the usage limit or credits run out, the pet takes to bed with a thermometer and a cough, and a note says **Usage limit reached** or **Out of credits** until that session works again.
+When a Claude Code or OpenCode turn stops because the usage limit or credits run out, the pet takes to bed with a thermometer and a cough, and a note says **Usage limit reached** or **Out of credits** until that session works again.
 
 <table>
   <tr>

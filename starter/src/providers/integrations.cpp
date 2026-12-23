@@ -31,10 +31,11 @@ static bool ownedPlugin(const QByteArray &source) {
     if (!source.startsWith(prefix) || end < prefix.size()) return false;
     const auto values = QJsonDocument::fromJson("[" + source.mid(prefix.size(), end - prefix.size()) + "]").array();
     // Byte identity against every released template; user-modified files stay refused.
-    // The legacy body lets enable migrate V1-era installs after an upgrade.
-    return values.size() == 1 && values.first().isString()
-        && (source == pluginSource(values.first().toString())
-            || source == pluginSource(values.first().toString(), openCodePluginLegacyBody));
+    // Earlier released bodies let enable migrate installs after an upgrade.
+    if (values.size() != 1 || !values.first().isString()) return false;
+    const auto executable = values.first().toString();
+    return source == pluginSource(executable) || source == pluginSource(executable, openCodePluginPreviousBody)
+        || source == pluginSource(executable, openCodePluginLegacyBody);
 }
 static bool ownedNamedHandler(QJsonObject handler, const QString &event) {
     const auto suffix = " --event " + event;

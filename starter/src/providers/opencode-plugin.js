@@ -13,6 +13,11 @@ let pending = 0;
 // subscribes to the server-wide event stream, so identical events arrive several
 // times. Module state is shared across instances; seen keeps one forwarding each.
 const seen = new Set();
+// The quota reason last shown per session, so OpenCode's repeated retries report a stop once.
+const limited = new Map();
+// OpenCode 2 retries a rate limit up to ten times and waits as long as the provider asks, up to
+// 15 minutes a try. A wait this long is a quota stop worth showing; shorter ones usually pass.
+const LONG_WAIT_MS = 30000;
 
 const send = (type, sessionID, fields = {}, directory = "") => {
   if (typeof sessionID !== "string" || !sessionID || pending >= 128) return;
@@ -36,7 +41,7 @@ const send = (type, sessionID, fields = {}, directory = "") => {
 };
 
 const observeMessage = (sessionID, messageID, directory) => {
-  failed.delete(sessionID);
+  failed.delete(sessionID); limited.delete(sessionID);
   send("session.updated", sessionID, {}, directory); // Restored sessions can autostart the pet too.
   send("chat.message", sessionID, { eventID: messageID }, directory);
 };
@@ -45,6 +50,28 @@ const observeMessage = (sessionID, messageID, directory) => {
 const markFailed = (sessionID) => {
   if (failed.size >= 1024) failed.delete(failed.values().next().value);
   failed.add(sessionID);
+};
+
+// Only the quota category leaves the plugin: never the provider's message, status or body.
+// OpenCode 2 types its session errors; OpenCode 1 gives an APIError with the HTTP status.
+const quotaReason = (error) => {
+  if (!error || typeof error !== "object") return undefined;
+  if (error.type === "provider.rate-limit") return "limit";
+  if (error.type === "provider.quota") return "billing";
+  if (error.name === "APIError") {
+    const status = error.data?.statusCode;
+    if (status === 429) return "limit";
+    if (status === 402) return "billing";
+  }
+  return undefined;
+};
+
+// A quota stop is a failed turn with a reason. Reported once per session and reason until work resumes.
+const reportQuota = (sessionID, reason, eventID, directory) => {
+  if (typeof sessionID !== "string" || limited.get(sessionID) === reason) return;
+  if (limited.size >= 1024 && !limited.has(sessionID)) limited.delete(limited.keys().next().value);
+  limited.set(sessionID, reason);
+  send("session.error", sessionID, { aborted: false, reason, eventID }, directory);
 };
 
 // One dispatch for both public event shapes: OpenCode 2 wraps payload fields in
@@ -69,18 +96,30 @@ const dispatch = (event, fallbackDirectory) => {
     send(event.type, sessionID, { eventID: event.id }, directory);
   } else if (event.type === "session.deleted") {
     send(event.type, sessionID, { eventID: event.id }, directory);
-    parents.delete(sessionID); failed.delete(sessionID);
+    parents.delete(sessionID); failed.delete(sessionID); limited.delete(sessionID);
   } else if (event.type === "session.error") {
     markFailed(sessionID);
-    send(event.type, sessionID, { aborted: p.error?.name === "MessageAbortedError", eventID: event.id }, directory);
+    const reason = quotaReason(p.error);
+    if (reason) reportQuota(sessionID, reason, event.id, directory);
+    else send(event.type, sessionID, { aborted: p.error?.name === "MessageAbortedError", eventID: event.id }, directory);
   } else if (event.type === "session.idle") {
     // An idle notification after an error/abort must not announce successful completion.
     if (!failed.has(sessionID)) send(event.type, sessionID, { eventID: event.id }, directory);
+    limited.delete(sessionID);
   } else if (event.type === "session.execution.succeeded") {
     if (!failed.has(sessionID)) send("session.idle", sessionID, { eventID: event.id }, directory);
+    limited.delete(sessionID);
   } else if (event.type === "session.execution.failed") {
     markFailed(sessionID);
-    send("session.error", sessionID, { aborted: false, eventID: event.id }, directory);
+    // After a long retry already showed the stop, the final failure of the same kind repeats nothing.
+    const reason = quotaReason(p.error);
+    if (reason) reportQuota(sessionID, reason, event.id, directory);
+    else send("session.error", sessionID, { aborted: false, eventID: event.id }, directory);
+  } else if (event.type === "session.retry.scheduled") {
+    // OpenCode is still trying: the turn is not failed, so idle stays allowed when a retry succeeds.
+    const reason = quotaReason(p.error);
+    const wait = typeof p.at === "number" && typeof event.created === "number" ? p.at - event.created : 0;
+    if (reason && wait >= LONG_WAIT_MS) reportQuota(sessionID, reason, event.id, directory);
   } else if (event.type === "session.execution.interrupted") {
     markFailed(sessionID);
     send("session.error", sessionID, { aborted: true, eventID: event.id }, directory);
@@ -111,6 +150,7 @@ export default {
       observeMessage(event.sessionID, event.messageID, directory);
     });
     await ctx.tool.hook("execute.before", (event) => {
+      limited.delete(event.sessionID); // Work resumed after a quota stop.
       send("tool.execute.before", event.sessionID, { callID: event.id, tool: event.tool }, directory);
     });
     await ctx.tool.hook("execute.after", (event) => {
@@ -131,6 +171,7 @@ export default {
         observeMessage(message.sessionID, message.messageID, directory);
       },
       "tool.execute.before": async (call) => {
+        limited.delete(call.sessionID);
         send("tool.execute.before", call.sessionID, { callID: call.callID, tool: call.tool }, directory);
       },
       "tool.execute.after": async (call) => {

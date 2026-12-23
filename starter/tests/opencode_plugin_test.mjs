@@ -73,6 +73,27 @@ assert.equal(JSON.stringify(sent).includes("PRIVATE"), false);
 slice = sent.length;
 unavailable = false;
 
+// V1 quota stops: only the HTTP status decides, and only the reason leaves the plugin.
+await hooks["chat.message"]({ sessionID: "v1quota", messageID: "q1" });
+await hooks.event({ event: { type: "session.error", properties: { sessionID: "v1quota",
+  error: { name: "APIError", data: { message: "PRIVATE", statusCode: 429, isRetryable: true, responseBody: "PRIVATE" } } } } });
+await hooks.event({ event: { type: "session.idle", properties: { sessionID: "v1quota" } } }); // Still a failure.
+await hooks["chat.message"]({ sessionID: "v1quota", messageID: "q2" });
+await hooks.event({ event: { type: "session.error", properties: { sessionID: "v1quota",
+  error: { name: "APIError", data: { message: "PRIVATE", statusCode: 402, isRetryable: false } } } } });
+await hooks.event({ event: { type: "session.error", properties: { sessionID: "v1quota",
+  error: { name: "APIError", data: { message: "PRIVATE", statusCode: 500, isRetryable: true } } } } });
+await hooks.event({ event: { type: "session.error", properties: { sessionID: "v1quota",
+  error: { name: "ProviderAuthError", data: { providerID: "x", message: "PRIVATE" } } } } });
+await flush();
+const v1quota = sent.slice(slice).filter(e => e.type === "session.error");
+assert.deepEqual(types(), ["session.updated", "chat.message", "session.error", "session.updated", "chat.message",
+  "session.error", "session.error", "session.error"]);
+assert.deepEqual(v1quota.map(e => e.reason), ["limit", "billing", undefined, undefined]);
+assert.deepEqual(v1quota.map(e => e.aborted), [false, false, false, false]);
+assert.equal(JSON.stringify(sent).includes("PRIVATE"), false);
+slice = sent.length;
+
 // V2 setup(ctx) — OpenCode 2 plugin surface with a fake context.
 const registrations = { prompt: null, before: null, after: null };
 const signals = [];
@@ -133,6 +154,42 @@ assert.equal(first("session.updated").directory, "/repo");
 assert.equal(last("tool.execute.before").tool, "read");
 assert.equal(last("tool.execute.before").callID, "call9");
 assert.equal(last("tool.execute.after").callID, "call9");
+assert.equal(first("session.error").reason, "billing"); // provider.quota: out of credits.
+assert.equal(errors.at(-1).reason, undefined);
+
+// V2 quota stops. A long rate-limit wait shows the stop once while OpenCode keeps retrying; a short one does not.
+slice = sent.length;
+const failure = (type) => ({ type, message: "PRIVATE", status: 429, response: { body: "PRIVATE" } });
+const retry = (id, sessionID, wait, type = "provider.rate-limit") => ({ id, type: "session.retry.scheduled", created: 1000,
+  data: { sessionID, assistantMessageID: "m", attempt: 2, at: 1000 + wait, error: failure(type) } });
+await registrations.prompt({ sessionID: "v2q", messageID: "q1" });
+await push(retry("r1", "v2q", 4000)); // A short wait passes unnoticed.
+await push(retry("r2", "v2q", 120000)); // A long wait is a stop.
+await push(retry("r3", "v2q", 300000)); // Repeated retries report it once.
+await push({ id: "r4", type: "session.execution.failed", data: { sessionID: "v2q", error: failure("provider.rate-limit") } });
+await push({ id: "r5", type: "session.execution.succeeded", data: { sessionID: "v2q" } }); // Failed: no finish.
+await flush();
+assert.deepEqual(types(), ["session.updated", "chat.message", "session.error"]);
+assert.equal(sent.at(-1).reason, "limit");
+assert.equal(sent.at(-1).aborted, false);
+assert.equal(sent.at(-1).eventID, "r2");
+slice = sent.length;
+// A retry that succeeds still finishes the turn, and a later stop in the same session shows again.
+await registrations.prompt({ sessionID: "v2q", messageID: "q2" });
+await push(retry("r6", "v2q", 60000));
+await registrations.before({ sessionID: "v2q", id: "call1", tool: "read" }); // Work resumed.
+await push(retry("r7", "v2q", 60000));
+await push({ id: "r8", type: "session.execution.succeeded", data: { sessionID: "v2q" } });
+await push(retry("r9", "v2q", 60000, "provider.auth")); // Not a quota category.
+await push(retry("r10", "v2q", 60000, "provider.quota"));
+await push({ id: "r11", type: "session.execution.failed", data: { sessionID: "v2q", error: failure("provider.auth") } });
+await flush();
+assert.deepEqual(types(), ["session.updated", "chat.message", "session.error", "tool.execute.before", "session.error",
+  "session.idle", "session.error", "session.error"]);
+const v2quota = sent.slice(slice).filter(e => e.type === "session.error");
+assert.deepEqual(v2quota.map(e => e.reason), ["limit", "limit", "billing", undefined]);
+assert.equal(JSON.stringify(sent).includes("PRIVATE"), false);
+
 slice = sent.length;
 unavailable = true;
 await registrations.prompt({ sessionID: "v2s" });
@@ -142,4 +199,4 @@ unavailable = false;
 await cleanup();
 assert.equal(signals.length, 1);
 assert.equal(signals[0].aborted, true);
-console.log("OpenCode plugin metadata, ordering, child identity, interruption and absent executable checks passed");
+console.log("OpenCode plugin metadata, ordering, child identity, interruption, quota stops and absent executable checks passed");

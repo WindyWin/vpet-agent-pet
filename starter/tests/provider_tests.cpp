@@ -69,6 +69,21 @@ private slots:
         QCOMPARE(pet::normalizeHook("opencode", open, now)["reason"].toString(), QString("input"));
         open["type"] = "session.error"; open["aborted"] = true;
         QCOMPARE(pet::normalizeHook("opencode", open, now)["kind"].toString(), QString("interrupt"));
+        // A quota stop is a failed turn with the plugin's reason; an interruption or other reason carries none.
+        open["reason"] = "limit";
+        QVERIFY(!pet::normalizeHook("opencode", open, now).contains("reason"));
+        open["aborted"] = false;
+        QCOMPARE(pet::normalizeHook("opencode", open, now)["kind"].toString(), QString("turn_failed"));
+        QCOMPARE(pet::normalizeHook("opencode", open, now)["reason"].toString(), QString("limit"));
+        open["reason"] = "billing";
+        QCOMPARE(pet::normalizeHook("opencode", open, now)["reason"].toString(), QString("billing"));
+        QVERIFY(sessions.apply(event("opencode", open, now + 3), now + 3));
+        QCOMPARE(sessions.records().first().state, QString("exhausted"));
+        QCOMPARE(sessions.records().first().reason, QString("billing"));
+        open["reason"] = "provider.auth";
+        QVERIFY(!pet::normalizeHook("opencode", open, now).contains("reason"));
+        open.remove("reason");
+        QVERIFY(!pet::normalizeHook("opencode", open, now).contains("reason"));
         open["type"] = "session.idle"; open["parentID"] = "parent";
         QCOMPARE(pet::normalizeHook("opencode", open, now)["kind"].toString(), QString("session_end"));
         open["type"] = "tool.execute.before"; open.remove("callID");
@@ -467,6 +482,18 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly)); file.write(provider == "opencode" ? enabled + "// User edit\n" : QByteArray("not json")); file.close();
             QVERIFY(!pet::runIntegration("enable", provider, path, executable, report, error));
             QVERIFY(!pet::runIntegration("disable", provider, path, executable, report, error));
+            if (provider != "opencode") continue;
+            // Unmodified bodies of earlier releases are recognized, and enable replaces them in place.
+            const auto prefix = enabled.left(enabled.indexOf(";\n") + 2);
+            for (const auto *previous : {"opencode-plugin-0.18.js", "opencode-plugin-legacy.js"}) {
+                QFile body(QString(PROVIDER_SOURCE_DIR) + "/" + previous); QVERIFY(body.open(QIODevice::ReadOnly));
+                // A compiler reads the embedded body's line ends as \n, whatever the checkout wrote.
+                auto text = body.readAll(); text.replace("\r\n", "\n");
+                QVERIFY(file.open(QIODevice::WriteOnly)); file.write(prefix + text); file.close();
+                QVERIFY2(pet::runIntegration("enable", provider, path, executable, report, error), qPrintable(error));
+                QVERIFY(report["changed"].toBool());
+                QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(), enabled); file.close();
+            }
         }
         const QJsonObject foreign{{"type", "command"}, {"command", "echo foreign"}};
         const QJsonObject original{{"other-plugin", QJsonObject{{"Stop", QJsonArray{foreign}}}},

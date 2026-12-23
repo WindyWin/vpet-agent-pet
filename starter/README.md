@@ -524,13 +524,15 @@ hooks and preview/enable/inspect/disable commands.
 
 ## Out of quota
 
-When a Claude Code turn stops because the usage limit or the credits ran out, the
-pet takes to bed with a thermometer and a cough, and a bubble says **Usage limit
-reached** or **Out of credits**. Both stay until that session works again: your next
-prompt, or Claude resuming on its own. Requests that need your answer still show
-first. Other provider failures, such as an overloaded API, raise a short **Turn
-failed** reaction and then let the pet rest, instead of leaving it thinking. Codex has
-no hook for this, so its limits are not shown.
+When a Claude Code or OpenCode turn stops because the usage limit or the credits ran
+out, the pet takes to bed with a thermometer and a cough, and a bubble says **Usage
+limit reached** or **Out of credits**. Both stay until that session works again: your
+next prompt, or the agent resuming on its own. OpenCode retries a rate limit by itself,
+so the pet shows the limit as soon as OpenCode has to wait 30 seconds or more for the
+next try, and gets up again if that try succeeds. Requests that need your answer still
+show first. Other provider failures, such as an overloaded API or a rejected API key,
+raise a short **Turn failed** reaction and then let the pet rest, instead of leaving it
+thinking. Codex has no hook for this, so its limits are not shown.
 
 Pets set up with an earlier version show the Claude integration as **Partial** in
 Settings; click **Update** to add the new hook, then restart Claude Code.

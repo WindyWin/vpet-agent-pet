@@ -42,6 +42,11 @@ QJsonObject normalizeOpenCode(const QJsonObject &in, qint64 now) {
         out["reason"] = type == "question.asked" ? "input" : "approval";
         if (!in["callID"].toString().isEmpty()) out["tool_id"] = in["callID"];
     }
+    if (kind == "turn_failed") {
+        // The plugin names only the quota categories (rate limit, out of credits); anything else stays a plain failure.
+        const auto reason = in["reason"].toString();
+        if (reason == "limit" || reason == "billing") out["reason"] = reason;
+    }
     if (kind == "turn_finished" && !in["parentID"].toString().isEmpty()) out["kind"] = "session_end";
     if (!in["eventID"].toString().isEmpty()) out["event_id"] = in["eventID"];
     if (!in["parentID"].toString().isEmpty()) out["parent_id"] = in["parentID"];
