@@ -85,7 +85,7 @@ sẽ nhớ lựa chọn đó đến hết ngày, kể cả khi mở lại ứng 
 
 Bạn có thể chạy nhiều phiên cùng lúc. Thú cưng luôn hiển thị phiên cần chú ý nhất: yêu cầu đang chờ bạn được ưu tiên hơn lỗi, lỗi được ưu tiên hơn lượt vừa hoàn thành, v.v.
 
-Khi một lượt Claude Code dừng vì chạm giới hạn sử dụng hoặc hết tín dụng, thú cưng lên giường với nhiệt kế và cơn ho, kèm ghi chú **Đã đạt giới hạn sử dụng** hoặc **Đã hết tín dụng** cho đến khi phiên đó hoạt động lại.
+Khi một lượt Claude Code hoặc OpenCode dừng vì chạm giới hạn sử dụng hoặc hết tín dụng, thú cưng lên giường với nhiệt kế và cơn ho, kèm ghi chú **Đã đạt giới hạn sử dụng** hoặc **Đã hết tín dụng** cho đến khi phiên đó hoạt động lại.
 
 <table>
   <tr>

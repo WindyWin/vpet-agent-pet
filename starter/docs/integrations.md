@@ -262,7 +262,8 @@ stream, so identical public events are forwarded once by event id.
 | Tool before/after | Reading/working; correlate by call ID |
 | Tool completion with failure (OpenCode 2 hook error; OpenCode 1 tool part error) | Error, removing the failed tool; no error text forwarded |
 | Permission asked (legacy SDK: updated) / question asked or OpenCode 2 form created | Attention for approval/input |
-| Execution failed/interrupted (OpenCode 2) or session error | Failed turn; OpenCode 1 typed MessageAbortedError becomes interruption |
+| Execution failed/interrupted (OpenCode 2) or session error | Failed turn; OpenCode 1 typed MessageAbortedError becomes interruption. Error type `provider.rate-limit` (OpenCode 1: APIError status 429) maps to reason limit, `provider.quota` (402) to billing (out of quota, sticky); the error itself is not sent |
+| Retry scheduled (OpenCode 2) for a rate limit or quota error, waiting 30 s or more | Out of quota (limit/billing) while OpenCode keeps retrying; reported once per session until a prompt, tool start or finish |
 | Execution succeeded (OpenCode 2) or session idle | Finished, or child session end; suppressed after error until the next prompt |
 | Session deleted | Remove session |
 
