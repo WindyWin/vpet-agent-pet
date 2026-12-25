@@ -42,6 +42,8 @@ public:
     Recap &recap() { return recap_; }
     // Says today's recap in the speech bubble; a click on it shows the per-project breakdown.
     void showRecap();
+    // The same for the last 7 days, this month or last month; a click shows its card.
+    void showRecap(RecapSpan span);
     void startMovementBreak(); // Manual action or an accepted Break Buddy reminder.
     void dismiss();
     void toggleSessions();
@@ -82,6 +84,7 @@ public:
         std::function<QString()> morning;                      // The morning line still to be said today, or empty.
         std::function<void()> morningSaid;
         std::function<TaskRecap()> doneToday;                  // What was finished today, for the recap.
+        std::function<TaskRecap(QDate from, QDate to)> doneBetween; // Finished on those days, both included.
     } todos;
     static QString bedtimeNote(); // Shown once a night when a turn finishes late.
     void remark(const QString &text) { say(text); } // A note in the pet's voice, such as what a restart applied.
@@ -100,6 +103,7 @@ private:
     void remind();
     void remindClockIn();
     TaskRecap tasksToday() const;
+    TaskRecap tasksIn(const RecapPeriod &period) const;
     void remindTodos();
     void remindMorning();
     void snoozed(int minutes);

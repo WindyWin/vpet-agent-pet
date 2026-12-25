@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QTemporaryDir>
 #include <QProcess>
 #include <QDateTime>
@@ -618,13 +619,126 @@ private slots:
         const auto bytes = file.readAll(); QVERIFY(!bytes.contains("/work")); QVERIFY(!bytes.contains("codex"));
         file.close();
         // An invalid file loads as empty.
-        for (const QByteArray &bad : {QByteArray("not json"), QByteArray(R"({"version":2,"days":[]})"),
+        for (const QByteArray &bad : {QByteArray("not json"), QByteArray(R"({"version":3,"days":[],"months":[]})"),
+                                      QByteArray(R"({"version":2,"days":[]})"), // No months.
                                       QByteArray(R"({"version":1,"days":[{"date":"2026-13-01","turns":1,"errors":0,"approvals":0,"long_waits":0,"longest_turn_ms":0,"longest_wait_ms":0,"projects":{}}]})"),
                                       QByteArray(R"({"version":1,"days":[{"date":"2026-10-06","turns":-1,"errors":0,"approvals":0,"long_waits":0,"longest_turn_ms":0,"longest_wait_ms":0,"projects":{}}]})")}) {
             QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate)); file.write(bad); file.close();
             QCOMPARE(store.load().days().size(), 0);
         }
         QVERIFY(!pet::RecapStore({}).save(recap));
+    }
+    void recapWeekAndMonth() {
+        pet::Sessions state; pet::Recap recap;
+        int seq = 0; qint64 at = now;
+        // Each event is a session of its own, so nothing about one turn holds up the next.
+        auto feed = [&](QString kind, QString project, QDate day) {
+            ++seq; ++at;
+            pet::Event e{"claude", QString("s%1").arg(seq), QString::number(seq), kind, {}, {}, project, {}, at, {}};
+            if (!state.apply(e, at)) return false;
+            const auto it = state.records().find(QString("claude") + QChar(0x1f) + e.session);
+            return recap.record(e, it == state.records().end() ? nullptr : &*it, day);
+        };
+        const QDate today(2026, 12, 25);
+        QCOMPARE(pet::Recap::summary(recap.period(pet::RecapSpan::Week, today)), QString("No agent work in the last 7 days."));
+        QCOMPARE(pet::Recap::summary(recap.period(pet::RecapSpan::Month, today)), QString("No agent work yet this month."));
+        QCOMPARE(pet::Recap::summary(recap.period(pet::RecapSpan::LastMonth, today)), QString("No agent work last month."));
+        QVERIFY(!recap.since().isValid());
+        for (int i = 0; i < 2; ++i) QVERIFY(feed("turn_finished", "/work/abc", QDate(2026, 11, 20)));
+        for (int i = 0; i < 3; ++i) QVERIFY(feed("turn_finished", "/work/vpet", QDate(2026, 12, 12)));
+        QVERIFY(feed("turn_finished", "/work/abc", QDate(2026, 12, 19)));
+        for (int i = 0; i < 4; ++i) QVERIFY(feed("turn_finished", "/work/vpet", QDate(2026, 12, 23)));
+        QVERIFY(feed("error", {}, QDate(2026, 12, 23)));
+        for (int i = 0; i < 2; ++i) QVERIFY(feed("turn_finished", "/work/abc", QDate(2026, 12, 25)));
+        QCOMPARE(recap.since(), QDate(2026, 11, 20));
+        // The last seven days, from the kept days, against the seven before them.
+        const auto week = recap.period(pet::RecapSpan::Week, today);
+        QCOMPARE(week.from, QDate(2026, 12, 19)); QCOMPARE(week.to, today); QCOMPARE(week.days(), 7);
+        QCOMPARE(week.totals.turns, 7); QCOMPARE(week.totals.errors, 1); QCOMPARE(week.activeDays, 3);
+        QCOMPARE(week.totals.projects, (QMap<QString, int>{{"abc", 3}, {"vpet", 4}}));
+        QCOMPARE(week.busiestDay, QDate(2026, 12, 23)); QCOMPARE(week.busiestTurns, 4);
+        QCOMPARE(week.previousTurns, 3); QVERIFY(!week.countedSince.isValid());
+        QCOMPARE(week.daily.size(), 7);
+        QCOMPARE(week.daily.first().first, QDate(2026, 12, 19)); QCOMPARE(week.daily.first().second, 1);
+        QCOMPARE(week.daily[4].second, 4); QCOMPARE(week.daily[5].second, 0); QCOMPARE(week.daily.last().second, 2);
+        QCOMPARE(pet::Recap::summary(week), QString("Last 7 days: 7 turns across 2 projects · 3 active days · 1 error"));
+        QCOMPARE(pet::Recap::summary(week, {{"Ship", "Docs"}, 1}),
+                 QString("Last 7 days: 7 turns across 2 projects · 2 tasks done · 3 active days · 1 error"));
+        auto details = pet::Recap::breakdown(week, {{"Ship <it>"}, 0});
+        QVERIFY2(details.startsWith("Last 7 days\n"), qPrintable(details));
+        QVERIFY(details.contains("vpet · 4 turns\nabc · 3 turns"));
+        QVERIFY(details.contains("4 turns more than the 7 days before"));
+        QVERIFY(details.contains(QLocale().dayName(Qt::Wednesday, QLocale::ShortFormat) + " 4"));
+        QVERIFY(details.contains(QString::fromUtf8("\u2713 Ship <it>")));
+        auto card = pet::Recap::breakdownHtml(week, {{"Ship <it>"}, 0});
+        QVERIFY(card.contains("bgcolor") && card.contains("Ship &lt;it&gt;") && !card.contains("Ship <it>"));
+        // This month and the last one, from the month totals; a month counted from its middle says so.
+        const auto month = recap.period(pet::RecapSpan::Month, today);
+        QCOMPARE(month.from, QDate(2026, 12, 1)); QCOMPARE(month.totals.turns, 10); QCOMPARE(month.activeDays, 4);
+        QCOMPARE(month.busiestDay, QDate(2026, 12, 23)); QCOMPARE(month.previousTurns, -1); QVERIFY(month.daily.isEmpty());
+        QCOMPARE(pet::Recap::summary(month), QString("This month: 10 turns across 2 projects · 4 active days · 1 error"));
+        details = pet::Recap::breakdown(month);
+        QVERIFY2(details.contains("Agent work on 4 of 25 days"), qPrintable(details));
+        QVERIFY(details.contains("Busiest day") && details.contains(", 4 turns")); QVERIFY(!details.contains("Last month:"));
+        const auto last = recap.period(pet::RecapSpan::LastMonth, today);
+        QCOMPARE(last.from, QDate(2026, 11, 1)); QCOMPARE(last.to, QDate(2026, 11, 30));
+        QCOMPARE(last.totals.turns, 2); QCOMPARE(last.countedSince, QDate(2026, 11, 20));
+        QCOMPARE(pet::Recap::summary(last), QString("Last month: 2 turns in abc · 1 active day"));
+        details = pet::Recap::breakdown(last);
+        QVERIFY(details.contains("Counted since " + QLocale().toString(QDate(2026, 11, 20), "d MMM")));
+        QVERIFY(details.contains("Agent work on 1 of 11 days"));
+        // Once a whole month was counted, the next one compares with it; a week too short to compare says so.
+        const auto january = recap.period(pet::RecapSpan::Month, QDate(2027, 1, 5));
+        QCOMPARE(january.previousTurns, 10);
+        QCOMPARE(pet::Recap::summary(january), QString("No agent work yet this month."));
+        QVERIFY(pet::Recap::breakdown(january).contains("Last month: 10 turns"));
+        QVERIFY(pet::Recap::breakdown(january).contains("No finished turns."));
+        const auto early = recap.period(pet::RecapSpan::Week, QDate(2026, 11, 22));
+        QCOMPARE(early.previousTurns, -1); QCOMPARE(early.countedSince, QDate(2026, 11, 20));
+        QVERIFY(!pet::Recap::breakdown(early).contains("days before"));
+        // Months are kept for a year and one, oldest dropped first.
+        pet::Recap year; recap = year;
+        for (int i = 0; i <= pet::Recap::keepMonths; ++i) QVERIFY(feed("error", {}, QDate(2025, 1, 15).addMonths(i)));
+        QCOMPARE(recap.months().size(), pet::Recap::keepMonths);
+        QCOMPARE(recap.months().first().totals.date, QDate(2025, 2, 1));
+        QCOMPARE(recap.months().last().totals.errors, 1); QCOMPARE(recap.months().last().activeDays, 1);
+        QCOMPARE(recap.days().size(), pet::Recap::keepDays);
+    }
+    void recapStoreVersions() {
+        QTemporaryDir directory; const auto path = directory.path() + "/recap.json";
+        pet::RecapStore store(path);
+        auto write = [&](const QByteArray &bytes) {
+            QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate)); file.write(bytes);
+        };
+        // An older file keeps its days, and its months are made from them, counted from its oldest day.
+        write(R"({"version":1,"days":[)"
+              R"({"date":"2026-11-30","turns":3,"errors":0,"approvals":0,"long_waits":0,"longest_turn_ms":0,"longest_wait_ms":0,"projects":{"abc":3}},)"
+              R"({"date":"2026-12-02","turns":2,"errors":1,"approvals":0,"long_waits":0,"longest_turn_ms":60000,"longest_wait_ms":0,"projects":{"vpet":2}}]})");
+        auto recap = store.load();
+        QCOMPARE(recap.days().size(), 2); QCOMPARE(recap.months().size(), 2); QCOMPARE(recap.since(), QDate(2026, 11, 30));
+        QCOMPARE(recap.months().last().totals.turns, 2); QCOMPARE(recap.months().last().totals.errors, 1);
+        QCOMPARE(recap.months().last().activeDays, 1); QCOMPARE(recap.months().last().busiestDay, QDate(2026, 12, 2));
+        QCOMPARE(recap.months().first().totals.projects.value("abc"), 3);
+        // Saved as version 2, which reads back the same.
+        QVERIFY(store.save(recap));
+        QCOMPARE(recap.toJson()["version"].toInt(), 2);
+        const auto again = store.load();
+        QCOMPARE(QJsonDocument(again.toJson()), QJsonDocument(recap.toJson()));
+        QCOMPARE(again.since(), QDate(2026, 11, 30)); QCOMPARE(again.months().size(), 2);
+        // Invalid months load as empty.
+        const QByteArray counts = R"("turns":2,"errors":0,"approvals":0,"long_waits":0,"longest_turn_ms":0,"longest_wait_ms":0,"projects":{})";
+        for (const QByteArray &bad : {QByteArray(R"({"version":2,"days":[],"months":{}})"),
+                                      QByteArray(R"({"version":2,"since":"2026-12-01","days":[],"months":[{"month":"2026-12","active_days":40,)" + counts + "}]}"),
+                                      QByteArray(R"({"version":2,"since":"2026-12-01","days":[],"months":[{"month":"2026-12","active_days":1,"busiest_day":"2026-11-03","busiest_turns":2,)" + counts + "}]}"),
+                                      QByteArray(R"({"version":2,"since":"2026-12-01","days":[],"months":[{"month":"2026-12","active_days":1,"busiest_day":"2026-12-03","busiest_turns":3,)" + counts + "}]}"),
+                                      QByteArray(R"({"version":2,"days":[],"months":[{"month":"2026-12","active_days":1,)" + counts + "}]}"), // No since.
+                                      QByteArray(R"({"version":2,"since":"2026-12-01","days":[],"months":[{"month":"2026-12-01","active_days":1,)" + counts + "}]}")}) {
+            write(bad);
+            const auto loaded = store.load();
+            QVERIFY2(loaded.months().isEmpty() && !loaded.since().isValid(), bad.constData());
+        }
+        write(R"({"version":2,"since":"2026-12-01","days":[],"months":[{"month":"2026-12","active_days":1,"busiest_day":"2026-12-03","busiest_turns":2,)" + counts + "}]}");
+        QCOMPARE(store.load().months().size(), 1);
     }
     void riskyFlag() {
         const QByteArray base = R"({"version":1,"provider":"claude","session_id":"a","event_id":"b","timestamp_ms":1,)";
