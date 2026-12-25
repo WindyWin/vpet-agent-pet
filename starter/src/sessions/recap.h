@@ -2,6 +2,7 @@
 #include "state.h"
 #include <QDate>
 #include <QJsonObject>
+#include <QLocale>
 #include <QMap>
 #include <QString>
 #include <QVector>
@@ -68,8 +69,9 @@ public:
     RecapPeriod period(RecapSpan span, const QDate &today) const;
     // "Last 7 days: 182 turns across 4 projects · 12 tasks done · on 5 of 7 days"
     static QString summary(const RecapPeriod &period, const TaskRecap &tasks = {});
-    static QString breakdown(const RecapPeriod &period, const TaskRecap &tasks = {});
-    static QString breakdownHtml(const RecapPeriod &period, const TaskRecap &tasks = {});
+    // Dates and weekdays are written in `locale`: the interface language's, which may not be the system's.
+    static QString breakdown(const RecapPeriod &period, const TaskRecap &tasks = {}, const QLocale &locale = QLocale());
+    static QString breakdownHtml(const RecapPeriod &period, const TaskRecap &tasks = {}, const QLocale &locale = QLocale());
     static QString title(RecapSpan span); // "Last 7 days", "This month", "Last month"
     // "Today: 38 turns across 3 projects · 4 tasks done · 2 approvals waited 10+ min · longest run 22 min"
     static QString summary(const RecapDay &day, const TaskRecap &tasks = {});

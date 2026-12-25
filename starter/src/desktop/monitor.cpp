@@ -1,4 +1,5 @@
 #include "monitor.h"
+#include "i18n/language.h"
 #include "ipc/session_store.h"
 #include "i18n/contexts.h"
 #include <QApplication>
@@ -11,6 +12,11 @@
 #include <utility>
 
 namespace pet {
+// The recap's dates and weekdays follow the interface language; English keeps the system's own date format.
+static QLocale recapLocale() {
+    if (i18n::installed() == i18n::Language::Vietnamese) return QLocale(QLocale::Vietnamese, QLocale::Vietnam);
+    return QLocale().language() == QLocale::English ? QLocale() : QLocale(QLocale::English);
+}
 // The last Monday to Friday of its month, when the go-home reminder sums up the month.
 static bool lastWorkday(const QDate &day) {
     if (day.dayOfWeek() > Qt::Friday) return false;
@@ -402,7 +408,8 @@ void Monitor::ask(const QString &reminder) {
         if (monthEnd || friday) {
             const auto period = recap_.period(monthEnd ? RecapSpan::Month : RecapSpan::Week, QDate::currentDate());
             if (const auto done = tasksIn(period); period.totals.turns || !done.isEmpty()) {
-                text += "\n" + Recap::summary(period, done); details = Recap::breakdown(period, done); card = Recap::breakdownHtml(period, done);
+                text += "\n" + Recap::summary(period, done);
+                details = Recap::breakdown(period, done, recapLocale()); card = Recap::breakdownHtml(period, done, recapLocale());
             }
         }
     }
@@ -542,14 +549,14 @@ void Monitor::showRecap(RecapSpan span) {
     const auto period = recap_.period(span, QDate::currentDate());
     const auto done = tasksIn(period);
     if (window_.petHidden()) {
-        window_.showTrayMessage(Recap::title(span), Recap::breakdown(period, TaskRecap{{}, done.subtasks, done.done()}));
+        window_.showTrayMessage(Recap::title(span), Recap::breakdown(period, TaskRecap{{}, done.subtasks, done.done()}, recapLocale()));
         return;
     }
     stopRest();
     reminder_.clear();
     // Even a quiet stretch has its dates and the stretch before to show.
-    note_.say(Recap::summary(period, done), window_.figure(), window_.screenAreas(), Recap::breakdown(period, done),
-              NoteBubble::defaultMs, Recap::breakdownHtml(period, done));
+    note_.say(Recap::summary(period, done), window_.figure(), window_.screenAreas(), Recap::breakdown(period, done, recapLocale()),
+              NoteBubble::defaultMs, Recap::breakdownHtml(period, done, recapLocale()));
 }
 TaskRecap Monitor::tasksToday() const { return todos.doneToday ? todos.doneToday() : TaskRecap{}; }
 TaskRecap Monitor::tasksIn(const RecapPeriod &period) const {

@@ -44,7 +44,8 @@ todo lists when shown (`todo::Store::finishedBetween`) and never stored, as for 
 Each says its summary in the note bubble; a click shows the card. A hidden pet shows it as a tray notification
 with task counts only. With Settings → Recap on, the go-home reminder adds the last 7 days on Fridays and the
 month so far on the month's last weekday (Monday to Friday), and that card replaces the day's; the reminder's
-own rules still apply.
+own rules still apply. Dates and weekday names on the cards follow the interface language (Vietnamese dates
+when the interface is Vietnamese), not only the system locale.
 
 ## Consequences
 
@@ -63,5 +64,7 @@ only once the week before was counted), this month and last month from the total
 "Counted since", the comparison only after a whole month), the 13-month window, version 1 files migrating into
 months, the version 2 round trip, and invalid month data loading as empty. `prototype-tests` drive the Recap
 submenu's signals, the card on a click, and the go-home reminder on a Friday, on the month's last weekday and on
-another weekday. Run in CI on Linux, macOS and Windows (Qt is not installed on the cloud machine that wrote the
-change). Still open: how the week's bars look on a real desktop.
+another weekday. CI passed on Linux, macOS and Windows. Locally, in a cloud Ubuntu 24.04 container with Qt 6.4.2
+(the 6.5 requirement lowered only in a scratch copy), `event-tests`, `todo-ui-tests` and the recap
+`prototype-tests` passed, and the bubbles were captured under Xvfb in English and Vietnamese: the week's bars,
+the month cards and the Recap submenu draw as intended. Still open: a real desktop session and HiDPI.

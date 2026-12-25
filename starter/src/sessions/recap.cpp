@@ -5,7 +5,6 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QLocale>
 #include <QSaveFile>
 #include <algorithm>
 #include <cmath>
@@ -179,9 +178,9 @@ QVector<Line> lines(const RecapDay &d, const TaskRecap &tasks) {
     addTasks(out, tasks);
     return out;
 }
-QString shortDate(const QDate &date) { return QLocale().toString(date, "d MMM"); }
-QString dayName(const QDate &date) { return QLocale().dayName(date.dayOfWeek(), QLocale::ShortFormat); }
-QVector<Line> lines(const RecapPeriod &p, const TaskRecap &tasks) {
+QVector<Line> lines(const RecapPeriod &p, const TaskRecap &tasks, const QLocale &locale) {
+    const auto shortDate = [&](const QDate &date) { return locale.toString(date, "d MMM"); };
+    const auto dayName = [&](const QDate &date) { return locale.dayName(date.dayOfWeek(), QLocale::ShortFormat); };
     const auto &d = p.totals;
     QVector<Line> out{{Line::Title, Recap::title(p.span), {}}};
     out.append({Line::Note, shortDate(p.from) + QString::fromUtf8(" \u2013 ") + shortDate(p.to), {}});
@@ -274,8 +273,10 @@ QString html(const QVector<Line> &all) {
 }
 QString Recap::breakdown(const RecapDay &d, const TaskRecap &tasks) { return plain(lines(d, tasks)); }
 QString Recap::breakdownHtml(const RecapDay &d, const TaskRecap &tasks) { return html(lines(d, tasks)); }
-QString Recap::breakdown(const RecapPeriod &p, const TaskRecap &tasks) { return plain(lines(p, tasks)); }
-QString Recap::breakdownHtml(const RecapPeriod &p, const TaskRecap &tasks) { return html(lines(p, tasks)); }
+QString Recap::breakdown(const RecapPeriod &p, const TaskRecap &tasks, const QLocale &locale) { return plain(lines(p, tasks, locale)); }
+QString Recap::breakdownHtml(const RecapPeriod &p, const TaskRecap &tasks, const QLocale &locale) {
+    return html(lines(p, tasks, locale));
+}
 QString Recap::title(RecapSpan span) {
     switch (span) {
     case RecapSpan::Week: return Pet::tr("Last 7 days");
