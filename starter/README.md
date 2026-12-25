@@ -110,7 +110,7 @@ program; see [Windows](docs/install.md#windows) and the
 [design notes](docs/adr/0024-windows-port.md).
 
 Left-drag to move; the original Raise animation plays while dragging and returns
-to the prior state on release. Right-click for the running sessions, today's recap,
+to the prior state on release. Right-click for the running sessions, the recaps,
 mute, always-on-top, Settings and Quit; **More** holds the animation preview,
 temporary click-through, recovery, updates and artwork terms. Settings is split into
 Pet, Alerts and reminders, Agents, Plugins, and General pages. A tray
@@ -399,13 +399,20 @@ alerts that are still waiting show as one bubble. A restart clears a snooze. See
 
 ## Daily recap
 
-Right-click → **Today's recap** and the pet sums up what your agents did today:
+Right-click → **Recap** → **Today** and the pet sums up what your agents did today:
 "Today: 38 turns across 3 projects · 4 tasks done · 2 approvals waited 10+ min · longest run 22 min".
 Click the bubble for a card with turns per project, errors, approvals with the longest wait, the
 longest run, and the tasks you finished today (and how many subtasks). A day with finished tasks and no agent work still has a recap. On weekdays the go-home reminder (default 4:45 PM) includes the summary too;
-Settings → **Recap** turns that off. The counters are kept for two weeks in
-`recap.json` next to the preferences: counts and project folder names only, never
-prompts, commands or paths. See [the design record](docs/adr/0018-daily-recap.md).
+Settings → **Recap** turns that off.
+
+**Recap** → **Last 7 days**, **This month** and **Last month** look further back: "Last 7 days: 182 turns across 4
+projects · 12 tasks done · 5 active days". Their card has a bar per day for the week (or the active days and the
+busiest day for a month), turns per project, the tasks finished, and how it compares with the 7 days or the month
+before. On Fridays the go-home reminder adds the week, and on the month's last weekday the month so far.
+
+Daily counters are kept for two weeks and month totals for 13 months in `recap.json` next to the preferences:
+counts and project folder names only, never prompts, commands or paths. See the design records for
+[the daily recap](docs/adr/0018-daily-recap.md) and [the weekly and monthly recaps](docs/adr/0072-weekly-and-monthly-recaps.md).
 
 ## Wandering
 

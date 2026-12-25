@@ -2888,6 +2888,51 @@ private slots:
         // Without persistence there is no recap file.
         QVERIFY(pet::PetWindow(nullptr, path, false).recapPath().isEmpty());
     }
+    void weeklyAndMonthlyRecaps() {
+        QTemporaryDir directory; const auto path = directory.path() + "/preferences.json";
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const auto today = QDateTime::fromMSecsSinceEpoch(now).date();
+        pet::PetWindow window(nullptr, path); window.show();
+        pet::Monitor monitor(window); window.player().setPaused(true);
+        QDateTime local(QDate(2026, 10, 9), QTime(14, 0)); window.eggs().setClock([&] { return local; });
+        // From the menu: a quiet week still has its dates to show.
+        emit window.periodRecapRequested(pet::RecapSpan::Week);
+        QVERIFY(monitor.note().isVisible()); QCOMPARE(monitor.note().text(), QString("No agent work in the last 7 days."));
+        QVERIFY(monitor.note().hasDetails());
+        monitor.note().hide();
+        QVERIFY(monitor.apply({"claude", "s1", "1", "prompt", {}, {}, "/work/abc-web", {}, now - 22 * 60000, {}}, now));
+        QVERIFY(monitor.apply({"claude", "s1", "2", "turn_finished", {}, {}, {}, {}, now, {}}, now));
+        const auto week = monitor.recap().period(pet::RecapSpan::Week, today);
+        const auto month = monitor.recap().period(pet::RecapSpan::Month, today);
+        QCOMPARE(pet::Recap::summary(week), QString("Last 7 days: 1 turn in abc-web · 1 active day"));
+        QCOMPARE(pet::Recap::summary(month), QString("This month: 1 turn in abc-web · 1 active day"));
+        emit window.periodRecapRequested(pet::RecapSpan::Week);
+        QCOMPARE(monitor.note().text(), pet::Recap::summary(week));
+        QTest::mouseClick(&monitor.note(), Qt::LeftButton);
+        QVERIFY(monitor.note().isVisible()); QCOMPARE(monitor.note().text(), pet::Recap::breakdown(week));
+        QTest::mouseClick(&monitor.note(), Qt::LeftButton); QVERIFY(!monitor.note().isVisible());
+        emit window.periodRecapRequested(pet::RecapSpan::Month);
+        QCOMPARE(monitor.note().text(), pet::Recap::summary(month));
+        emit window.periodRecapRequested(pet::RecapSpan::LastMonth);
+        QCOMPARE(monitor.note().text(), QString("No agent work last month."));
+        monitor.note().hide();
+        // A Friday's go-home reminder adds the last 7 days to the day.
+        const auto day = pet::Recap::summary(monitor.recap().day(today));
+        local = QDateTime(QDate(2026, 10, 9), QTime(16, 50)); monitor.update(now + 1);
+        QCOMPARE(monitor.note().text(), pet::EasterEggs::reminderNote("leave-work", local.time()) + "\n" + day + "\n" + pet::Recap::summary(week));
+        QVERIFY(monitor.note().hasDetails());
+        emit monitor.note().clicked(); monitor.note().hide();
+        playOut(window.player()); playOut(window.player());
+        // The month's last weekday, here also a Friday, adds the month instead.
+        local = QDateTime(QDate(2026, 10, 30), QTime(16, 50)); monitor.update(now + 2);
+        QCOMPARE(monitor.note().text(), pet::EasterEggs::reminderNote("leave-work", local.time()) + "\n" + day + "\n" + pet::Recap::summary(month));
+        emit monitor.note().clicked(); monitor.note().hide();
+        playOut(window.player()); playOut(window.player());
+        // Any other weekday says only the day.
+        local = QDateTime(QDate(2026, 11, 2), QTime(16, 50)); monitor.update(now + 3);
+        QCOMPARE(monitor.note().text(), pet::EasterEggs::reminderNote("leave-work", local.time()) + "\n" + day);
+        monitor.stop();
+    }
     void dailyClockInReminder() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

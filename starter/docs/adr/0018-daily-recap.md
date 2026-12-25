@@ -73,3 +73,8 @@ a real desktop, and CI on Qt 6.5.3.
 The recap also says how many todo tasks were finished that day and lists their titles, read from the lists when it
 is shown and never stored in `recap.json`; the breakdown became a card with its counts in a column. See
 [0069](0069-subtasks-and-the-recap-of-finished-tasks.md).
+
+### Weekly and monthly recaps — 2026-12-25
+
+The menu item became a **Recap** submenu with the last 7 days and the months, and `recap.json` (version 2) also
+keeps month totals for 13 months. See [0072](0072-weekly-and-monthly-recaps.md).

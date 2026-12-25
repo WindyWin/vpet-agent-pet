@@ -193,7 +193,7 @@ Reminders wait until you're at the computer, stay quiet while an agent needs you
 
 ### Sums up your day
 
-Right-click → **Today's recap** for a one-line summary like *"Today: 38 turns across 3 projects · longest run 22 min"*. Click it for a per-project breakdown. On weekdays the go-home reminder includes it too.
+Right-click → **Recap** → **Today** for a one-line summary like *"Today: 38 turns across 3 projects · longest run 22 min"*. Click it for a per-project breakdown. On weekdays the go-home reminder includes it too. **Last 7 days**, **This month** and **Last month** in the same menu look further back, with a bar per day for the week and a comparison with the stretch before; the go-home reminder adds the week on Fridays and the month on its last weekday.
 
 <table>
   <tr>
@@ -204,7 +204,7 @@ Right-click → **Today's recap** for a one-line summary like *"Today: 38 turns 
 
 ### Make it yours
 
-Right-click the pet (or its tray / menu bar icon) for everything: your sessions, today's recap, a movement break, mute, always on top, Settings and Quit. In **Settings** you can:
+Right-click the pet (or its tray / menu bar icon) for everything: your sessions, the recaps, a movement break, mute, always on top, Settings and Quit. In **Settings** you can:
 
 - change its size, choose which notes pop up and pick its character (other pets download when chosen);
 - make it calmer or livelier while working, turn its ordered idle routine off, and switch off wandering, moods, touch or surprises;
@@ -240,7 +240,7 @@ On macOS and portable Windows copies, the pet announces new releases for manual 
 - Everything stays on your computer. The pet only hears from your agents through a private local channel.
 - It learns *what kind* of thing is happening (thinking, working, waiting, finished), never your prompts, code, file contents or commands. For risky commands it gets only a simple "this looks dangerous" yes or no. The one exception is agent conversations, which is off by default.
 - When you turn on agent conversations, messages you exchange with an agent stay on this computer and are not stored.
-- The only things it saves are your settings, downloaded packs and the recap's daily counts (with project folder names), kept for two weeks.
+- The only things it saves are your settings, downloaded packs and the recap's counts (with project folder names): daily ones for two weeks, monthly totals for 13 months.
 - Connecting it adds its own small entries to Claude Code's or Codex's hook settings and leaves everything else there untouched. Uninstalling removes only those entries.
 
 ## Good to know

@@ -210,6 +210,10 @@ TaskRecap TodoHub::doneToday() const {
     const auto finished = store_.finishedOn(now().date());
     return {finished.titles, finished.subtasks};
 }
+TaskRecap TodoHub::doneBetween(QDate from, QDate to) const {
+    const auto finished = store_.finishedBetween(from, to);
+    return {finished.titles, finished.subtasks};
+}
 void TodoHub::morningSaid() { schedule_.setMorningShown(now().date()); }
 void TodoHub::command(const QString &command) {
     if (command == "open") toggle();
