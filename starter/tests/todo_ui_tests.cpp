@@ -655,7 +655,7 @@ private slots:
         QVERIFY(!words().contains("line 8"));
         // A card is drawn as given, in a column wide enough for its counts, and the click still brings it up.
         note.say("Today: 2 tasks done", office.window.figure(), office.window.screenAreas(), "Today's recap\n2 tasks done", 7000,
-                 Recap::breakdownHtml({}, {{"Ship"}, 0}));
+                 Recap::breakdownHtml(RecapDay{}, {{"Ship"}, 0}));
         QCOMPARE(note.text(), QString("Today: 2 tasks done"));
         QTest::mouseClick(&note, Qt::LeftButton);
         QCOMPARE(note.findChild<QLabel *>()->textFormat(), Qt::RichText);
