@@ -40,7 +40,9 @@ like a small dashboard so that it is not a wall of text: the title with the date
 figures (turns, days active such as 5/7, tasks done, and the change from the 7 days before or last month's
 turns); short labelled sections (Per day with a bar for each day of the week, Projects with the 4 busiest, Tasks
 done with the first 3); and one quiet line at the bottom with errors, approvals, the longest run and, for a
-month, its busiest day. The tasks are read from the todo lists when shown (`todo::Store::finishedBetween`) and
+month, its busiest day. Colour tells the parts apart: each figure sits on a tile of its own colour (turns orange,
+days green, tasks blue, the change green or red, last month purple), each section heading and project row has a
+coloured mark, the busiest day's bar is darker, and errors are red. The tasks are read from the todo lists when shown (`todo::Store::finishedBetween`) and
 never stored, as for the day. The day's card is unchanged.
 
 **UI.** The menu's **Today's recap** becomes a **Recap** submenu: Today, Last 7 days, This month, Last month.

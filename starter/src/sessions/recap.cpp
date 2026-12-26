@@ -140,13 +140,29 @@ struct Line {
     enum Kind { Title, Row, Note, Section, Item, More, Bar, Stat, Heading, Footer } kind;
     QString text, value;
     int bar = 0;
+    // A colour for a week or month card: each figure, section and project gets its own, so they tell apart at a
+    // glance. The day's card stays plain.
+    enum Tone { Plain, Orange, Green, Blue, Red, Purple } tone = Plain;
 };
-void addProjects(QVector<Line> &out, const QMap<QString, int> &counts, int shownCount = Recap::shownProjects) {
+struct Colours { const char *ink, *fill; };
+Colours colours(Line::Tone tone) {
+    switch (tone) {
+    case Line::Orange: return {"#b85a12", "#fbe3c8"};
+    case Line::Green: return {"#2b7a3e", "#dff0da"};
+    case Line::Blue: return {"#2f5f9e", "#dde8f6"};
+    case Line::Red: return {"#b23b2a", "#f9dcd6"};
+    case Line::Purple: return {"#7a4a9e", "#ece0f4"};
+    case Line::Plain: break;
+    }
+    return {"#8a4b12", "#f1e6da"};
+}
+void addProjects(QVector<Line> &out, const QMap<QString, int> &counts, int shownCount = Recap::shownProjects, bool coloured = false) {
     QVector<QPair<QString, int>> projects;
     for (auto it = counts.begin(); it != counts.end(); ++it) projects.append({it.key(), it.value()});
     std::stable_sort(projects.begin(), projects.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+    static const Line::Tone tones[] = {Line::Blue, Line::Purple, Line::Green, Line::Orange};
     for (int i = 0; i < projects.size() && i < shownCount; ++i)
-        out.append({Line::Row, shown(projects[i].first), turns(projects[i].second)});
+        out.append({Line::Row, shown(projects[i].first), turns(projects[i].second), 0, coloured ? tones[i % 4] : Line::Plain});
     if (projects.size() > shownCount) {
         int rest = 0;
         for (int i = shownCount; i < projects.size(); ++i) rest += projects[i].second;
@@ -192,48 +208,52 @@ QVector<Line> lines(const RecapPeriod &p, const TaskRecap &tasks, const QLocale 
         out.append({Line::Note, Pet::tr("No finished turns."), {}});
     } else {
         // The figures: turns, days with work, tasks, and the stretch before.
-        out.append({Line::Stat, d.turns == 1 ? Pet::tr("turn") : Pet::tr("turns"), QString::number(d.turns)});
+        out.append({Line::Stat, d.turns == 1 ? Pet::tr("turn") : Pet::tr("turns"), QString::number(d.turns), 0, Line::Orange});
         const int days = int((partial ? p.countedSince : p.from).daysTo(p.to)) + 1;
-        out.append({Line::Stat, Pet::tr("days active"), QString("%1/%2").arg(p.activeDays).arg(qMax(days, 1))});
-        if (tasks.done()) out.append({Line::Stat, tasks.done() == 1 ? Pet::tr("task done") : Pet::tr("tasks done"), QString::number(tasks.done())});
-        else if (tasks.subtasks) out.append({Line::Stat, tasks.subtasks == 1 ? Pet::tr("subtask done") : Pet::tr("subtasks done"), QString::number(tasks.subtasks)});
+        out.append({Line::Stat, Pet::tr("days active"), QString("%1/%2").arg(p.activeDays).arg(qMax(days, 1)), 0, Line::Green});
+        if (tasks.done())
+            out.append({Line::Stat, tasks.done() == 1 ? Pet::tr("task done") : Pet::tr("tasks done"), QString::number(tasks.done()), 0, Line::Blue});
+        else if (tasks.subtasks)
+            out.append({Line::Stat, tasks.subtasks == 1 ? Pet::tr("subtask done") : Pet::tr("subtasks done"), QString::number(tasks.subtasks), 0,
+                        Line::Blue});
         if (p.previousTurns >= 0) {
             if (p.span == RecapSpan::Week) {
                 const int change = d.turns - p.previousTurns;
                 out.append({Line::Stat, Pet::tr("vs 7 days before"),
                             change > 0 ? "+" + QString::number(change) : change < 0 ? QString(QChar(0x2212)) + QString::number(-change)
-                                                                                   : QString::fromUtf8("\u00b10")});
+                                                                                   : QString::fromUtf8("\u00b10"),
+                            0, change > 0 ? Line::Green : change < 0 ? Line::Red : Line::Plain});
             } else {
                 out.append({Line::Stat, p.span == RecapSpan::Month ? Pet::tr("last month") : Pet::tr("month before"),
-                            QString::number(p.previousTurns)});
+                            QString::number(p.previousTurns), 0, Line::Purple});
             }
         }
     }
     if (agentWork(d) && !p.daily.isEmpty()) { // A week: the turns of each day as bars.
-        out.append({Line::Heading, Pet::tr("Per day"), {}});
+        out.append({Line::Heading, Pet::tr("Per day"), {}, 0, Line::Orange});
         int most = 0;
         for (const auto &day : p.daily) most = qMax(most, day.second);
         for (const auto &day : p.daily)
             out.append({Line::Bar, dayName(day.first), QString::number(day.second), most ? day.second * 100 / most : 0});
     }
     if (!d.projects.isEmpty()) {
-        out.append({Line::Heading, Pet::tr("Projects"), {}});
-        addProjects(out, d.projects, Recap::shownPeriodProjects);
+        out.append({Line::Heading, Pet::tr("Projects"), {}, 0, Line::Blue});
+        addProjects(out, d.projects, Recap::shownPeriodProjects, true);
     }
     if (tasks.done()) {
-        out.append({Line::Heading, Pet::tr("Tasks done"), {}});
+        out.append({Line::Heading, Pet::tr("Tasks done"), {}, 0, Line::Green});
         const int shownCount = qMin(int(tasks.titles.size()), Recap::shownPeriodTasks);
         for (int i = 0; i < shownCount; ++i) out.append({Line::Item, shortTitle(tasks.titles[i]), {}});
         if (shownCount && tasks.done() > shownCount) out.append({Line::More, Pet::tr("and %1 more tasks").arg(tasks.done() - shownCount), {}});
     }
     // Everything else, briefly: errors, approvals, the longest run and, for a month, its busiest day.
     QStringList rest;
-    if (d.errors) rest << errors(d.errors);
     if (d.approvals) rest << approvals(d.approvals);
     if (d.longestTurnMs >= 60000) rest << Pet::tr("longest run %1").arg(duration(d.longestTurnMs));
     //: %1 = a weekday and date such as "Tue 3 Dec", %2 = its number of turns
     if (p.daily.isEmpty() && p.busiestTurns) rest << Pet::tr("busiest %1 (%2)").arg(dayName(p.busiestDay) + " " + shortDate(p.busiestDay)).arg(p.busiestTurns);
-    if (!rest.isEmpty()) out.append({Line::Footer, rest.join(" · "), {}});
+    // Errors lead the line, in red.
+    if (d.errors || !rest.isEmpty()) out.append({Line::Footer, rest.join(" · "), d.errors ? errors(d.errors) : QString(), 0, Line::Red});
     return out;
 }
 QString plain(const QVector<Line> &all) {
@@ -249,6 +269,13 @@ QString plain(const QVector<Line> &all) {
         }
         flush();
         if (line.kind == Line::Heading) continue; // The lines under it say what they are.
+        if (line.kind == Line::Footer) {
+            QStringList parts;
+            if (!line.value.isEmpty()) parts << line.value;
+            if (!line.text.isEmpty()) parts << line.text;
+            out << parts.join(" · ");
+            continue;
+        }
         if (line.kind == Line::Item) out << QString(QChar(0x2713)) + " " + line.text;
         else out << (line.value.isEmpty() ? line.text : line.text + " · " + line.value);
     }
@@ -274,16 +301,22 @@ QString html(const QVector<Line> &all) {
         const auto text = line.text.toHtmlEscaped(), value = line.value.toHtmlEscaped();
         switch (line.kind) {
         case Line::Stat: // A figure over its label, side by side with the others.
-            openTable(Stats, "<table width='100%' cellspacing='0' cellpadding='2' style='margin-top:4px'><tr>");
-            html += QString("<td align='center' valign='top' width='%5%'><span style='font-size:15pt; font-weight:600; color:%1'>%2</span>"
-                            "<br><span style='font-size:8pt; color:%3'>%4</span></td>").arg(accent, value, muted, text).arg(100 / qMax(stats, 1));
+        {
+            // Each figure on a tile of its own colour.
+            openTable(Stats, "<table width='100%' cellspacing='3' cellpadding='3' style='margin-top:4px'><tr>");
+            const auto c = colours(line.tone);
+            html += QString("<td align='center' valign='top' width='%5%' bgcolor='%6'><span style='font-size:15pt; font-weight:600; color:%1'>%2</span>"
+                            "<br><span style='font-size:8pt; color:%3'>%4</span></td>")
+                        .arg(c.ink, value, muted, text).arg(100 / qMax(stats, 1)).arg(c.fill);
+        }
             continue;
         case Line::Bar: {
             openTable(Bars, "<table width='100%' cellspacing='0' cellpadding='1'>");
             // A filled cell as wide as the day's share of the busiest day; an empty day keeps its row.
             const int width = line.bar ? qMax(3, line.bar * Recap::barPixels / 100) : 0;
-            const auto bar = width ? QString("<table cellspacing='0' cellpadding='0'><tr><td width='%1' bgcolor='#e0913f' "
-                                             "style='font-size:6px'>&nbsp;</td></tr></table>").arg(width)
+            // The busiest day stands out; the others are lighter.
+            const auto bar = width ? QString("<table cellspacing='0' cellpadding='0'><tr><td width='%1' bgcolor='%2' "
+                                             "style='font-size:6px'>&nbsp;</td></tr></table>").arg(width).arg(line.bar == 100 ? "#d9822b" : "#f3bd86")
                                    : QString("&nbsp;");
             html += QString("<tr><td width='34' style='color:%4'>%1</td><td>%2</td><td align='right' style='color:%5'>%3</td></tr>")
                         .arg(text, bar, value, muted, accent);
@@ -291,7 +324,13 @@ QString html(const QVector<Line> &all) {
         }
         case Line::Row:
             openTable(Rows, "<table width='100%' cellspacing='0' cellpadding='1'>");
-            html += QString("<tr><td>%1</td><td align='right' style='color:%3'>%2</td></tr>").arg(text, value, accent);
+            if (line.tone != Line::Plain) {
+                const auto ink = QString(colours(line.tone).ink);
+                html += QString("<tr><td><span style='color:%3'>%4</span> %1</td><td align='right' style='color:%3'>%2</td></tr>")
+                            .arg(text, value, ink, QString(QChar(0x25cf)));
+            } else {
+                html += QString("<tr><td>%1</td><td align='right' style='color:%3'>%2</td></tr>").arg(text, value, accent);
+            }
             continue;
         case Line::More:
             if (!line.value.isEmpty()) {
@@ -310,12 +349,19 @@ QString html(const QVector<Line> &all) {
                                               "<td align='right' style='color:%4; font-size:8pt'>%2</td></tr></table>").arg(text, value, accent, muted);
             break;
         case Line::Heading:
-            html += QString("<div style='margin-top:8px; font-size:8pt; color:%2'><b>%1</b></div>").arg(text.toUpper(), quiet);
+            html += QString("<div style='margin-top:8px; font-size:8pt; color:%2'><span style='color:%3'>%4</span> <b>%1</b></div>")
+                        .arg(text.toUpper(), quiet, colours(line.tone).ink, QString(QChar(0x25a0)));
             break;
         case Line::Section: html += "<div style='margin-top:5px; color:" + accent + "'><b>" + text + "</b></div>"; break;
         case Line::Item: html += "<div><span style='color:#2b8a3e'>" + QString(QChar(0x2713)) + "</span> " + text + "</div>"; break;
         case Line::More: html += "<div style='color:" + muted + "'><i>" + text + "</i></div>"; break;
-        case Line::Footer: html += QString("<div style='margin-top:8px; font-size:8pt; color:%2'>%1</div>").arg(text, muted); break;
+        case Line::Footer: {
+            QStringList parts;
+            if (!value.isEmpty()) parts << "<span style='color:" + QString(colours(Line::Red).ink) + "'>" + value + "</span>";
+            if (!text.isEmpty()) parts << text;
+            html += QString("<div style='margin-top:8px; font-size:8pt; color:%2'>%1</div>").arg(parts.join(" · "), muted);
+            break;
+        }
         default: html += "<div style='color:" + muted + "'>" + text + "</div>"; break;
         }
     }
