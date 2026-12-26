@@ -67,7 +67,7 @@ public:
     // read. Invalid before anything was counted.
     QDate since() const { return since_; }
     RecapPeriod period(RecapSpan span, const QDate &today) const;
-    // "Last 7 days: 182 turns across 4 projects · 12 tasks done · on 5 of 7 days"
+    // "Last 7 days: 182 turns across 4 projects · 12 tasks done"
     static QString summary(const RecapPeriod &period, const TaskRecap &tasks = {});
     // Dates and weekdays are written in `locale`: the interface language's, which may not be the system's.
     static QString breakdown(const RecapPeriod &period, const TaskRecap &tasks = {}, const QLocale &locale = QLocale());
@@ -81,6 +81,8 @@ public:
     static QString breakdownHtml(const RecapDay &day, const TaskRecap &tasks = {});
     // A day's projects and tasks shown at most this many; the rest is "and N more".
     static constexpr int shownProjects = 6, shownTasks = 5, titleChars = 60, barPixels = 90;
+    // The week and month cards are shorter: fewer projects and tasks, the rest counted.
+    static constexpr int shownPeriodProjects = 4, shownPeriodTasks = 3;
     QJsonObject toJson() const;
     // Reads version 2, or version 1 (days only), whose months are then made from its days. False leaves `recap` unchanged.
     static bool fromJson(const QJsonObject &object, Recap &recap);

@@ -887,45 +887,8 @@ Nguồn: %6</translation>
         <translation>Tính từ %1</translation>
     </message>
     <message>
-        <source>Agent work on 1 of %1 days</source>
-        <extracomment>%1 = days with agent work, %2 = days in the month so far</extracomment>
-        <translation>Agent làm việc 1 trên %1 ngày</translation>
-    </message>
-    <message>
-        <source>Agent work on %1 of %2 days</source>
-        <translation>Agent làm việc %1 trên %2 ngày</translation>
-    </message>
-    <message>
-        <source>Busiest day %1, %2</source>
-        <extracomment>%1 = a weekday and date such as &quot;Tue 3 Dec&quot;, %2 = &quot;54 turns&quot;</extracomment>
-        <translation>Ngày bận nhất: %1, %2</translation>
-    </message>
-    <message>
         <source>No finished turns.</source>
         <translation>Không có lượt nào hoàn thành.</translation>
-    </message>
-    <message>
-        <source>%1 more than the 7 days before</source>
-        <extracomment>%1 = &quot;12 turns&quot;</extracomment>
-        <translation>Nhiều hơn 7 ngày trước đó %1</translation>
-    </message>
-    <message>
-        <source>%1 fewer than the 7 days before</source>
-        <extracomment>%1 = &quot;12 turns&quot;</extracomment>
-        <translation>Ít hơn 7 ngày trước đó %1</translation>
-    </message>
-    <message>
-        <source>As many turns as the 7 days before</source>
-        <translation>Số lượt bằng 7 ngày trước đó</translation>
-    </message>
-    <message>
-        <source>Last month: %1</source>
-        <extracomment>%1 = &quot;412 turns&quot;</extracomment>
-        <translation>Tháng trước: %1</translation>
-    </message>
-    <message>
-        <source>The month before: %1</source>
-        <translation>Tháng trước nữa: %1</translation>
     </message>
     <message>
         <source>Last 7 days</source>
@@ -938,14 +901,6 @@ Nguồn: %6</translation>
     <message>
         <source>Last month</source>
         <translation>Tháng trước</translation>
-    </message>
-    <message>
-        <source>1 active day</source>
-        <translation>1 ngày có làm việc</translation>
-    </message>
-    <message>
-        <source>%1 active days</source>
-        <translation>%1 ngày có làm việc</translation>
     </message>
     <message>
         <source>No agent work in the last 7 days.</source>
@@ -1054,6 +1009,63 @@ Nguồn: %6</translation>
     <message>
         <source>%1 tasks have piled up. One small one first?</source>
         <translation>%1 việc chất đống rồi. Xử một cái nhỏ trước đi?</translation>
+    </message>
+    <message>
+        <source>turn</source>
+        <translation>lượt</translation>
+    </message>
+    <message>
+        <source>turns</source>
+        <translation>lượt</translation>
+    </message>
+    <message>
+        <source>days active</source>
+        <translation>ngày làm việc</translation>
+    </message>
+    <message>
+        <source>task done</source>
+        <translation>việc xong</translation>
+    </message>
+    <message>
+        <source>tasks done</source>
+        <translation>việc xong</translation>
+    </message>
+    <message>
+        <source>subtask done</source>
+        <translation>việc con xong</translation>
+    </message>
+    <message>
+        <source>subtasks done</source>
+        <translation>việc con xong</translation>
+    </message>
+    <message>
+        <source>vs 7 days before</source>
+        <translation>so tuần trước</translation>
+    </message>
+    <message>
+        <source>last month</source>
+        <translation>tháng trước</translation>
+    </message>
+    <message>
+        <source>month before</source>
+        <translation>tháng trước nữa</translation>
+    </message>
+    <message>
+        <source>Per day</source>
+        <translation>Theo ngày</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Dự án</translation>
+    </message>
+    <message>
+        <source>Tasks done</source>
+        <translation>Việc đã xong</translation>
+    </message>
+    <message>
+        <source>busiest %1 (%2)</source>
+        <extracomment>%1 = a weekday and date such as &quot;Tue 3 Dec&quot;, %2 = its number of turns</extracomment>
+        <translation>bận nhất %1 (%2)</translation>
     </message>
 </context>
 <context>

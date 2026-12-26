@@ -2904,8 +2904,8 @@ private slots:
         QVERIFY(monitor.apply({"claude", "s1", "2", "turn_finished", {}, {}, {}, {}, now, {}}, now));
         const auto week = monitor.recap().period(pet::RecapSpan::Week, today);
         const auto month = monitor.recap().period(pet::RecapSpan::Month, today);
-        QCOMPARE(pet::Recap::summary(week), QString("Last 7 days: 1 turn in abc-web · 1 active day"));
-        QCOMPARE(pet::Recap::summary(month), QString("This month: 1 turn in abc-web · 1 active day"));
+        QCOMPARE(pet::Recap::summary(week), QString("Last 7 days: 1 turn in abc-web"));
+        QCOMPARE(pet::Recap::summary(month), QString("This month: 1 turn in abc-web"));
         emit window.periodRecapRequested(pet::RecapSpan::Week);
         QCOMPARE(monitor.note().text(), pet::Recap::summary(week));
         QTest::mouseClick(&monitor.note(), Qt::LeftButton);

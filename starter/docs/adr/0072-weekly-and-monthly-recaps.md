@@ -35,10 +35,13 @@ dates and folder names.
 | This month | the 1st to today | this month's totals | last month's turns, once all of it was counted |
 | Last month | the whole previous month | its totals | the month before it, likewise |
 
-The summary reads "Last 7 days: 182 turns across 4 projects · 12 tasks done · 5 active days · 3 errors". The
-card has the dates, a bar per day for the week (or active days and the busiest day for a month), turns per
-project, errors/approvals/longest run, the comparison, and the tasks finished in the stretch, read from the
-todo lists when shown (`todo::Store::finishedBetween`) and never stored, as for the day.
+The summary is only the headline: "Last 7 days: 182 turns across 4 projects · 12 tasks done". The card reads
+like a small dashboard so that it is not a wall of text: the title with the dates at its right; a row of large
+figures (turns, days active such as 5/7, tasks done, and the change from the 7 days before or last month's
+turns); short labelled sections (Per day with a bar for each day of the week, Projects with the 4 busiest, Tasks
+done with the first 3); and one quiet line at the bottom with errors, approvals, the longest run and, for a
+month, its busiest day. The tasks are read from the todo lists when shown (`todo::Store::finishedBetween`) and
+never stored, as for the day. The day's card is unchanged.
 
 **UI.** The menu's **Today's recap** becomes a **Recap** submenu: Today, Last 7 days, This month, Last month.
 Each says its summary in the note bubble; a click shows the card. A hidden pet shows it as a tray notification

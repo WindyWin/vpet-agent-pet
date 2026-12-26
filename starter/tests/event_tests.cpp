@@ -661,13 +661,14 @@ private slots:
         QCOMPARE(week.daily.size(), 7);
         QCOMPARE(week.daily.first().first, QDate(2026, 12, 19)); QCOMPARE(week.daily.first().second, 1);
         QCOMPARE(week.daily[4].second, 4); QCOMPARE(week.daily[5].second, 0); QCOMPARE(week.daily.last().second, 2);
-        QCOMPARE(pet::Recap::summary(week), QString("Last 7 days: 7 turns across 2 projects · 3 active days · 1 error"));
-        QCOMPARE(pet::Recap::summary(week, {{"Ship", "Docs"}, 1}),
-                 QString("Last 7 days: 7 turns across 2 projects · 2 tasks done · 3 active days · 1 error"));
+        // The summary is the headline; the card has the figures, the days, the projects and the tasks.
+        QCOMPARE(pet::Recap::summary(week), QString("Last 7 days: 7 turns across 2 projects"));
+        QCOMPARE(pet::Recap::summary(week, {{"Ship", "Docs"}, 1}), QString("Last 7 days: 7 turns across 2 projects · 2 tasks done"));
         auto details = pet::Recap::breakdown(week, {{"Ship <it>"}, 0});
-        QVERIFY2(details.startsWith("Last 7 days\n"), qPrintable(details));
+        QVERIFY2(details.startsWith("Last 7 days · "), qPrintable(details));
+        QVERIFY(details.contains("\n7 turns · 3/7 days active · 1 task done · +4 vs 7 days before\n"));
         QVERIFY(details.contains("vpet · 4 turns\nabc · 3 turns"));
-        QVERIFY(details.contains("4 turns more than the 7 days before"));
+        QVERIFY2(details.endsWith("\n1 error"), qPrintable(details)); // The rest, in one line at the bottom.
         QVERIFY(details.contains(QLocale().dayName(Qt::Wednesday, QLocale::ShortFormat) + " 4"));
         QVERIFY(details.contains(QString::fromUtf8("\u2713 Ship <it>")));
         auto card = pet::Recap::breakdownHtml(week, {{"Ship <it>"}, 0});
@@ -676,22 +677,23 @@ private slots:
         const auto month = recap.period(pet::RecapSpan::Month, today);
         QCOMPARE(month.from, QDate(2026, 12, 1)); QCOMPARE(month.totals.turns, 10); QCOMPARE(month.activeDays, 4);
         QCOMPARE(month.busiestDay, QDate(2026, 12, 23)); QCOMPARE(month.previousTurns, -1); QVERIFY(month.daily.isEmpty());
-        QCOMPARE(pet::Recap::summary(month), QString("This month: 10 turns across 2 projects · 4 active days · 1 error"));
+        QCOMPARE(pet::Recap::summary(month), QString("This month: 10 turns across 2 projects"));
         details = pet::Recap::breakdown(month);
-        QVERIFY2(details.contains("Agent work on 4 of 25 days"), qPrintable(details));
-        QVERIFY(details.contains("Busiest day") && details.contains(", 4 turns")); QVERIFY(!details.contains("Last month:"));
+        QVERIFY2(details.contains("10 turns · 4/25 days active\n"), qPrintable(details));
+        QVERIFY(details.contains("busiest ") && details.contains(" (4)")); QVERIFY(!details.contains("last month"));
         const auto last = recap.period(pet::RecapSpan::LastMonth, today);
         QCOMPARE(last.from, QDate(2026, 11, 1)); QCOMPARE(last.to, QDate(2026, 11, 30));
         QCOMPARE(last.totals.turns, 2); QCOMPARE(last.countedSince, QDate(2026, 11, 20));
-        QCOMPARE(pet::Recap::summary(last), QString("Last month: 2 turns in abc · 1 active day"));
+        QCOMPARE(pet::Recap::summary(last), QString("Last month: 2 turns in abc"));
         details = pet::Recap::breakdown(last);
         QVERIFY(details.contains("Counted since " + QLocale().toString(QDate(2026, 11, 20), "d MMM")));
-        QVERIFY(details.contains("Agent work on 1 of 11 days"));
+        QVERIFY2(details.contains("2 turns · 1/11 days active"), qPrintable(details));
         // Once a whole month was counted, the next one compares with it; a week too short to compare says so.
         const auto january = recap.period(pet::RecapSpan::Month, QDate(2027, 1, 5));
         QCOMPARE(january.previousTurns, 10);
         QCOMPARE(pet::Recap::summary(january), QString("No agent work yet this month."));
-        QVERIFY(pet::Recap::breakdown(january).contains("Last month: 10 turns"));
+        QVERIFY(!pet::Recap::breakdown(january).contains("last month")); // No work yet: no figures to compare.
+        QVERIFY(pet::Recap::breakdown(january, {{"One"}, 0}).contains("10 last month"));
         QVERIFY(pet::Recap::breakdown(january).contains("No finished turns."));
         const auto early = recap.period(pet::RecapSpan::Week, QDate(2026, 11, 22));
         QCOMPARE(early.previousTurns, -1); QCOMPARE(early.countedSince, QDate(2026, 11, 20));

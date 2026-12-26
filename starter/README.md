@@ -406,9 +406,9 @@ longest run, and the tasks you finished today (and how many subtasks). A day wit
 Settings → **Recap** turns that off.
 
 **Recap** → **Last 7 days**, **This month** and **Last month** look further back: "Last 7 days: 182 turns across 4
-projects · 12 tasks done · 5 active days". Their card has a bar per day for the week (or the active days and the
-busiest day for a month), turns per project, the tasks finished, and how it compares with the 7 days or the month
-before. On Fridays the go-home reminder adds the week, and on the month's last weekday the month so far.
+projects · 12 tasks done". Click it for a card with a row of figures (turns, days active, tasks done, and the
+change from the 7 days or the month before), a bar per day for the week, the busiest projects and the tasks
+finished. On Fridays the go-home reminder adds the week, and on the month's last weekday the month so far.
 
 Daily counters are kept for two weeks and month totals for 13 months in `recap.json` next to the preferences:
 counts and project folder names only, never prompts, commands or paths. See the design records for
