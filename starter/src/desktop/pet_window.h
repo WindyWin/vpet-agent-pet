@@ -10,6 +10,7 @@
 #include "desktop/wander.h"
 #include "desktop/snooze.h"
 #include "desktop/wellness.h"
+#include "sessions/recap.h"
 #include "settings/preferences.h"
 #include <QDialog>
 #include <QElapsedTimer>
@@ -220,7 +221,8 @@ signals:
     void agentConversationsChanged(bool enabled);
     void hideMessagePreviewsChanged(bool hide);
     void sessionsRequested(); // A click outside the pet's touch regions, or the menu.
-    void recapRequested(); // "Today's recap" in the menu.
+    void recapRequested(); // Recap → Today in the menu.
+    void periodRecapRequested(pet::RecapSpan span); // Recap → Last 7 days, This month or Last month.
     void movementBreakRequested();
     void todoRequested(); // A click on the counter chip, or the menu.
 protected:
@@ -291,6 +293,8 @@ private:
     int todoCount_ = -1, todoLate_ = 0, todoLists_ = 0;
     bool todoCounter_ = true, chipPressed_ = false, todoReminders_ = true;
     QAction *clockInAction_ = nullptr;
+    QMenu *recapMenu_ = nullptr;
+    QAction *weekRecapAction_ = nullptr, *monthRecapAction_ = nullptr, *lastMonthRecapAction_ = nullptr;
     QAction *sessionsAction_ = nullptr, *recapAction_ = nullptr, *settingsAction_ = nullptr, *previewAction_ = nullptr;
     QAction *movementBreakAction_ = nullptr;
     QAction *recoverAction_ = nullptr, *aboutAction_ = nullptr, *quitAction_ = nullptr;

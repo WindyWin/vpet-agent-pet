@@ -204,7 +204,7 @@ Thú cưng chỉ nhắc khi bạn đang dùng máy tính, giữ yên lặng khi 
 
 ### Tổng kết ngày làm việc
 
-Nhấp chuột phải → **Tổng kết hôm nay** (Today's recap) để xem tóm tắt một dòng, ví dụ *“Hôm nay: 38 lượt trên 3 dự án · lượt dài nhất: 22 phút”*. Nhấp vào bản tóm tắt để xem chi tiết từng dự án. Lời nhắc về nhà vào các ngày trong tuần cũng kèm tổng kết này.
+Nhấp chuột phải → **Tổng kết** → **Hôm nay** để xem tóm tắt một dòng, ví dụ *“Hôm nay: 38 lượt trên 3 dự án · lượt dài nhất: 22 phút”*. Nhấp vào bản tóm tắt để xem chi tiết từng dự án. Lời nhắc về nhà vào các ngày trong tuần cũng kèm tổng kết này. **7 ngày qua**, **Tháng này** và **Tháng trước** trong cùng menu cho xem xa hơn, có thanh số lượt theo từng ngày của tuần và so sánh với giai đoạn trước; thứ Sáu lời nhắc về nhà thêm tổng kết tuần, ngày làm việc cuối tháng thêm tổng kết tháng.
 
 <table>
   <tr>
@@ -251,7 +251,7 @@ Trên macOS và bản Windows portable, thú cưng thông báo khi có phiên b�
 - Mọi dữ liệu hoạt động đều nằm trên máy bạn. Thú cưng chỉ nhận sự kiện từ agent qua một kênh cục bộ riêng.
 - Nó chỉ biết *loại hoạt động* (suy nghĩ, làm việc, chờ, hoàn thành), không nhận prompt, mã nguồn, nội dung tệp hay câu lệnh. Với lệnh nguy hiểm, nó chỉ nhận một giá trị có/không cho biết “lệnh này có vẻ nguy hiểm”. Ngoại lệ là trò chuyện với agent, mặc định tắt.
 - Khi bật trò chuyện với agent, tin nhắn giữa bạn và agent chỉ đi qua thú cưng trên máy này và không được lưu.
-- Dữ liệu lưu lại chỉ gồm cài đặt, gói đã tải và số liệu tổng kết mỗi ngày (có tên thư mục dự án); số liệu này giữ trong hai tuần.
+- Dữ liệu lưu lại chỉ gồm cài đặt, gói đã tải và số liệu tổng kết (có tên thư mục dự án): số liệu từng ngày giữ hai tuần, tổng theo tháng giữ 13 tháng.
 - Khi kết nối, ứng dụng thêm các mục hook riêng vào cài đặt Claude Code hoặc Codex và giữ nguyên các mục khác. Gỡ cài đặt chỉ xóa những mục của Agent Pet.
 
 ## Lưu ý khi sử dụng

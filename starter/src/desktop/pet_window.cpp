@@ -166,7 +166,12 @@ PetWindow::PetWindow(QWidget *parent, const QString &path, bool persist)
     todoAction_ = menu_.addAction(QString(), this, &PetWindow::todoRequested); todoAction_->setVisible(false);
     conversationsAction_ = menu_.addAction(QString(), this, &PetWindow::conversationsRequested);
     conversationsAction_->setVisible(false);
-    recapAction_ = menu_.addAction(QString(), this, &PetWindow::recapRequested);
+    // Today, the last seven days and the months each have their recap.
+    recapMenu_ = menu_.addMenu(QString());
+    recapAction_ = recapMenu_->addAction(QString(), this, &PetWindow::recapRequested);
+    weekRecapAction_ = recapMenu_->addAction(QString(), this, [this] { emit periodRecapRequested(RecapSpan::Week); });
+    monthRecapAction_ = recapMenu_->addAction(QString(), this, [this] { emit periodRecapRequested(RecapSpan::Month); });
+    lastMonthRecapAction_ = recapMenu_->addAction(QString(), this, [this] { emit periodRecapRequested(RecapSpan::LastMonth); });
     clockInAction_ = menu_.addAction(QString(), this, &PetWindow::openClockInPage);
     clockInAction_->setVisible(!clockInUrl_.isEmpty());
     movementBreakAction_ = menu_.addAction(QString(), this, &PetWindow::movementBreakRequested);
@@ -312,7 +317,11 @@ void PetWindow::retranslate() {
     sessionsAction_->setText(tr("Running sessions…"));
     todoAction_->setText(tr("Todo"));
     conversationsAction_->setText(tr("Agent conversations (Beta)…"));
-    recapAction_->setText(tr("Today's recap"));
+    recapMenu_->setTitle(tr("Recap"));
+    recapAction_->setText(tr("Today"));
+    weekRecapAction_->setText(tr("Last 7 days"));
+    monthRecapAction_->setText(tr("This month"));
+    lastMonthRecapAction_->setText(tr("Last month"));
     clockInAction_->setText(tr("Open clock-in page"));
     muteAction_->setText(tr("Mute alerts"));
     refreshSnoozeMenu();
@@ -1382,11 +1391,11 @@ void PetWindow::showSettings() {
     clockTime(tr("Lunch reminder"), &ReminderSchedule::lunch, "lunchTime");
     clockTime(tr("Go-home reminder"), &ReminderSchedule::leaveWork, "leaveWorkTime");
     clockTime(tr("Sleep reminder"), &ReminderSchedule::sleep, "sleepTime");
-    auto *recap = new QCheckBox(tr("Add today's recap to the &go-home reminder"), dialog);
+    auto *recap = new QCheckBox(tr("Add the recap to the &go-home reminder"), dialog);
     recap->setChecked(recapEnabled_); recap->setAccessibleName(tr("Daily recap"));
     recap->setToolTip(tr("At the go-home reminder time on weekdays the pet sums up the day's agent work: finished turns, projects,\n"
-                      "errors, approvals that waited and the longest run. Needs easter eggs on. Today's recap\n"
-                      "in the menu shows it any time."));
+                      "errors, approvals that waited and the longest run. On Fridays it adds the last 7 days, and on the\n"
+                      "month's last weekday the month so far. Needs easter eggs on. Recap in the menu shows them any time."));
     clockLayout->addRow(recap);
     clockLayout->addRow(settingsNote(tr("These reminders and the daily recap need Special days, late nights and surprises turned on in Pet."), dialog));
     connect(recap, &QCheckBox::toggled, this, &PetWindow::setRecapEnabled);

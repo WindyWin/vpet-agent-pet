@@ -42,7 +42,8 @@ public:
     QString match(const QString &folder) const { return todo::match(index(), inspect(folder)); }
     // The tasks and subtasks ticked on `day` in the lists, the inbox and the archive (where cleared Done sections and
     // deleted lists go), by the dates the files hold.
-    Finished finishedOn(QDate day) const;
+    Finished finishedOn(QDate day) const { return finishedBetween(day, day); }
+    Finished finishedBetween(QDate from, QDate to) const; // Both days included.
     // A list without a file yet reads as a new one: Now and Next.
     QByteArray read(const QString &slug) const;
     Document load(const QString &slug) const { return Document(read(slug)); }

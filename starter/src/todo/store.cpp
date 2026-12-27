@@ -173,13 +173,14 @@ bool Store::archive(const QString &slug, const QByteArray &data) {
     }
     return save(archivePath(slug), old + data);
 }
-Finished Store::finishedOn(QDate day) const {
+Finished Store::finishedBetween(QDate from, QDate to) const {
     Finished result;
+    const auto within = [&](const QDate &day) { return day.isValid() && day >= from && day <= to; };
     const auto tally = [&](const Document &document) {
         for (const auto &group : document.groups())
             for (const auto &task : group.tasks) {
-                if (task.done && task.doneOn == day) result.titles.append(task.title);
-                for (const auto &sub : task.subtasks) result.subtasks += sub.done && sub.doneOn == day;
+                if (task.done && within(task.doneOn)) result.titles.append(task.title);
+                for (const auto &sub : task.subtasks) result.subtasks += sub.done && within(sub.doneOn);
             }
     };
     for (const auto &entry : index().lists) tally(load(entry.slug));

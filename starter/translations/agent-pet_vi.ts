@@ -882,6 +882,54 @@ Nguồn: %6</translation>
         <translation>%1, thời gian chờ lâu nhất: %2</translation>
     </message>
     <message>
+        <source>Counted since %1</source>
+        <extracomment>%1 = a date such as &quot;12 Dec&quot;</extracomment>
+        <translation>Tính từ %1</translation>
+    </message>
+    <message>
+        <source>No finished turns.</source>
+        <translation>Không có lượt nào hoàn thành.</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>7 ngày qua</translation>
+    </message>
+    <message>
+        <source>This month</source>
+        <translation>Tháng này</translation>
+    </message>
+    <message>
+        <source>Last month</source>
+        <translation>Tháng trước</translation>
+    </message>
+    <message>
+        <source>No agent work in the last 7 days.</source>
+        <translation>7 ngày qua agent chưa làm gì cả.</translation>
+    </message>
+    <message>
+        <source>No agent work yet this month.</source>
+        <translation>Tháng này agent chưa làm gì cả.</translation>
+    </message>
+    <message>
+        <source>No agent work last month.</source>
+        <translation>Tháng trước agent không làm gì cả.</translation>
+    </message>
+    <message>
+        <source>%1: %2 in %3</source>
+        <extracomment>%1 = &quot;Last 7 days&quot; or &quot;This month&quot;, %2 = &quot;3 turns&quot;, %3 = a project folder name</extracomment>
+        <translation>%1: %2 trong %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 across %3</source>
+        <extracomment>%1 = &quot;Last 7 days&quot; or &quot;This month&quot;, %2 = &quot;3 turns&quot;, %3 = &quot;2 projects&quot;</extracomment>
+        <translation>%1: %2 trên %3</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <extracomment>%1 = &quot;Last 7 days&quot; or &quot;This month&quot;, %2 = &quot;3 turns&quot;</extracomment>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
         <source>Easy, bro! Too much petting. I need a break. Bye!</source>
         <translation>Vuốt cc gì lắm thế</translation>
     </message>
@@ -961,6 +1009,63 @@ Nguồn: %6</translation>
     <message>
         <source>%1 tasks have piled up. One small one first?</source>
         <translation>%1 việc chất đống rồi. Xử một cái nhỏ trước đi?</translation>
+    </message>
+    <message>
+        <source>turn</source>
+        <translation>lượt</translation>
+    </message>
+    <message>
+        <source>turns</source>
+        <translation>lượt</translation>
+    </message>
+    <message>
+        <source>days active</source>
+        <translation>ngày làm việc</translation>
+    </message>
+    <message>
+        <source>task done</source>
+        <translation>việc xong</translation>
+    </message>
+    <message>
+        <source>tasks done</source>
+        <translation>việc xong</translation>
+    </message>
+    <message>
+        <source>subtask done</source>
+        <translation>việc con xong</translation>
+    </message>
+    <message>
+        <source>subtasks done</source>
+        <translation>việc con xong</translation>
+    </message>
+    <message>
+        <source>vs 7 days before</source>
+        <translation>so tuần trước</translation>
+    </message>
+    <message>
+        <source>last month</source>
+        <translation>tháng trước</translation>
+    </message>
+    <message>
+        <source>month before</source>
+        <translation>tháng trước nữa</translation>
+    </message>
+    <message>
+        <source>Per day</source>
+        <translation>Theo ngày</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Dự án</translation>
+    </message>
+    <message>
+        <source>Tasks done</source>
+        <translation>Việc đã xong</translation>
+    </message>
+    <message>
+        <source>busiest %1 (%2)</source>
+        <extracomment>%1 = a weekday and date such as &quot;Tue 3 Dec&quot;, %2 = its number of turns</extracomment>
+        <translation>bận nhất %1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -1513,8 +1618,24 @@ Nhấp chuột phải để mở menu · Esc để thoát</translation>
         <translation>Trò chuyện với agent (Beta)…</translation>
     </message>
     <message>
-        <source>Today&apos;s recap</source>
-        <translation>Tổng kết hôm nay</translation>
+        <source>Recap</source>
+        <translation>Tổng kết</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Hôm nay</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>7 ngày qua</translation>
+    </message>
+    <message>
+        <source>This month</source>
+        <translation>Tháng này</translation>
+    </message>
+    <message>
+        <source>Last month</source>
+        <translation>Tháng trước</translation>
     </message>
     <message>
         <source>Mute alerts</source>
@@ -1854,8 +1975,8 @@ và giật mình khi agent chạy lệnh nguy hiểm. Còn vài bất ngờ đ�
         <translation>Nhắc đi ngủ</translation>
     </message>
     <message>
-        <source>Add today&apos;s recap to the &amp;go-home reminder</source>
-        <translation>Thêm tổng kết hôm nay vào lời nhắc &amp;về nhà</translation>
+        <source>Add the recap to the &amp;go-home reminder</source>
+        <translation>Thêm tổng kết vào lời nhắc &amp;về nhà</translation>
     </message>
     <message>
         <source>Daily recap</source>
@@ -1863,11 +1984,11 @@ và giật mình khi agent chạy lệnh nguy hiểm. Còn vài bất ngờ đ�
     </message>
     <message>
         <source>At the go-home reminder time on weekdays the pet sums up the day&apos;s agent work: finished turns, projects,
-errors, approvals that waited and the longest run. Needs easter eggs on. Today&apos;s recap
-in the menu shows it any time.</source>
+errors, approvals that waited and the longest run. On Fridays it adds the last 7 days, and on the
+month&apos;s last weekday the month so far. Needs easter eggs on. Recap in the menu shows them any time.</source>
         <translation>Vào giờ nhắc về nhà các ngày trong tuần, thú cưng tổng kết hoạt động của agent trong ngày: số lượt hoàn thành,
-dự án, lỗi, yêu cầu phê duyệt phải chờ và lượt dài nhất. Cần bật Điều bất ngờ để dùng tính năng này.
-Bạn có thể xem Tổng kết hôm nay trong menu bất cứ lúc nào.</translation>
+dự án, lỗi, yêu cầu phê duyệt phải chờ và lượt dài nhất. Thứ Sáu có thêm tổng kết 7 ngày qua, còn ngày làm việc
+cuối tháng có thêm tổng kết tháng. Cần bật Điều bất ngờ để dùng tính năng này. Mục Tổng kết trong menu xem được bất cứ lúc nào.</translation>
     </message>
     <message>
         <source>Close</source>

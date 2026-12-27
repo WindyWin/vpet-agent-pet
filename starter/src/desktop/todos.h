@@ -35,6 +35,7 @@ public:
     QString morningLine();                          // What is due today and overdue, if not said yet today.
     void morningSaid();
     TaskRecap doneToday() const; // Read from the files when asked, for the daily recap; never kept.
+    TaskRecap doneBetween(QDate from, QDate to) const; // The same for the weekly and monthly recaps.
     TodoPanel &panel() { return panel_; }
     todo::Store &store() { return store_; }
     std::function<void(const QString &remark)> celebrate;

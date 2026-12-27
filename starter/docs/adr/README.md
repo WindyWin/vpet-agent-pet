@@ -78,6 +78,7 @@ the order the decisions were made. For a map of the code, start with the
 | [0069](0069-subtasks-and-the-recap-of-finished-tasks.md) | Subtasks, finished tasks in the daily recap, bubbles that lay out their message | 2026-12-15 |
 | [0070](0070-session-process-watch.md) | End sessions whose agent process exited; Settings shows when each agent was last heard | 2026-12-22 |
 | [0071](0071-opencode-quota-stops.md) | OpenCode rate limits and exhausted credits show as out of quota | 2026-12-23 |
+| [0072](0072-weekly-and-monthly-recaps.md) | Recaps of the last 7 days and of the month, with month totals kept for 13 months | 2026-12-25 |
 
 ## Writing a record
 
