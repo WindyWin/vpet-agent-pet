@@ -10,7 +10,7 @@ Antigravity hooks. Unknown inputs are silent no-ops; content stays out of IPC.
 
 `integrations.cpp` implements preview, enable, inspect and disable for shared hook
 groups, Antigravity named hooks, and the embedded `opencode-plugin.js` (with
-`opencode-plugin-0.18.js` and `opencode-plugin-legacy.js`, earlier released bodies kept
+`opencode-plugin-0.23.js`, `opencode-plugin-0.18.js` and `opencode-plugin-legacy.js`, earlier released bodies kept
 only to recognize and migrate prior installs). It
 preserves foreign entries and uses atomic saves. Antigravity commands carry `--event`
 and return neutral JSON as required by that client's contract. See

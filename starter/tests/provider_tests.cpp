@@ -485,7 +485,7 @@ private slots:
             if (provider != "opencode") continue;
             // Unmodified bodies of earlier releases are recognized, and enable replaces them in place.
             const auto prefix = enabled.left(enabled.indexOf(";\n") + 2);
-            for (const auto *previous : {"opencode-plugin-0.18.js", "opencode-plugin-legacy.js"}) {
+            for (const auto *previous : {"opencode-plugin-0.23.js", "opencode-plugin-0.18.js", "opencode-plugin-legacy.js"}) {
                 QFile body(QString(PROVIDER_SOURCE_DIR) + "/" + previous); QVERIFY(body.open(QIODevice::ReadOnly));
                 // A compiler reads the embedded body's line ends as \n, whatever the checkout wrote.
                 auto text = body.readAll(); text.replace("\r\n", "\n");
