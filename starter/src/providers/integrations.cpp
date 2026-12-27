@@ -34,7 +34,8 @@ static bool ownedPlugin(const QByteArray &source) {
     // Earlier released bodies let enable migrate installs after an upgrade.
     if (values.size() != 1 || !values.first().isString()) return false;
     const auto executable = values.first().toString();
-    return source == pluginSource(executable) || source == pluginSource(executable, openCodePluginPreviousBody)
+    return source == pluginSource(executable) || source == pluginSource(executable, openCodePlugin023Body)
+        || source == pluginSource(executable, openCodePluginPreviousBody)
         || source == pluginSource(executable, openCodePluginLegacyBody);
 }
 static bool ownedNamedHandler(QJsonObject handler, const QString &event) {
