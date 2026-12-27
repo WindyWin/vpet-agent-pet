@@ -79,6 +79,7 @@ the order the decisions were made. For a map of the code, start with the
 | [0070](0070-session-process-watch.md) | End sessions whose agent process exited; Settings shows when each agent was last heard | 2026-12-22 |
 | [0071](0071-opencode-quota-stops.md) | OpenCode rate limits and exhausted credits show as out of quota | 2026-12-23 |
 | [0072](0072-weekly-and-monthly-recaps.md) | Recaps of the last 7 days and of the month, with month totals kept for 13 months | 2026-12-25 |
+| [0073](0073-opencode-shell-commands.md) | OpenCode shell commands are classed and checked for danger in the hook | 2026-12-27 |
 
 ## Writing a record
 

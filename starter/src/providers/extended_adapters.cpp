@@ -16,7 +16,8 @@ static QString toolEventId(const QString &type, const QString &tool) {
     return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(QJsonArray{type, tool}).toJson(QJsonDocument::Compact),
                                                        QCryptographicHash::Sha256).toHex());
 }
-// The bundled plugin forwards only this small metadata contract, never message/tool content.
+// The bundled plugin forwards only this small metadata contract, never message/tool content; a shell tool's
+// command line arrives too, and only its risky bit and activity class leave this function.
 QJsonObject normalizeOpenCode(const QJsonObject &in, qint64 now) {
     const auto type = in["type"].toString();
     QString kind;
@@ -36,7 +37,13 @@ QJsonObject normalizeOpenCode(const QJsonObject &in, qint64 now) {
         if (tool.isEmpty()) return {};
         out["tool_id"] = tool;
         out["event_id"] = toolEventId(type, tool);
-        if (kind == "tool_start") out["activity"] = toolActivity(in["tool"].toString());
+        if (kind == "tool_start") {
+            out["activity"] = toolActivity(in["tool"].toString());
+            // A shell tool's command line is checked here and dropped, as in the Claude and Codex hooks.
+            const auto line = in["command"].toString();
+            if (destructiveCommand(line)) out["risky"] = true;
+            if (out["activity"].toString() == "executing" && !line.trimmed().isEmpty()) out["activity"] = commandActivity(line);
+        }
     }
     if (kind == "attention") {
         out["reason"] = type == "question.asked" ? "input" : "approval";

@@ -1,7 +1,9 @@
 // Agent Pet OpenCode bridge v2. Managed by agent-pet integration.
 // Serves the OpenCode 2 setup(ctx) API; OpenCode 1 (>= 1.18.29) ignores setup()
 // and loads the V1 hook object from server(). Both paths forward only this
-// metadata contract to "agent-pet hook --provider opencode", never content.
+// metadata contract to "agent-pet hook --provider opencode", never content. The one
+// exception is a shell tool's command line: the hook reads it to set the risky bit and
+// the activity class, as it does for Claude Code and Codex, and drops it there.
 import { spawn } from "node:child_process";
 
 const parents = new Map();
@@ -18,10 +20,21 @@ const limited = new Map();
 // OpenCode 2 retries a rate limit up to ten times and waits as long as the provider asks, up to
 // 15 minutes a try. A wait this long is a quota stop worth showing; shorter ones usually pass.
 const LONG_WAIT_MS = 30000;
+// Shell tools: OpenCode 1 calls it bash, OpenCode 2 shell. Their input's command string is the only
+// tool input that leaves the plugin, and only to the local hook process.
+const SHELL_TOOLS = new Set(["bash", "shell"]);
+const shellCommand = (tool, input) =>
+  SHELL_TOOLS.has(tool) && input && typeof input === "object" && typeof input.command === "string" && input.command
+    ? input.command : undefined;
 
 const send = (type, sessionID, fields = {}, directory = "") => {
   if (typeof sessionID !== "string" || !sessionID || pending >= 128) return;
-  const data = JSON.stringify({ type, sessionID, directory, parentID: parents.get(sessionID), ...fields });
+  let data = JSON.stringify({ type, sessionID, directory, parentID: parents.get(sessionID), ...fields });
+  // A command line too long for one message is left out: the tool still starts, as plain shell work.
+  if (Buffer.byteLength(data) > 8192 && fields.command !== undefined) {
+    const { command, ...rest } = fields;
+    data = JSON.stringify({ type, sessionID, directory, parentID: parents.get(sessionID), ...rest });
+  }
   if (Buffer.byteLength(data) > 8192) return;
   pending++;
   queue = queue.then(() => new Promise((resolve) => {
@@ -151,7 +164,8 @@ export default {
     });
     await ctx.tool.hook("execute.before", (event) => {
       limited.delete(event.sessionID); // Work resumed after a quota stop.
-      send("tool.execute.before", event.sessionID, { callID: event.id, tool: event.tool }, directory);
+      send("tool.execute.before", event.sessionID,
+        { callID: event.id, tool: event.tool, command: shellCommand(event.tool, event.input) }, directory);
     });
     await ctx.tool.hook("execute.after", (event) => {
       // Mirror the V1 order: a failed tool reports the error before the completion note.
@@ -170,9 +184,10 @@ export default {
       "chat.message": async (message) => {
         observeMessage(message.sessionID, message.messageID, directory);
       },
-      "tool.execute.before": async (call) => {
+      "tool.execute.before": async (call, output) => {
         limited.delete(call.sessionID);
-        send("tool.execute.before", call.sessionID, { callID: call.callID, tool: call.tool }, directory);
+        send("tool.execute.before", call.sessionID,
+          { callID: call.callID, tool: call.tool, command: shellCommand(call.tool, output && output.args) }, directory);
       },
       "tool.execute.after": async (call) => {
         send("tool.execute.after", call.sessionID, { callID: call.callID }, directory);

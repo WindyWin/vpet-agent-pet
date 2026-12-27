@@ -190,6 +190,25 @@ const v2quota = sent.slice(slice).filter(e => e.type === "session.error");
 assert.deepEqual(v2quota.map(e => e.reason), ["limit", "limit", "billing", undefined]);
 assert.equal(JSON.stringify(sent).includes("PRIVATE"), false);
 
+// Shell tools: only the command line of bash (OpenCode 1) or shell (OpenCode 2) reaches the hook, which keeps only
+// the risky bit and the activity class. Other tools' input, and every other event, carry no command.
+slice = sent.length;
+await hooks["tool.execute.before"]({ sessionID: "cmd", callID: "s1", tool: "bash" }, { args: { command: "rm -rf build", description: "PRIVATE" } });
+await hooks["tool.execute.before"]({ sessionID: "cmd", callID: "s2", tool: "read" }, { args: { command: "PRIVATE", filePath: "PRIVATE" } });
+await hooks["tool.execute.before"]({ sessionID: "cmd", callID: "s3", tool: "bash" }, { args: { command: 42 } });
+await hooks["tool.execute.before"]({ sessionID: "cmd", callID: "s4", tool: "bash" }, {});
+await registrations.before({ sessionID: "cmd", id: "s5", tool: "shell", input: { command: "grep -rn x .", workdir: "PRIVATE" } });
+await registrations.before({ sessionID: "cmd", id: "s6", tool: "write", input: { command: "PRIVATE", content: "PRIVATE" } });
+await registrations.before({ sessionID: "cmd", id: "s7", tool: "shell", input: { command: "echo " + "x".repeat(9000) } });
+await registrations.after({ sessionID: "cmd", id: "s5", tool: "shell", input: { command: "grep -rn x ." } });
+await flush();
+const starts = sent.slice(slice).filter(e => e.type === "tool.execute.before");
+assert.deepEqual(starts.map(e => e.callID), ["s1", "s2", "s3", "s4", "s5", "s6", "s7"]);
+assert.deepEqual(starts.map(e => e.command), ["rm -rf build", undefined, undefined, undefined, "grep -rn x .", undefined, undefined]);
+assert.equal(starts.at(-1).tool, "shell"); // Too long for one message: the start still goes, without its command.
+assert.equal(sent.slice(slice).filter(e => e.type !== "tool.execute.before").some(e => "command" in e), false);
+assert.equal(JSON.stringify(sent).includes("PRIVATE"), false);
+
 slice = sent.length;
 unavailable = true;
 await registrations.prompt({ sessionID: "v2s" });
@@ -199,4 +218,4 @@ unavailable = false;
 await cleanup();
 assert.equal(signals.length, 1);
 assert.equal(signals[0].aborted, true);
-console.log("OpenCode plugin metadata, ordering, child identity, interruption, quota stops and absent executable checks passed");
+console.log("OpenCode plugin metadata, shell commands, ordering, child identity, interruption, quota stops and absent executable checks passed");

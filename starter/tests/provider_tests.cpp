@@ -313,6 +313,24 @@ private slots:
             auto end = payload("PostToolUse", "call"); end["tool_input"] = QJsonObject{{"command", "rm -rf build-output"}};
             QVERIFY(!pet::normalizeHook(provider, end, now).contains("risky"));
         }
+        // OpenCode's plugin hands the hook a shell tool's command line (bash on OpenCode 1, shell on 2) the same way.
+        for (const auto &tool : {QString("bash"), QString("shell")}) {
+            QJsonObject start{{"type", "tool.execute.before"}, {"sessionID", "s"}, {"callID", "c"}, {"tool", tool},
+                              {"command", "rm -rf build-output"}};
+            auto result = pet::normalizeHook("opencode", start, now);
+            QCOMPARE(result["risky"], QJsonValue(true)); QVERIFY(event("opencode", start, now).risky);
+            QCOMPARE(result["activity"].toString(), QString("editing"));
+            const auto bytes = QJsonDocument(result).toJson();
+            QVERIFY(!bytes.contains("rm -rf")); QVERIFY(!bytes.contains("build-output"));
+            start["command"] = "bash -lc 'git push --force origin main'";
+            QCOMPARE(pet::normalizeHook("opencode", start, now)["risky"], QJsonValue(true));
+            start["command"] = "cargo test";
+            QVERIFY(!pet::normalizeHook("opencode", start, now).contains("risky"));
+            start.remove("command");
+            QVERIFY(!pet::normalizeHook("opencode", start, now).contains("risky"));
+            start["command"] = "rm -rf build-output"; start["type"] = "tool.execute.after";
+            QVERIFY(!pet::normalizeHook("opencode", start, now).contains("risky"));
+        }
     }
     void commandActivities() {
         const QList<QPair<const char *, const char *>> rows{
@@ -353,6 +371,24 @@ private slots:
             start["tool_name"] = "Edit"; start["tool_input"] = QJsonObject{{"command", "cat PRIVATE"}};
             QCOMPARE(pet::normalizeHook(provider, start, now)["activity"].toString(), QString("editing"));
         }
+        // OpenCode: bash (1) and shell (2) are classed by their command line; another tool keeps its own class.
+        for (const auto &tool : {QString("bash"), QString("shell")}) {
+            QJsonObject start{{"type", "tool.execute.before"}, {"sessionID", "s"}, {"callID", "c"}, {"tool", tool},
+                              {"command", "grep -rn PRIVATE ."}};
+            auto out = pet::normalizeHook("opencode", start, now);
+            QCOMPARE(out["activity"].toString(), QString("searching"));
+            QVERIFY(!QJsonDocument(out).toJson().contains("PRIVATE"));
+            QCOMPARE(event("opencode", start, now).activity, QString("searching"));
+            start["command"] = "sed -i s/PRIVATE/x/ f";
+            QCOMPARE(pet::normalizeHook("opencode", start, now)["activity"].toString(), QString("editing"));
+            start["command"] = "npm test";
+            QCOMPARE(pet::normalizeHook("opencode", start, now)["activity"].toString(), QString("executing"));
+            start.remove("command");
+            QCOMPARE(pet::normalizeHook("opencode", start, now)["activity"].toString(), QString("executing"));
+        }
+        const QJsonObject openRead{{"type", "tool.execute.before"}, {"sessionID", "s"}, {"callID", "c"}, {"tool", "read"},
+                                   {"command", "grep PRIVATE f"}};
+        QCOMPARE(pet::normalizeHook("opencode", openRead, now)["activity"].toString(), QString("reading"));
         const QJsonObject ag{{"hook_event_name", "PreToolUse"}, {"conversationId", "c1"}, {"stepIdx", 3},
             {"toolCall", QJsonObject{{"name", "run_command"}, {"args", QJsonObject{{"CommandLine", "cat PRIVATE"}}}}}};
         const auto out = pet::normalizeHook("antigravity", ag, now);
@@ -438,6 +474,15 @@ private slots:
         QVERIFY(process.readAllStandardOutput().isEmpty()); QVERIFY(process.readAllStandardError().isEmpty());
         QTRY_COMPARE(received.size(), 1);
         QCOMPARE(received.first().provider, QString("opencode")); QCOMPARE(received.first().activity, QString("reading"));
+        // A shell command reaches the hook process, which sends the pet only its class and risky bit.
+        process.start(APP_PATH, {"hook", "--provider", "opencode"});
+        QVERIFY(process.waitForStarted());
+        process.write(R"({"type":"tool.execute.before","sessionID":"s","callID":"d","tool":"bash","command":"rm -rf PRIVATE"})");
+        process.closeWriteChannel(); QVERIFY(process.waitForFinished(5000)); QCOMPARE(process.exitCode(), 0);
+        QVERIFY(process.readAllStandardOutput().isEmpty()); QVERIFY(process.readAllStandardError().isEmpty());
+        QTRY_COMPARE(received.size(), 2);
+        QVERIFY(received.last().risky); QCOMPARE(received.last().activity, QString("editing")); QCOMPARE(received.last().tool, QString("d"));
+        received.clear();
         QJsonObject config; int owned;
         QVERIFY(pet::mergeIntegration({}, "antigravity", APP_PATH, true, config, owned, error));
         const auto command = config["agent-pet-v1"].toObject()["PreToolUse"].toArray().first().toObject()
@@ -453,7 +498,7 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(process.readAllStandardOutput()).object(),
                  (QJsonObject{{"decision", "allow"}})); // Windows stdout uses CRLF.
         QVERIFY(process.readAllStandardError().isEmpty());
-        QTRY_COMPARE(received.size(), 2);
+        QTRY_COMPARE(received.size(), 1);
         QCOMPARE(received.last().provider, QString("antigravity")); QCOMPARE(received.last().tool, QString("7"));
         qputenv("XDG_RUNTIME_DIR", previous);
     }
