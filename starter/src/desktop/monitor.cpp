@@ -39,6 +39,9 @@ Monitor::Monitor(PetWindow &window, std::shared_ptr<hosts::FocusService> focus)
     window_.lastHeard = [monitor = QPointer<Monitor>(this)](const QString &provider) {
         return monitor ? monitor->sessions_.lastHeard(provider) : 0;
     };
+    window_.heardProjects = [monitor = QPointer<Monitor>(this)](const QString &provider) {
+        return monitor ? monitor->sessions_.heardProjects(provider) : QStringList{};
+    };
     rest_.setInterval(1000);
     connect(&rest_, &QTimer::timeout, this, &Monitor::rest);
     // The clock-in reminder's Clock in button goes to the page; a click on its words only says it is done.

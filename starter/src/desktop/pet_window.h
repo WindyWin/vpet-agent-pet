@@ -85,6 +85,9 @@ public:
     // When the pet last received an event from a provider (Sessions::lastHeard), for Settings → Agents; 0 for never.
     // Unset (preview, tests without a monitor), Settings shows no such line.
     std::function<qint64(const QString &provider)> lastHeard;
+    // The project folders a provider's events named (Sessions::heardProjects); Settings checks them for a second
+    // OpenCode plugin installed in a workspace. Unset, only the global install and the current folder are checked.
+    std::function<QStringList(const QString &provider)> heardProjects;
     // That line: how long ago `heard` was, or, at 0, that nothing has arrived since the pet started.
     static QString heardNote(qint64 heard, qint64 now);
     void showTrayMessage(const QString &title, const QString &text); // For a hidden pet's notes.

@@ -248,8 +248,14 @@ The OpenCode plugin runs without extra dependencies and forwards only allowliste
 metadata. It uses a bounded serial queue and an argument-array subprocess launch;
 missing executables or a closed pet do not reject client callbacks. Setup refuses
 to overwrite or delete an edited/foreign file at its target path. A single global
-or workspace installation is recommended: OpenCode can load both copies, causing
-duplicate notifications. The same file serves OpenCode 1 through its hook object
+or workspace installation is recommended: OpenCode loads every copy. `preview`,
+`enable` and `inspect` name any other Agent Pet plugin OpenCode would load (the
+global `plugin`/`plugins` folders and the `.opencode/plugin`/`plugins` folders of
+the current folder and its parents) in `other_plugins` and a warning; Settings →
+Agents shows that warning and also checks the projects OpenCode sessions reported
+since the pet started. Copies loaded into one OpenCode process share a registry:
+the first copy to forward for a directory keeps it, so each notice reaches the pet
+once even with both installed, while each copy still runs. The same file serves OpenCode 1 through its hook object
 and OpenCode 2 through the `setup(ctx)` definition; the plugin recognizes the
 previous V1-only file on enable and migrates it in place. OpenCode 2 reconciles
 this plugin per active location and every instance receives the server-wide event

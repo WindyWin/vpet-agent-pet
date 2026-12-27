@@ -1680,9 +1680,15 @@ QWidget *PetWindow::integrationSettings(QWidget *parent) {
         };
         auto *tick = new QTimer(row); tick->setInterval(30 * 1000);
         connect(tick, &QTimer::timeout, row, showHeard); tick->start();
-        const auto refresh = [this, provider, name = entry.name, status, toggle, details, heard, showHeard] {
+        // OpenCode loads a copy of the plugin from each workspace too; the projects it reported are where to look.
+        const auto options = [this, provider] {
+            IntegrationOptions options;
+            if (heardProjects) options.workspaces = heardProjects(provider);
+            return options;
+        };
+        const auto refresh = [this, provider, name = entry.name, status, toggle, details, heard, showHeard, options] {
             QJsonObject report; QString error;
-            if (!runIntegration("inspect", provider, {}, QCoreApplication::applicationFilePath(), report, error)) {
+            if (!runIntegration("inspect", provider, {}, QCoreApplication::applicationFilePath(), report, error, options())) {
                 status->setText(error);
                 details->setText(integrationConfigPath(provider));
                 toggle->setEnabled(false);
@@ -1703,7 +1709,7 @@ QWidget *PetWindow::integrationSettings(QWidget *parent) {
             toggle->setProperty("enable", owned != expected);
         };
         refresh();
-        connect(toggle, &QPushButton::clicked, box, [this, provider, toggle, refresh] {
+        connect(toggle, &QPushButton::clicked, box, [this, provider, toggle, refresh, options] {
             const bool enable = toggle->property("enable").toBool();
             const auto executable = QCoreApplication::applicationFilePath();
             const auto question = enable
@@ -1716,7 +1722,7 @@ QWidget *PetWindow::integrationSettings(QWidget *parent) {
             ask.addButton(tr("Cancel"), QMessageBox::RejectRole);
             if (ask.exec(), ask.clickedButton() != confirm) return;
             QJsonObject report; QString error;
-            if (!runIntegration(enable ? "enable" : "disable", provider, {}, executable, report, error))
+            if (!runIntegration(enable ? "enable" : "disable", provider, {}, executable, report, error, options()))
                 warn(this, tr("Agent integrations"), error);
             refresh();
         });
