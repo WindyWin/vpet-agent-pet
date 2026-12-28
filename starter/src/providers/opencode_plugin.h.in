@@ -2,10 +2,12 @@
 // OpenCode plugin bodies. openCodePluginBody is the current V2 bridge; it is
 // embedded for the integration writer. The others are earlier released bodies,
 // kept byte for byte only so integrations.cpp can recognize previous installs and
-// migrate them during enable instead of refusing them: openCodePluginPreviousBody
-// is the V2 bridge of 0.18.0 to 0.22.x, openCodePluginLegacyBody the V1-only body (0.17.1).
+// migrate them during enable instead of refusing them: openCodePlugin023Body is the
+// bridge of 0.23.x, openCodePluginPreviousBody the V2 bridge of 0.18.0 to 0.22.x and
+// openCodePluginLegacyBody the V1-only body (0.17.1).
 namespace pet {
 inline constexpr char openCodePluginBody[] = R"PET_PLUGIN(@OPENCODE_PLUGIN@)PET_PLUGIN";
+inline constexpr char openCodePlugin023Body[] = R"PET_PLUGIN(@OPENCODE_023_PLUGIN@)PET_PLUGIN";
 inline constexpr char openCodePluginPreviousBody[] = R"PET_PLUGIN(@OPENCODE_PREVIOUS_PLUGIN@)PET_PLUGIN";
 inline constexpr char openCodePluginLegacyBody[] = R"PET_PLUGIN(@OPENCODE_LEGACY_PLUGIN@)PET_PLUGIN";
 }

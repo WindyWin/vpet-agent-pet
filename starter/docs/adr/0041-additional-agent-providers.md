@@ -73,6 +73,18 @@ or the CLI.
   subprocess delivery through the real local transport.
 - Live authenticated agent sessions and Windows/macOS execution remain pending.
 
+### Duplicate installs — 2026-12-27
+
+Issue #181: a global and a workspace copy of the plugin both load and each forwarded every notice. `preview`,
+`enable` and `inspect` now report any other Agent Pet plugin OpenCode would load (`other_plugins`, `warning`),
+looking in the global `plugin`/`plugins` folders and the `.opencode` folders of the current folder, the projects
+Settings passes (those OpenCode sessions reported) and their parents. The plugin's copies share a registry on
+`globalThis`: the first copy to forward for a directory owns it until its last instance unloads, and the event ID
+set is shared, so a notice reaches the pet once. Copies of releases before this one do not take part. Covered by
+`providers` (both directions, folder names, foreign files, disable) and the Node plugin test (two module copies on
+both plugin APIs, ownership passing on unload); Linux, Qt 6.4.2. A live OpenCode process with two installs is
+not yet checked.
+
 ### Automated verification — 2026-10-14
 
 Linux, Qt 6.11.2: the full application built successfully and all 17 CTest suites

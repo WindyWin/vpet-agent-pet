@@ -79,6 +79,8 @@ private slots:
         QCOMPARE(pet::normalizeHook("opencode", open, now)["reason"].toString(), QString("billing"));
         QVERIFY(sessions.apply(event("opencode", open, now + 3), now + 3));
         QCOMPARE(sessions.records().first().state, QString("exhausted"));
+        QCOMPARE(sessions.heardProjects("opencode"), QStringList{"/repo"}); // Settings looks there for a workspace install.
+        QVERIFY(sessions.heardProjects("claude").isEmpty());
         QCOMPARE(sessions.records().first().reason, QString("billing"));
         open["reason"] = "provider.auth";
         QVERIFY(!pet::normalizeHook("opencode", open, now).contains("reason"));
@@ -485,7 +487,7 @@ private slots:
             if (provider != "opencode") continue;
             // Unmodified bodies of earlier releases are recognized, and enable replaces them in place.
             const auto prefix = enabled.left(enabled.indexOf(";\n") + 2);
-            for (const auto *previous : {"opencode-plugin-0.18.js", "opencode-plugin-legacy.js"}) {
+            for (const auto *previous : {"opencode-plugin-0.23.js", "opencode-plugin-0.18.js", "opencode-plugin-legacy.js"}) {
                 QFile body(QString(PROVIDER_SOURCE_DIR) + "/" + previous); QVERIFY(body.open(QIODevice::ReadOnly));
                 // A compiler reads the embedded body's line ends as \n, whatever the checkout wrote.
                 auto text = body.readAll(); text.replace("\r\n", "\n");
@@ -494,6 +496,41 @@ private slots:
                 QVERIFY(report["changed"].toBool());
                 QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(), enabled); file.close();
             }
+        }
+        // A second OpenCode install (global and workspace) is named on preview, enable and inspect: OpenCode loads both.
+        {
+            const auto previousDir = qgetenv("OPENCODE_CONFIG_DIR");
+            qputenv("OPENCODE_CONFIG_DIR", temp.filePath("global").toUtf8());
+            const auto global = pet::integrationConfigPath("opencode");
+            QCOMPARE(global, temp.filePath("global") + "/plugins/agent-pet.js");
+            const auto workspace = temp.filePath("project") + "/.opencode/plugins/agent-pet.js";
+            const QStringList projects{temp.filePath("project") + "/src/app"}; // A subfolder: OpenCode reads parents too.
+            pet::IntegrationOptions options; options.workspaces = projects;
+            QVERIFY2(pet::runIntegration("enable", "opencode", workspace, executable, report, error, options), qPrintable(error));
+            QVERIFY(!report.contains("warning")); QVERIFY(!report.contains("other_plugins"));
+            QVERIFY2(pet::runIntegration("preview", "opencode", {}, executable, report, error, options), qPrintable(error));
+            QCOMPARE(report["other_plugins"].toArray(), QJsonArray{workspace});
+            QVERIFY(report["warning"].toString().contains(workspace)); QVERIFY(report["warning"].toString().startsWith("Already"));
+            QVERIFY2(pet::runIntegration("enable", "opencode", {}, executable, report, error, options), qPrintable(error));
+            QVERIFY(report["changed"].toBool());
+            QVERIFY(report["warning"].toString().contains(workspace)); QVERIFY(report["warning"].toString().startsWith("Also"));
+            QVERIFY2(pet::runIntegration("inspect", "opencode", workspace, executable, report, error, options), qPrintable(error));
+            QCOMPARE(report["other_plugins"].toArray(), QJsonArray{global});
+            QCOMPARE(pet::otherOpenCodePlugins(global, projects), QStringList{workspace});
+            QVERIFY(pet::otherOpenCodePlugins(global, {}).isEmpty()); // Without the project, only the current folder is searched.
+            // The other plugin folder name counts too; a foreign agent-pet.js does not.
+            const auto singular = temp.filePath("project") + "/.opencode/plugin/agent-pet.js";
+            QVERIFY(QDir().mkpath(QFileInfo(singular).absolutePath()));
+            QVERIFY(QFile::copy(workspace, singular));
+            QCOMPARE(pet::otherOpenCodePlugins(global, projects), (QStringList{singular, workspace}));
+            QFile foreignPlugin(singular); QVERIFY(foreignPlugin.open(QIODevice::WriteOnly)); foreignPlugin.write("export default {};\n"); foreignPlugin.close();
+            QCOMPARE(pet::otherOpenCodePlugins(global, projects), QStringList{workspace});
+            QVERIFY2(pet::runIntegration("disable", "opencode", workspace, executable, report, error, options), qPrintable(error));
+            QVERIFY(!report.contains("warning"));
+            QVERIFY2(pet::runIntegration("inspect", "opencode", {}, executable, report, error, options), qPrintable(error));
+            QVERIFY(!report.contains("other_plugins")); QVERIFY(!report.contains("warning"));
+            QVERIFY(pet::runIntegration("disable", "opencode", {}, executable, report, error));
+            if (previousDir.isNull()) qunsetenv("OPENCODE_CONFIG_DIR"); else qputenv("OPENCODE_CONFIG_DIR", previousDir);
         }
         const QJsonObject foreign{{"type", "command"}, {"command", "echo foreign"}};
         const QJsonObject original{{"other-plugin", QJsonObject{{"Stop", QJsonArray{foreign}}}},

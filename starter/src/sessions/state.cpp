@@ -79,6 +79,7 @@ bool Sessions::restore(const QByteArray &data, qint64 now, const std::function<b
     if (in.status() != QDataStream::Ok || !in.atEnd()) return false;
     restored.expire(now);
     restored.heard_ = heard_;
+    restored.heardProjects_ = heardProjects_;
     *this = std::move(restored);
     return true;
 }
@@ -159,6 +160,13 @@ template<class T> static void trimOldest(QMap<QString, T> &map, int limit) {
 bool Sessions::apply(const Event &e, qint64 now) {
     if (e.kind == "custom") return false;
     if (!e.provider.isEmpty()) heard_[e.provider] = now; // Proof that the hooks arrive, even for a stale or repeated event.
+    if (!e.provider.isEmpty() && !e.project.isEmpty()) {
+        auto &projects = heardProjects_[e.provider];
+        if (projects.isEmpty() || projects.first() != e.project) {
+            projects.removeAll(e.project); projects.prepend(e.project);
+            while (projects.size() > maxHeardProjects) projects.removeLast();
+        }
+    }
     expire(now);
     const auto k = key(e.provider, e.session), eventKey = k + QChar(0x1f) + e.id;
     if (e.timestamp > now + 60000 || e.timestamp < now - expiryMs || events_.contains(eventKey)) return false;

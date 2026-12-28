@@ -199,4 +199,58 @@ unavailable = false;
 await cleanup();
 assert.equal(signals.length, 1);
 assert.equal(signals[0].aborted, true);
-console.log("OpenCode plugin metadata, ordering, child identity, interruption, quota stops and absent executable checks passed");
+
+// Two copies (a global and a workspace install) are separate modules in one process. The first to forward for a
+// directory keeps it, so each callback and event reaches the pet once; another directory can go to the other copy.
+const { default: second } = await import("data:text/javascript;base64," + Buffer.from(source + "\n// second copy\n").toString("base64"));
+assert.notEqual(second, plugin);
+slice = sent.length;
+const workspace = await second.server({ directory: "/both" });
+const global = await plugin.server({ directory: "/both" });
+await workspace["chat.message"]({ sessionID: "dup", messageID: "d1" });
+await global["chat.message"]({ sessionID: "dup", messageID: "d1" });
+await global["tool.execute.before"]({ sessionID: "dup", callID: "t1", tool: "read" }, {});
+await workspace["tool.execute.before"]({ sessionID: "dup", callID: "t1", tool: "read" }, {});
+await global.event({ event: { type: "session.idle", properties: { sessionID: "dup" } } });
+await workspace.event({ event: { type: "session.idle", properties: { sessionID: "dup" } } });
+const elsewhere = await plugin.server({ directory: "/global-only" });
+await elsewhere["chat.message"]({ sessionID: "solo", messageID: "s1" });
+await flush();
+// Each copy has its own queue, so only the order within a directory is kept.
+const inDirectory = (directory) => sent.slice(slice).filter(e => e.directory === directory).map(e => e.type);
+assert.deepEqual(inDirectory("/both"), ["session.updated", "chat.message", "tool.execute.before", "session.idle"]);
+assert.deepEqual(inDirectory("/global-only"), ["session.updated", "chat.message"]);
+assert.equal(sent.length - slice, 6);
+// OpenCode 2: both copies see the server-wide stream; the copy that owns the event's directory forwards it, even when
+// the other copy reads it first, and an unloaded copy's directories pass to the one still loaded.
+slice = sent.length;
+const feeds = [[], []];
+const context = (index, directory) => ({
+  location: { directory },
+  session: { hook: async () => {} },
+  tool: { hook: async () => {} },
+  event: { subscribe: (options) => (async function* () {
+    for (;;) {
+      while (!feeds[index].length) {
+        if (options.signal.aborted) return;
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      yield feeds[index].shift();
+    }
+  })() },
+});
+const stopFirst = await plugin.setup(context(0, "/v2-global"));
+const stopSecond = await second.setup(context(1, "/both"));
+const both = async (event) => { feeds[0].push(event); feeds[1].push(event); await flush(); await flush(); };
+await both({ id: "w1", type: "session.idle", location: { directory: "/both" }, data: { sessionID: "dup" } });
+await both({ id: "w2", type: "session.idle", location: { directory: "/v2-global" }, data: { sessionID: "solo" } });
+assert.deepEqual(sent.slice(slice).map(e => [e.eventID, e.directory]), [["w1", "/both"], ["w2", "/v2-global"]]);
+await stopSecond();
+await stopFirst();
+const reload = await second.server({ directory: "/v2-global" });
+await reload["chat.message"]({ sessionID: "solo", messageID: "s2" });
+await flush();
+assert.equal(sent.at(-1).type, "chat.message");
+assert.equal(sent.at(-1).directory, "/v2-global");
+
+console.log("OpenCode plugin metadata, duplicate copies, ordering, child identity, interruption, quota stops and absent executable checks passed");
