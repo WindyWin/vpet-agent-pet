@@ -245,7 +245,8 @@ option, not a claim that the Antigravity client reads that environment variable.
 For workspace-only setup, pass the client's workspace plugin/hooks path explicitly.
 
 The OpenCode plugin runs without extra dependencies and forwards only allowlisted
-metadata. It uses a bounded serial queue and an argument-array subprocess launch;
+metadata, plus a shell tool's command line to the local hook process, which keeps
+only the activity class and the risky bit ([ADR 0073](adr/0073-opencode-shell-commands.md)). It uses a bounded serial queue and an argument-array subprocess launch;
 missing executables or a closed pet do not reject client callbacks. Setup refuses
 to overwrite or delete an edited/foreign file at its target path. A single global
 or workspace installation is recommended: OpenCode loads every copy. `preview`,
@@ -265,7 +266,7 @@ stream, so identical public events are forwarded once by event id.
 | --- | --- |
 | Session created (OpenCode 2; created/updated on OpenCode 1) | Refresh identity, parent metadata; can autostart |
 | Prompt (OpenCode 2) / chat message (OpenCode 1) | Thinking; new observed turn |
-| Tool before/after | Reading/working; correlate by call ID |
+| Tool before/after | Activity class of the tool, correlate by call ID. A shell tool (`bash` on OpenCode 1, `shell` on OpenCode 2) hands its command line to the hook, which classes it and flags destructive commands as other providers' hooks do, then drops it |
 | Tool completion with failure (OpenCode 2 hook error; OpenCode 1 tool part error) | Error, removing the failed tool; no error text forwarded |
 | Permission asked (legacy SDK: updated) / question asked or OpenCode 2 form created | Attention for approval/input |
 | Execution failed/interrupted (OpenCode 2) or session error | Failed turn; OpenCode 1 typed MessageAbortedError becomes interruption. Error type `provider.rate-limit` (OpenCode 1: APIError status 429) maps to reason limit, `provider.quota` (402) to billing (out of quota, sticky); the error itself is not sent |

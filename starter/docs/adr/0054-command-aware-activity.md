@@ -1,6 +1,6 @@
 # 0054. Command-aware activity for shell tools
 
-- Status: Accepted
+- Status: Accepted; OpenCode amended by [0073](0073-opencode-shell-commands.md)
 - Date: 2026-10-20
 
 ## Context
