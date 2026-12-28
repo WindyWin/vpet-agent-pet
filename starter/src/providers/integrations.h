@@ -13,7 +13,13 @@ QString integrationConfigPath(const QString &provider);
 struct IntegrationOptions {
     bool interactions = false;
     int questionWait = 20; // Seconds a Claude Code question waits for the pet before the terminal dialog opens.
+    // OpenCode: project folders whose .opencode/plugin(s) may hold a second copy of the plugin, besides the current
+    // folder and its parents (otherOpenCodePlugins).
+    QStringList workspaces;
 };
+// Agent Pet OpenCode plugin files, other than `target`, that OpenCode would also load: the global plugin folders
+// and the .opencode/plugin(s) folders of each workspace and its parents. Each copy forwards its own notices.
+QStringList otherOpenCodePlugins(const QString &target, const QStringList &workspaces);
 // preview|inspect|enable|disable shared by the command line and settings window.
 // An empty path selects integrationConfigPath(provider). Hooks run hookExecutable(application).
 bool runIntegration(const QString &operation, const QString &provider, QString path, const QString &application,

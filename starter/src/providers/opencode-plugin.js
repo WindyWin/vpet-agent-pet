@@ -11,10 +11,26 @@ const failed = new Set();
 // Serialize callbacks without holding up the agent. Bound both queue size and child lifetime.
 let queue = Promise.resolve();
 let pending = 0;
+// Copies installed in more than one place (globally and in a workspace) are separate modules
+// in one OpenCode process, and each would forward every notice. They share this registry:
+// the first copy that forwards for a directory keeps that directory until it unloads.
+const shared = (globalThis[Symbol.for("agent-pet.opencode")] ??= { owners: new Map(), seen: new Set() });
+const copy = Symbol("agent-pet copy");
+let instances = 0;
+const owns = (directory) => {
+  const owner = shared.owners.get(directory);
+  if (owner !== undefined) return owner === copy;
+  if (shared.owners.size >= 1024) shared.owners.delete(shared.owners.keys().next().value);
+  shared.owners.set(directory, copy);
+  return true;
+};
+const release = () => {
+  for (const [directory, owner] of shared.owners) if (owner === copy) shared.owners.delete(directory);
+};
 // One server reconciles this plugin once per active location, and every instance
 // subscribes to the server-wide event stream, so identical events arrive several
-// times. Module state is shared across instances; seen keeps one forwarding each.
-const seen = new Set();
+// times. Instances and copies share seen, which keeps one forwarding each.
+const seen = shared.seen;
 // The quota reason last shown per session, so OpenCode's repeated retries report a stop once.
 const limited = new Map();
 // OpenCode 2 retries a rate limit up to ten times and waits as long as the provider asks, up to
@@ -28,7 +44,7 @@ const shellCommand = (tool, input) =>
     ? input.command : undefined;
 
 const send = (type, sessionID, fields = {}, directory = "") => {
-  if (typeof sessionID !== "string" || !sessionID || pending >= 128) return;
+  if (typeof sessionID !== "string" || !sessionID || pending >= 128 || !owns(directory)) return;
   let data = JSON.stringify({ type, sessionID, directory, parentID: parents.get(sessionID), ...fields });
   // A command line too long for one message is left out: the tool still starts, as plain shell work.
   if (Buffer.byteLength(data) > 8192 && fields.command !== undefined) {
@@ -92,6 +108,9 @@ const reportQuota = (sessionID, reason, eventID, directory) => {
 // uses `properties` plus session.created/updated/idle/error and question.asked.
 const dispatch = (event, fallbackDirectory) => {
   if (!event || typeof event.type !== "string") return;
+  const directory = event.location?.directory ?? fallbackDirectory;
+  // Another copy forwards this directory's events; leaving the ID unseen lets it.
+  if (!owns(directory)) return;
   if (typeof event.id === "string" && event.id) {
     if (seen.has(event.id)) return;
     seen.add(event.id);
@@ -99,7 +118,6 @@ const dispatch = (event, fallbackDirectory) => {
   }
   const p = event.data ?? event.properties ?? {};
   const sessionID = p.sessionID ?? p.info?.id;
-  const directory = event.location?.directory ?? fallbackDirectory;
   if (event.type === "session.created" || event.type === "session.updated") {
     const parentID = p.info?.parentID ?? p.parentID;
     if (typeof parentID === "string" && parentID) {
@@ -159,6 +177,7 @@ export default {
   id: "agent-pet",
   async setup(ctx) {
     const directory = (ctx && ctx.location && ctx.location.directory) || "";
+    instances++;
     await ctx.session.hook("prompt", (event) => {
       observeMessage(event.sessionID, event.messageID, directory);
     });
@@ -176,7 +195,11 @@ export default {
     void (async () => {
       for await (const event of ctx.event.subscribe({ signal: controller.signal })) dispatch(event, directory);
     })().catch(() => {});
-    return () => { controller.abort(); };
+    return () => {
+      controller.abort();
+      // Once its last instance unloads, this copy's directories pass to a copy still loaded.
+      if (--instances === 0) release();
+    };
   },
   server(input) {
     const directory = (input && input.directory) || "";

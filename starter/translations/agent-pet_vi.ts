@@ -533,6 +533,14 @@ Phiên: %3</translation>
         <source>%1 cannot run a program from this folder. Install Agent Pet in a folder without spaces or symbols.</source>
         <translation>%1 không thể chạy chương trình từ thư mục này. Hãy cài Agent Pet vào thư mục có đường dẫn không chứa dấu cách hay ký hiệu.</translation>
     </message>
+    <message>
+        <source>Also installed at %1. OpenCode loads both copies, so notices can repeat: keep one.</source>
+        <translation>Cũng đã cài ở %1. OpenCode nạp cả hai bản nên thông báo có thể lặp lại: hãy giữ một bản.</translation>
+    </message>
+    <message>
+        <source>Already installed at %1. Enabling here too makes OpenCode load both copies.</source>
+        <translation>Đã cài ở %1. Bật thêm ở đây thì OpenCode sẽ nạp cả hai bản.</translation>
+    </message>
 </context>
 <context>
     <name>PackControls</name>

@@ -142,14 +142,52 @@ bool mergeIntegration(const QJsonObject &input, const QString &provider, const Q
     if (!hooks.isEmpty() || input.contains("hooks")) output["hooks"] = hooks;
     return true;
 }
+static QString openCodeConfigDirectory() {
+    return qEnvironmentVariable("OPENCODE_CONFIG_DIR", qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config") + "/opencode");
+}
 QString integrationConfigPath(const QString &provider) {
-    if (provider == "opencode") return qEnvironmentVariable("OPENCODE_CONFIG_DIR",
-        qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config") + "/opencode") + "/plugins/agent-pet.js";
+    if (provider == "opencode") return openCodeConfigDirectory() + "/plugins/agent-pet.js";
     if (provider == "antigravity") return qEnvironmentVariable("ANTIGRAVITY_CONFIG_DIR", QDir::homePath() + "/.gemini/config") + "/hooks.json";
     if (!findProvider(provider)) return {};
     const auto root = qEnvironmentVariable(provider == "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME",
                                            QDir::homePath() + (provider == "claude" ? "/.claude" : "/.codex"));
     return root + (provider == "claude" ? "/settings.json" : "/hooks.json");
+}
+// An Agent Pet plugin of any release, edited or not: its header names it. Only the start is read.
+static bool agentPetPlugin(const QString &path) {
+    QFile file(path);
+    if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) return false;
+    const auto start = file.read(4096);
+    return start.startsWith("const executable = ") && start.contains("// Agent Pet OpenCode bridge")
+        && start.contains("Managed by agent-pet integration");
+}
+QStringList otherOpenCodePlugins(const QString &target, const QStringList &workspaces) {
+    // OpenCode loads every .js file in plugin/ and plugins/ of its global configuration folder and of the
+    // .opencode folder of the project directory and each parent.
+    QStringList folders{openCodeConfigDirectory()};
+    QStringList starts{QDir::currentPath()};
+    for (const auto &workspace : workspaces.mid(0, 32)) if (QDir::isAbsolutePath(workspace)) starts += workspace;
+    for (const auto &start : starts) {
+        // By name: a project folder that has gone still has parents worth checking.
+        for (auto dir = QDir::cleanPath(start);;) {
+            folders += dir + "/.opencode";
+            const auto parent = QFileInfo(dir).absolutePath();
+            if (parent == dir) break;
+            dir = parent;
+        }
+    }
+    const auto self = QFileInfo(target).absoluteFilePath(), selfReal = QFileInfo(target).canonicalFilePath();
+    QStringList found, real;
+    for (const auto &folder : folders)
+        for (const auto *name : {"/plugin/agent-pet.js", "/plugins/agent-pet.js"}) {
+            const auto path = QFileInfo(QDir::cleanPath(folder + name)).absoluteFilePath();
+            if (path == self || found.contains(path) || !agentPetPlugin(path)) continue;
+            // The same file reached through a link (a linked config folder) is one copy.
+            const auto canonical = QFileInfo(path).canonicalFilePath();
+            if (canonical == selfReal || real.contains(canonical)) continue;
+            found += path; real += canonical;
+        }
+    return found;
 }
 bool runIntegration(const QString &operation, const QString &provider, QString path, const QString &application,
                     QJsonObject &report, QString &error, const IntegrationOptions &options) {
@@ -215,7 +253,18 @@ bool runIntegration(const QString &operation, const QString &provider, QString p
                        {"coverage", Integrations::tr("Local observed sessions only. Restart the client after setup; verify in /hooks. Silent sessions and remote/container hosts are not discovered.")}};
     if (provider == "codex") report["setup"] = Integrations::tr("Review and trust these definitions in Codex /hooks. features.hooks and managed policy can prevent execution. Agent Pet does not change trust or policy.");
     else report["setup"] = Integrations::tr("Inspect /hooks. disableAllHooks or managed policy can prevent execution. Agent Pet does not change policy.");
-    if (provider == "opencode") report["setup"] = Integrations::tr("Restart OpenCode to load the Agent Pet plugin. Local plugin callbacks only; live compatibility is experimental.");
+    if (provider == "opencode") {
+        report["setup"] = Integrations::tr("Restart OpenCode to load the Agent Pet plugin. Local plugin callbacks only; live compatibility is experimental.");
+        // OpenCode loads every copy, and each one sends its own notices: point out a second install (issue #181).
+        const auto others = operation == "disable" ? QStringList{} : otherOpenCodePlugins(path, options.workspaces);
+        if (!others.isEmpty()) {
+            report["other_plugins"] = QJsonArray::fromStringList(others);
+            const bool here = operation == "enable" || existed;
+            report["warning"] = here
+                ? Integrations::tr("Also installed at %1. OpenCode loads both copies, so notices can repeat: keep one.").arg(others.join(", "))
+                : Integrations::tr("Already installed at %1. Enabling here too makes OpenCode load both copies.").arg(others.join(", "));
+        }
+    }
     if (provider == "antigravity") {
         report["setup"] = Integrations::tr("Restart Antigravity and inspect Customizations > Hooks (CLI: /hooks). Live compatibility is experimental.");
         if (input["agent-pet-v1"].toObject()["enabled"] == false) report["warning"] = Integrations::tr("Agent Pet hook namespace is disabled");

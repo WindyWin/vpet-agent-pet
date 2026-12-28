@@ -97,9 +97,14 @@ public:
     // When the pet last received an event from the provider, accepted or not; 0 for none since it started.
     // Kept in memory only: it says whether the hooks reach this run, for Settings → Agents.
     qint64 lastHeard(const QString &provider) const { return heard_.value(provider); }
+    // The project folders the provider's events named since the pet started, most recent first (at most
+    // maxHeardProjects). In memory only, like lastHeard: Settings → Agents looks there for workspace installs.
+    static constexpr int maxHeardProjects = 16;
+    QStringList heardProjects(const QString &provider) const { return heardProjects_.value(provider); }
 private:
     QMap<QString, Session> sessions_;
     QHash<QString, qint64> heard_;
+    QHash<QString, QStringList> heardProjects_;
     QMap<QString, qint64> ended_, events_;
     QVector<Alert> alerts_;
     quint64 serial_ = 0;
