@@ -274,18 +274,35 @@ stream, so identical public events are forwarded once by event id.
 | Execution succeeded (OpenCode 2) or session idle | Finished, or child session end; suppressed after error until the next prompt |
 | Session deleted | Remove session |
 
-Antigravity's named hooks use `--event EVENT`, because early clients sent no hook
+Antigravity's hooks cover the Antigravity CLI (`agy`, which replaced Gemini CLI;
+Gemini CLI stopped serving Google AI Pro, Ultra and free individual users on
+June 18, 2026), the Antigravity app and the IDE: all three read the same
+`~/.gemini/config/hooks.json`. Hooks in the legacy `~/.gemini/settings.json` or in
+`~/.gemini/antigravity-cli/settings.json` are not loaded, so Agent Pet never writes
+there. Antigravity's named hooks use `--event EVENT`, because early clients sent no hook
 name; the payload's `hookEventName` is used when no name was registered. The first
-workspace path supplies the project label. Tool identity is the step index scoped
+workspace path supplies the project label, or the agent's `cwd` when there is no
+workspace. Tool identity is the step index scoped
 to the conversation. Invocation zero starts observed thinking (a missing
 `invocationNum` counts as zero, since proto JSON can omit it); continuation
 invocations are ignored to preserve concurrent tool tracking. Tool errors use only
 the presence of the typed error field. Stop with `fullyIdle: false` waits for
 background work; `terminationReason` `ERROR` (or an error) fails the turn and
-`USER_CANCELED` is an interruption. A subagent's conversation reports the
+`USER_CANCELED` is an interruption. `MAX_TOKEN_BUDGET_EXCEEDED`, and a failed
+turn whose error names a quota or rate limit (Antigravity reports these as HTTP
+429 `RESOURCE_EXHAUSTED`), show as out of quota with reason limit; an error naming
+insufficient credits or billing gives reason billing. The error text is read for
+that category only and never sent. `MAX_INVOCATIONS` and other reasons finish the
+turn. A subagent's conversation reports the
 top-level one as `rootConversationId`, which becomes its parent, and its finish
 ends only its own session. The built-in `ask_question` tool is shown as waiting
-for your input until its PostToolUse.
+for your input until its PostToolUse. Tools map to activities by name: `run_command`
+(whose `CommandLine` is classed and checked for destructive commands, then
+dropped) and `manage_task` run commands; `edit_file`/`write_file` edit;
+`read_file`/`read_resource` read; `list_resources` searches; `search_web` and the
+`browser_*` tools browse; `invoke_subagent`, `define_subagent`,
+`manage_subagents` and `send_message` delegate; MCP tools (`call_mcp_tool`,
+`mcp_*`) and the rest show as working.
 
 Antigravity callbacks return neutral JSON even when delivery fails: PreToolUse
 returns `{"decision":"allow"}`, which the hooks contract defines as "continue to
@@ -303,7 +320,7 @@ process gone; other sessions expire as for every provider
 Since CLI 1.5.25 user and workspace hooks fail open (a missing binary, timeout or
 invalid JSON is logged and ignored).
 
-Contract sources reviewed 2026-10-18 (Antigravity hooks re-reviewed 2026-12-19): [OpenCode 2 plugins](https://opencode.ai/v2/docs/build/plugins/),
+Contract sources reviewed 2026-10-18 (Antigravity hooks re-reviewed 2026-12-29 for the CLI): [OpenCode 2 plugins](https://opencode.ai/v2/docs/build/plugins/),
 its [V1 plugin migration](https://opencode.ai/v2/docs/build/plugins/migrate-v1/), and
 [Antigravity hooks](https://antigravity.google/docs/hooks). OpenCode CLI 2.0.29 is
 installed on the development host; the event payloads and hook shapes were verified

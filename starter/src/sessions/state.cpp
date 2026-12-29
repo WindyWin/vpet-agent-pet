@@ -17,20 +17,22 @@ QString toolActivity(const QString &toolName) {
                                        "replace_file_content", "write_to_file"};
     static const QSet<QString> executing{"bash", "bashoutput", "killshell", "run_command", "run_terminal_cmd",
                                          "execute", "execute_command", "command", "terminal", "shell", "exec",
-                                         "exec_command", "local_shell"};
+                                         "exec_command", "local_shell", "manage_task"};
     static const QSet<QString> delegating{"task", "agent", "subagent", "delegate", "invoke_subagent", "start_subagent",
-                                          "manage_subagents"};
+                                          "manage_subagents", "define_subagent", "send_message"};
     static const QSet<QString> browsing{"webfetch", "websearch", "web_search", "read_url_content", "fetch_url", "open_url", "codesearch",
                                         "search_web"};
     static const QSet<QString> searching{"grep", "glob", "grep_search", "find_by_name", "search_files", "list_dir", "ls", "list",
-                                         "search_directory", "find_file", "list_directory"};
-    static const QSet<QString> reading{"read", "read_file", "view_file", "notebookread", "cat", "lsp"};
+                                         "search_directory", "find_file", "list_directory", "list_resources"};
+    static const QSet<QString> reading{"read", "read_file", "view_file", "notebookread", "cat", "lsp", "read_resource"};
     if (editing.contains(name)) return "editing";
     if (executing.contains(name)) return "executing";
     if (delegating.contains(name)) return "delegating";
     if (browsing.contains(name)) return "browsing";
     if (searching.contains(name)) return "searching";
     if (reading.contains(name)) return "reading";
+    // Antigravity's browser tools share a prefix (browser_navigate, browser_click, ...).
+    if (name.startsWith("browser_")) return "browsing";
     return "working";
 }
 // A versioned private checkpoint preserves in-flight tools, dismissed alerts and event deduplication.

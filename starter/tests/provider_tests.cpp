@@ -49,7 +49,12 @@ private slots:
             {"find_by_name", "searching"}, {"read_url_content", "browsing"}, {"search_web", "browsing"},
             {"invoke_subagent", "delegating"}, {"start_subagent", "delegating"}, {"manage_subagents", "delegating"},
             {"search_directory", "searching"}, {"find_file", "searching"}, {"list_directory", "searching"},
-            {"edit_file", "editing"}, {"create_file", "editing"}, {"replace_file_content", "editing"}, {"write_to_file", "editing"}};
+            {"edit_file", "editing"}, {"create_file", "editing"}, {"replace_file_content", "editing"}, {"write_to_file", "editing"},
+            // Antigravity CLI (agy) built-in names, reviewed 2026-12-29.
+            {"write_file", "editing"}, {"read_file", "reading"}, {"manage_task", "executing"}, {"define_subagent", "delegating"},
+            {"send_message", "delegating"}, {"read_resource", "reading"}, {"list_resources", "searching"},
+            {"browser_navigate", "browsing"}, {"browser_click", "browsing"}, {"call_mcp_tool", "working"}, {"mcp_github_search", "working"},
+            {"generate_image", "working"}, {"schedule", "working"}};
         for (const auto &[tool, activity] : antigravityTools) {
             const QJsonObject step{{"hook_event_name", "PreToolUse"}, {"conversationId", "c"}, {"stepIdx", 1}, {"toolCall", QJsonObject{{"name", tool}}}};
             QCOMPARE(pet::normalizeHook("antigravity", step, now)["activity"].toString(), activity);
@@ -130,6 +135,45 @@ private slots:
         QCOMPARE(pet::normalizeHook("antigravity", stop, now)["kind"].toString(), QString("interrupt"));
         stop["terminationReason"] = "NO_TOOL_CALL";
         QCOMPARE(pet::normalizeHook("antigravity", stop, now)["kind"].toString(), QString("turn_finished"));
+        stop["terminationReason"] = "MAX_INVOCATIONS";
+        QCOMPARE(pet::normalizeHook("antigravity", stop, now)["kind"].toString(), QString("turn_finished"));
+        QVERIFY(!pet::normalizeHook("antigravity", stop, now).contains("reason"));
+        // The turn's token budget running out, or a quota error, is a usage limit; the error text never leaves.
+        stop["terminationReason"] = "MAX_TOKEN_BUDGET_EXCEEDED";
+        auto budget = pet::normalizeHook("antigravity", stop, now);
+        QCOMPARE(budget["kind"].toString(), QString("turn_failed")); QCOMPARE(budget["reason"].toString(), QString("limit"));
+        stop["terminationReason"] = "ERROR";
+        const QList<QPair<QString, QString>> quotaErrors{
+            {"HTTP 429 RESOURCE_EXHAUSTED PRIVATE", "limit"}, {"Resource exhausted (code 429)", "limit"},
+            {"Quota exceeded for model PRIVATE", "limit"}, {"rate limit reached", "limit"}, {"Too Many Requests", "limit"},
+            {"429 despite 35,000 available AI credits", "limit"}, {"Insufficient AI credits", "billing"},
+            {"billing account disabled", "billing"}, {"Agent execution terminated due to error", ""}, {"exit code 4290", ""}};
+        for (const auto &[text, reason] : quotaErrors) {
+            stop["error"] = text;
+            const auto failed = pet::normalizeHook("antigravity", stop, now);
+            QCOMPARE(failed["kind"].toString(), QString("turn_failed"));
+            QCOMPARE(failed["reason"].toString(), reason);
+            QVERIFY(!QJsonDocument(failed).toJson().contains("PRIVATE"));
+            QVERIFY(!QJsonDocument(failed).toJson().contains("error\""));
+        }
+        stop.remove("error");
+        {
+            pet::Sessions quota;
+            stop["terminationReason"] = "MAX_TOKEN_BUDGET_EXCEEDED";
+            QVERIFY(quota.apply(event("antigravity", stop, now), now));
+            QCOMPARE(quota.records().first().state, QString("exhausted"));
+            QCOMPARE(quota.records().first().reason, QString("limit"));
+        }
+        // With no workspace the agent's working directory labels the session.
+        {
+            QJsonObject bare{{"hook_event_name", "SessionStart"}, {"conversationId", "s"}, {"workspacePaths", QJsonArray{}}, {"cwd", "/home/u/proj"}};
+            QCOMPARE(pet::normalizeHook("antigravity", bare, now)["project_path"].toString(), QString("/home/u/proj"));
+            bare["workspacePaths"] = QJsonArray{"/repo"};
+            QCOMPARE(pet::normalizeHook("antigravity", bare, now)["project_path"].toString(), QString("/repo"));
+            bare["workspacePaths"] = QJsonArray{}; bare["cwd"] = "";
+            QVERIFY(!pet::normalizeHook("antigravity", bare, now).contains("project_path"));
+        }
+        stop["terminationReason"] = "NO_TOOL_CALL";
         // hookEventName from the payload is used when no --event name was registered.
         QJsonObject named{{"hookEventName", "SessionStart"}, {"conversationId", "s"}};
         QCOMPARE(pet::normalizeHook("antigravity", named, now)["kind"].toString(), QString("session_start"));
