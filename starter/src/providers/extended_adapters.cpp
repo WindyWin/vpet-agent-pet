@@ -3,6 +3,7 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QUuid>
 #include <cmath>
 
@@ -60,7 +61,19 @@ QJsonObject normalizeOpenCode(const QJsonObject &in, qint64 now) {
     if (in["directory"].isString()) out["project_path"] = in["directory"];
     return out;
 }
-// Contract: https://antigravity.google/docs/hooks (reviewed 2026-12-19). Only metadata leaves this function.
+// Contract: https://antigravity.google/docs/hooks (reviewed 2026-12-29 for Antigravity CLI, `agy`, which replaced
+// Gemini CLI). Only metadata leaves this function.
+// A failed turn's error text is read here for its quota category only, as the OpenCode plugin does; the text stays.
+// Antigravity reports a model quota or rate limit as HTTP 429 RESOURCE_EXHAUSTED, even with AI credits left.
+static QString antigravityQuota(const QString &error) {
+    const auto text = error.toLower();
+    if (text.isEmpty()) return {};
+    static const QRegularExpression billing(R"(\bbilling\b|\b(insufficient|out of|no remaining|no)\s+(ai\s+)?credits\b)");
+    static const QRegularExpression limit(R"(resource[_ ]exhausted|\b429\b|too many requests|\bquota\b|rate[- ]?limit)");
+    if (billing.match(text).hasMatch()) return "billing";
+    if (limit.match(text).hasMatch()) return "limit";
+    return {};
+}
 static bool firstInvocation(const QJsonObject &in) {
     // invocationNum is 0-indexed. Proto JSON can omit a zero, and an int64 can arrive as a string,
     // so a missing number counts as the first call of the turn.
@@ -88,13 +101,15 @@ QJsonObject normalizeAntigravity(const QJsonObject &in, qint64 now) {
         // terminationReason is an upper-case enum (ERROR, USER_CANCELED, NO_TOOL_CALL, ...).
         const auto reason = in["terminationReason"].toString().toUpper();
         if (reason == "USER_CANCELED") kind = "interrupt";
-        else if (reason == "ERROR" || !in["error"].toString().isEmpty()) kind = "turn_failed";
+        else if (reason == "ERROR" || reason == "MAX_TOKEN_BUDGET_EXCEEDED" || !in["error"].toString().isEmpty()) kind = "turn_failed";
         else kind = "turn_finished";
     }
     auto out = envelope("antigravity", in["conversationId"].toString(), kind, now);
     if (out.isEmpty()) return {};
     const auto paths = in["workspacePaths"].toArray();
-    if (!paths.isEmpty() && paths.first().isString()) out["project_path"] = paths.first();
+    if (!paths.isEmpty() && paths.first().isString() && !paths.first().toString().isEmpty()) out["project_path"] = paths.first();
+    // The agent's working directory labels a session with no workspace path (it is empty without a workspace too).
+    else if (!in["cwd"].toString().isEmpty()) out["project_path"] = in["cwd"];
     // A subagent runs in its own conversation; rootConversationId names the top-level one.
     const auto root = in["rootConversationId"].toString();
     if (!root.isEmpty() && root != in["conversationId"].toString()) out["parent_id"] = root;
@@ -112,6 +127,12 @@ QJsonObject normalizeAntigravity(const QJsonObject &in, qint64 now) {
             if (destructiveCommand(line)) out["risky"] = true;
             if (out["activity"].toString() == "executing" && !line.trimmed().isEmpty()) out["activity"] = commandActivity(line);
         }
+    }
+    if (kind == "turn_failed") {
+        // Running out of the turn's token budget is a usage limit; so is a quota error. Neither text is sent.
+        const auto quota = in["terminationReason"].toString().toUpper() == "MAX_TOKEN_BUDGET_EXCEEDED"
+            ? QString("limit") : antigravityQuota(in["error"].toString());
+        if (!quota.isEmpty()) out["reason"] = quota;
     }
     const bool background = in["fullyIdle"].isBool() && !in["fullyIdle"].toBool();
     if (kind == "turn_finished" && background) out["waiting"] = true;

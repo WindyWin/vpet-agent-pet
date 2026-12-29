@@ -144,3 +144,37 @@ children through `rootConversationId`, maps `ask_question` to waiting for input,
 and classifies the newer tool names. Still unverified on a live client: whether
 `invocationNum` is omitted at zero, the exact tool names in the IDE and App, and
 whether hooks fire in the IDE and App at all.
+
+### Antigravity CLI (`agy`) re-review — 2026-12-29
+
+- [Gemini CLI to Antigravity CLI](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/):
+  Antigravity CLI replaces Gemini CLI, which stopped serving Google AI Pro, Ultra and
+  free individual users on June 18, 2026. Its [migration guide](https://antigravity.google/docs/gcli-migration)
+  maps `BeforeTool`/`AfterTool` to `PreToolUse`/`PostToolUse` and moves hooks out of
+  `settings.json` into a standalone `hooks.json`. So no separate Gemini CLI provider is
+  added: the existing Antigravity hooks are the CLI's hooks.
+- [Antigravity hooks](https://antigravity.google/docs/hooks): the CLI, app and IDE read
+  `~/.gemini/config/hooks.json` (workspace `.agents/hooks.json`); the CLI ignores hooks in
+  `~/.gemini/antigravity-cli/settings.json`. Events, payload fields and decisions are
+  unchanged from the 2026-12-19 review. The CLI's built-in tools now include `read_file`,
+  `write_file`, `manage_task` (background tasks), `define_subagent`, `send_message`,
+  `list_resources`, `read_resource`, `call_mcp_tool`, `generate_image`, `schedule` and
+  `browser_*`; `view_file`, `write_to_file` and `replace_file_content` are retired.
+  `terminationReason` adds `MAX_INVOCATIONS`, `MAX_FORCED_INVOCATIONS`,
+  `MAX_TOKEN_BUDGET_EXCEEDED`, `TERMINAL_STEP_TYPE`, `TERMINAL_CUSTOM_HOOK` and
+  `INJECTED_RESPONSE`. There is still no permission, notification, quota or session-end
+  event.
+- Google AI developer forum reports from Antigravity and `agy` users show quota stops as
+  HTTP 429 `RESOURCE_EXHAUSTED` errors.
+
+Decision: `MAX_TOKEN_BUDGET_EXCEEDED` fails the turn with reason `limit`, and a failed
+turn whose error text names a quota, rate limit, 429 or `RESOURCE_EXHAUSTED` does too
+(insufficient credits or billing gives `billing`), so the pet shows out of quota as it
+does for Claude and OpenCode ([ADR 0071](0071-opencode-quota-stops.md)). The text is read
+in the hook for its category only and never sent. `MAX_INVOCATIONS` and the other
+reasons keep finishing the turn. The new tool names map to activities (`browser_*`
+browses, `manage_task` executes, `define_subagent`/`send_message` delegate,
+`read_resource` reads, `list_resources` searches). A session with no workspace path is
+labelled by the payload's `cwd`. Still unverified on a live `agy`: the exact wording of
+its quota errors, whether a 429 that the CLI retries reaches Stop at all, and the
+`agy` process name the process watch uses.
